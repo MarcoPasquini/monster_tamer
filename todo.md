@@ -48,7 +48,7 @@ contingencies (collisioni se non a turni?, casi limite, cose simultanee, crash, 
   - [ ] Test scritti in un file JSON compatibile con Bruno/Postman
   - [ ] Test riusabili contro gateway come integration test
   - [ ] Performance testing con Locust (solo) sul gateway che copra le funzionalità core.
-  - [ ] Test deevono verificare anche acceptance criteria dei backlog (including game-rule validation, ownership checks, encounter outcomes and persistence of progress).
+  - [ ] Test devono verificare anche acceptance criteria dei backlog (including game-rule validation, ownership checks, encounter outcomes and persistence of progress).
 - [ ] Security
   - [ ] Container in user mode
   - [ ] Comunicazioni in HTTPS (or TLS), ogni microservizio ha il proprio certificato self-signed.

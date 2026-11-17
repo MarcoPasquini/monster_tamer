@@ -10,3 +10,8 @@ Ogni scontro ti consente di rubare il mostro, eventualmente scambiandolo con uno
 La ricompensa di uno scontro sono esperienza e soldi. L'esperienza aumenta le statistiche dei tuoi mostri, i soldi (in quantità proporzionale alla difficoltà della battaglia) consentono di comprare cure (di 3 livelli possibili: bassa (10%), media(40%), alta(70%)), evoluzioni...?
 
 Alla fine di ogni scontro si ottiene una cura bassa e si ha la possibilità di comprare dal negozio le cose coi soldi.
+
+
+
+Ogni mostro ha:
+- Vita
