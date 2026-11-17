@@ -3,6 +3,7 @@ core loop: prepare -> encounter -> result -> progress
 - [ ] Scegliere collezione di mostri
 - [ ] Scegliere regole di uno scontro
 - [ ] Completare le user stories
+  - [ ] aggiungere evoluzione dei mostri
   - [ ] Definire criteria di accettazione verificabili
   - [ ] Identificare le dipendenze tra tutte le user stories (che si vogliono implementare), per esempio tramite ID, o specificare "Nessuna". Dipendenze espresse nel formato `Given / When / Then`.
   - [ ] Metterlo nella documentazione.
