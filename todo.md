@@ -1,7 +1,7 @@
 core loop: prepare -> encounter -> result -> progress
 
 - [ ] Scegliere collezione di mostri
-- [ ] Scegliere regole di uno scontro
+- [x] Scegliere regole di uno scontro
 - [ ] Completare le user stories
   - [ ] aggiungere evoluzione dei mostri
   - [ ] Definire criteria di accettazione verificabili
