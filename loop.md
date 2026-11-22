@@ -18,14 +18,14 @@ Prima di uno scontro puoi:
 - Fare acquisti per i mostri di pozioni di tre livelli (con quantità di vita fissa, non percentuale), quindi curarli, e di potenziamenti (ovvero far salire di un livello un mostro), con un prezzo incrementale in base al livello. No inventario, acquisti funzionano subito e non si ha interfaccia di negozio, ma effettuati su inventario mostri posseduti.
 - Scegliere la squadra, ovvero 3 mostri da tutti quelli che un giocatore possiede.
 
-## Encounter (Scontro)
+Si sceglie un mostro da affrontare. Il mostro può essere scelto tra 3 possibili (generati casualmente), sulla base del tipo/statistiche del mostro avversario, ma livello rimane uguale e livello è 1-armonica dei livelli della tua squadra + un threshold in un range.
 
-Il livello del mostro avversario è 1-armonica dei livelli della tua squadra + un threshold in un range.
+## Encounter (Scontro)
 
 Scontro a turni, uno contro uno, ad ogni turno possibile effettuare una delle azioni:
 - attacco (tra una delle abilità disponibili)
 - cambio con un altro mostro che entra nel combattimento
-- fuga, evita lo scontro e con una probabilità del 42% perdi uno dei 3 mostri dalla collezione (cioè lo dimentichi per strada), a meno che non sia uno degli ultimi 3 nella collezione.
+- fuga, evita lo scontro e con una probabilità del 58% perdi uno dei 3 mostri dalla collezione (cioè lo dimentichi per strada), a meno che non sia uno degli ultimi 3 nella collezione.
 Il mostro con velocità maggiore esegue il primo attacco, in caso di cambio viene eseguito prima.
 
 Nel caso in cui il mostro del giocatore finisce la vita, il giocatore sceglie il nuovo mostro tra quallei disponibili, se non ce ne sono disponibili, lo scontro termina con esito "sconfitta".

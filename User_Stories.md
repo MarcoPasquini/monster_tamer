@@ -96,8 +96,7 @@ da aggiungere almeno: cure, potenziamenti
 >
 > **Dato che** il giocatore ha inserito un mostro in uno slot durante la creazione, **quando** clicca per rimuoverlo prima di salvare, **allora** lo slot torna libero e il mostro torna disponibile nella lista.
 > 
-> ### Dipendenze:
-> US-06
+> **Dipendenze**: US-06
 
 > [!danger] US-15 — Modificare una squadra
 > **Fase:** Funzionalità essenziali / prima consegna.
@@ -115,8 +114,7 @@ da aggiungere almeno: cure, potenziamenti
 > **Caso 3**: Annullamento delle modifiche.
 > **Dato che** il giocatore ha apportato modifiche (aggiunte, rimozioni o sostituzioni) a una squadra salvata, quando esce dalla schermata senza cliccare su "Salva modifiche" (o clicca su "Annulla"), **allora** le modifiche vengono scartate e resta attiva la configurazione precedente.
 >
-> ### Dipendenze:
-> US-14
+> **Dipendenze**: US-14
 
 > [!danger] US-16 — Verificare la validità di una squadra
 > **Fase:** Funzionalità essenziali / prima consegna.
@@ -144,8 +142,7 @@ da aggiungere almeno: cure, potenziamenti
 >
 > **Dato che** la squadra attuale contiene almeno un mostro con vita pari a 0, **quando** il giocatore tenta di avviare un incontro, **allora** il sistema segnala la squadra come non valida, disabilita l'avvio dell'incontro e mostra l'avviso "Rimuovi o cura i mostri esausti".
 > 
-> ### Dipendenze:
-> US-14, US-15
+> **Dipendenze**: US-14, US-15
 
 ## Incontri
 
@@ -153,64 +150,202 @@ da aggiungere almeno: cure, potenziamenti
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare gli incontri disponibili e le loro caratteristiche, **in modo da** poter scegliere una sfida adatta.
+>
+> ### Criteri di accettazione:
+>  **Caso 1**: Generazione delle opzioni di incontro.
+> 
+> **Dato che** il giocatore si trova nella fase di preparazione con una squadra valida, **quando** accede alla selezione dell'incontro, **allora** il sistema mostra esattamente 3 mostri avversari generati casualmente.
+> 
+> **Caso 2**: Visualizzazione delle caratteristiche avversarie.
+> 
+> **Dato** che i 3 mostri avversari sono stati generati, **quando** il giocatore li consulta, **allora** per ciascuno sono visibili tipo, statistiche e livello.
+>
+> **Caso 3**: Calcolo del livello avversario.
+> 
+> **Dato che** la squadra del giocatore ha dei livelli specifici, **quando** vengono generati i 3 avversari, **allora** il livello di ciascun avversario è coerente con la media 1-armonica dei livelli della squadra più una soglia (threshold) nel range previsto.
+>
+> **Dipendenze**: US-16
 
 > [!danger] US-18 — Avviare un incontro
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** avviare un incontro con la squadra selezionata, **in modo da** poter affrontare una sfida.
+> 
+> ### Criteri di accettazione:
+> 
+> **Caso 1**: Avvio con successo.
+> 
+> **Dato che** il giocatore ha una squadra valida e ha selezionato 1 dei 3 mostri avversari, **quando** clicca su "Avvia incontro", **allora** si apre la schermata di scontro 1 contro 1 contro il mostro scelto.
+> 
+> **Caso 2**: Blocco avvio con squadra non valida.
+> 
+> **Dato che** la squadra attuale non rispetta le regole di validità, **quando** il giocatore tenta di avviare un incontro, **allora** il sistema impedisce l'avvio e mostra un avviso.
+>
+> **Dipendenze**: US-17
 
 > [!danger] US-19 — Risolvere un incontro
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** che un incontro venga risolto secondo le regole del gioco, **in modo da** sapere se ho avuto successo o ho fallito.
+> 
+> ### Criteri di accettazione:
+> 
+> **Caso 1**: Ordine di turno basato sulla velocità. 
+> 
+> **Dato che** è iniziato un turno di combattimento, **quando** entrambi i mostri eseguono un attacco, **allora** il mostro con la statistica di velocità più alta attacca per primo.
+> 
+> **Caso 2**: Condizione di vittoria.
+> 
+> **Dato che** è in corso uno scontro, **quando** i punti vita del mostro avversario raggiungono 0, **allora** lo scontro termina immediatamente con esito "Vittoria".
+> 
+> **Caso 3**: Cambio obbligato al KO di un mostro del giocatore.
+> 
+> **Dato che** il mostro attivo del giocatore raggiunge 0 punti vita e ci sono altri mostri vivi in squadra, **quando** il turno si conclude, **allora** il giocatore deve scegliere quale mostro disponibile far entrare in campo per proseguire.
+> 
+> **Caso 4**: Condizione di sconfitta.
+> 
+> **Dato che** l'ultimo mostro disponibile della squadra del giocatore raggiunge 0 punti vita, **quando** non restano altri mostri vivi in squadra, **allora** lo scontro termina immediatamente con esito "Sconfitta".
+> 
+> **Caso 5**: Persistenza dei danni a fine scontro.
+> 
+> **Dato che** lo scontro è terminato (con vittoria o sconfitta), **quando** il giocatore torna alla fase di preparazione, **allora** i mostri della squadra mantengono esattamente i punti vita residui senza rigenerarli.
+> 
+> **Dipendenze**: US-18
 
 > [!danger] US-20 — Visualizzare i dettagli del risultato di un incontro
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** vedere i dettagli del risultato di un incontro, **in modo da** comprenderne l'esito e conoscere la squadra coinvolta.
+>
+> ### Criteri di accettazione:
+>
+> **Caso 1**: Riepilogo di vittoria.
+> 
+> **Dato che** lo scontro è terminato con esito "Vittoria", **quando** si apre la schermata di risultato, **allora** il giocatore visualizza l'esito positivo, le monete ottenute, l'eventuale mostro acquisito/potenziato (o bonus monete) e lo stato di salute aggiornato della propria squadra.
+>
+> **Caso 2**: Riepilogo di sconfitta.
+> 
+> **Dato che** lo scontro è terminato con esito "Sconfitta", **quando** si apre la schermata di risultato, **allora** il giocatore visualizza l'esito negativo, nessuna ricompensa ottenuta e lo stato della squadra (indicando eventuali mostri rimossi o in knockdown).
+> 
+> **Dipendenze**: US-19
 
-> [!success] US-21 — Abbandonare un incontro
+
+> [!danger] US-21 — Gestire le ricompense e l'acquisizione di mostri alla vittoria
+> **Fase**: Funzionalità essenziali / prima consegna.
+> 
+> **Come** giocatore, **voglio** ricevere monete e aggiungere o potenziare il mostro sconfitto nella mia collezione, **in modo da** progredire dopo una vittoria.
+> 
+> ### Criteri di accettazione:
+> 
+> **Caso 1**: Calcolo ricompensa in monete.
+> 
+> **Dato che** il giocatore ha vinto uno scontro, **quando** viene calcolata la ricompensa, **allora** riceve un ammontare di monete proporzionale alla difficoltà (threshold) del nemico sconfitto.
+>
+> **Caso 2**: Nuovo mostro aggiunto alla collezione.
+> 
+> **Dato che** il giocatore ha sconfitto un mostro non ancora presente nella sua collezione, **quando** lo scontro termina con vittoria, **allora** il mostro viene aggiunto alla collezione con il 25% della sua vita massima.
+>
+> **Caso 3**: Mostro già posseduto di livello inferiore.
+> 
+> **Dato che** il giocatore possiede già quel mostro ma a un livello inferiore rispetto all'avversario sconfitto, **quando** vince lo scontro, **allora** il mostro in collezione sale automaticamente al livello dell'avversario sconfitto, mantenendo la quantità di salute.
+>
+> **Caso 4**: Mostro già posseduto di livello uguale o superiore.
+> 
+> **Dato che** il giocatore possiede già quel mostro a un livello maggiore o uguale all'avversario sconfitto, **quando** vince lo scontro, **allora** riceve una ricompensa bonus in monete al posto del duplicato.
+> 
+> **Dipendenze**: US-19
+
+> [!danger] US-22 — Gestire la perdita o il recupero (knockdown) dei mostri sconfitti
+>
+> **Fase**: Funzionalità essenziali / prima consegna.
+> 
+> **Come** giocatore, **voglio** che i mostri sconfitti vengano rimossi o messi in recupero secondo le regole del gioco, **in modo da** avere conseguenze chiare in combattimento senza rischiare di restare bloccato senza mostri.
+>
+> ### Criteri di accettazione:
+> 
+> **Caso 1**: Rimozione definitiva.
+> 
+> **Dato che** il giocatore possiede più di 3 mostri nella collezione, **quando** un suo mostro raggiunge 0 punti vita durante uno scontro, **allora** il mostro viene rimosso definitivamente dalla collezione.
+>
+> **Caso 2**: Stato di knockdown per gli ultimi 3 mostri.
+>
+> **Dato che** il giocatore possiede 3 o meno mostri nella collezione, **quando** un suo mostro raggiunge 0 punti vita, **allora** il mostro non viene eliminato ma entra nello stato di "knockdown" (0 HP, inutilizzabile in combattimento).
+>
+> **Caso 3**: Recupero della vita tramite riposo (rest).
+>
+> **Dato che** un mostro si trova in stato di knockdown, **quando** trascorre il tempo di riposo previsto, **allora** il mostro rigenera la vita e torna selezionabile per gli incontri.
+> 
+> **Dipendenze**: US-19
+
+> [!success] US-23 — Abbandonare un incontro
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** abbandonare un incontro o fuggire quando le regole del gioco lo consentono, **in modo da** poter interrompere una sfida che non desidero più proseguire.
+> ### Criteri di accettazione:
+> 
+> **Caso 1**: Fuga senza perdita di mostri. 
+> 
+> **Dato che** il giocatore sceglie l'azione "Fuga" durante il proprio turno, **quando** l'estrazione casuale non attiva la penalità (42% dei casi) oppure il giocatore possiede 3 o meno mostri nella collezione, **allora** lo scontro termina senza ricompense e nessun mostro viene perso.
+> 
+> **Caso 2**: Fuga con perdita di un mostro.
+> 
+> **Dato che** il giocatore possiede più di 3 mostri nella collezione e sceglie "Fuga", **quando** si attiva la probabilità di penalità (58% dei casi), **allora** lo scontro termina, uno dei mostri della squadra attuale viene rimosso definitivamente dalla collezione e il giocatore ne riceve notifica.
+>
+> **Dipendenze**: US-19
 
-> [!success] US-22 — Scegliere le azioni durante un incontro
+> [!success] US-24 — Scegliere le azioni durante un incontro
 > **Fase:** Funzionalità facoltative.
 >
-> **Come** giocatore, **voglio** scegliere azioni come attaccare o tentare di catturare un mostro durante un incontro, **in modo che** le mie decisioni possano influenzarne l'esito.
+> **Come** giocatore, **voglio** scegliere quale abilità usare o se cambiare mostro durante il mio turno, **in modo che** le mie decisioni possano influenzare l'esito dello scontro.
+>
+> ### Criteri di accettazione:
+> 
+> **Caso 1**: Selezione di un'abilità di attacco.
+> 
+> **Dato che** è il turno del giocatore, **quando** seleziona una delle abilità disponibili del mostro attivo, **allora** il mostro esegue quell'attacco secondo l'ordine di velocità.
+>
+> **Caso 2**: Priorità del cambio mostro.
+> 
+> **Dato che** è il turno del giocatore e c'è almeno un altro mostro vivo in squadra, **quando** il giocatore sceglie l'azione "Cambio" e seleziona un sostituto, **allora** il cambio viene eseguito prima dell'attacco del mostro avversario.
+> 
+> **Caso 3**: Selezione non valida per il cambio.
+> 
+> **Dato che** il giocatore apre il menu di cambio mostro, **quando** visualizza il mostro già in campo o un mostro esausto, **allora** questi risultano non selezionabili.
+> 
+> **Dipendenze**: US-18
 
 ## Cronologia e integrità dei dati
 
-> [!danger] US-23 — Visualizzare la cronologia degli incontri
+> [!danger] US-25 — Visualizzare la cronologia degli incontri
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare i miei incontri precedenti, **in modo da** poter rivedere i miei progressi e i risultati ottenuti.
 
-> [!danger] US-24 — Visualizzare i dettagli di un incontro passato
+> [!danger] US-26 — Visualizzare i dettagli di un incontro passato
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare i dettagli di un incontro precedente, **in modo da** poter imparare dalla scelta della squadra e dal risultato.
 
-> [!warning] US-25 — Proteggere i progressi salvati
+> [!warning] US-27 — Proteggere i progressi salvati
 > **Fase:** Seconda iterazione / consegna finale.
 >
 > **Come** giocatore, **voglio** che la mia collezione, la cronologia e i progressi siano protetti da manomissioni o perdite, **in modo da** potermi fidare dei miei salvataggi.
 
 ## Funzionalità sociali e coinvolgimento
 
-> [!success] US-26 — Gestire gli amici
+> [!success] US-28 — Gestire gli amici
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** aggiungere e gestire gli amici, **in modo da** poter tenere traccia delle persone che conosco nel gioco.
 
-> [!success] US-27 — Sfidare un amico
+> [!success] US-29 — Sfidare un amico
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** sfidare un amico, **in modo da** poter giocare insieme ad altre persone in una modalità di gioco aggiuntiva.
 
 ## Interfaccia del giocatore
 
-> [!danger] US-28 — Utilizzare un'interfaccia semplice
+> [!danger] US-30 — Utilizzare un'interfaccia semplice
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** eseguire le principali azioni di gioco attraverso un'interfaccia semplice, **in modo da** poter giocare senza usare strumenti tecnici.
