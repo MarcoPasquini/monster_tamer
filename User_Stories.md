@@ -8,7 +8,7 @@
 
 > [!success] Verde — Funzionalità facoltative
 
-### Account e progressi
+## Account e progressi
 
 > [!danger] US-01 — Creare un account
 > **Fase:** Funzionalità essenziali / prima consegna.
@@ -35,7 +35,7 @@
 >
 > **Come** giocatore, **voglio** che i dati del mio account siano protetti, **in modo che** nessun altro possa accedervi o modificarli senza autorizzazione.
 
-### Collezione di mostri
+## Collezione di mostri
 
 > [!danger] US-06 — Ricevere una collezione iniziale
 > **Fase:** Funzionalità essenziali / prima consegna.
@@ -77,24 +77,77 @@
 >
 > **Come** giocatore, **voglio** migliorare o personalizzare i miei mostri, **in modo da** poter sviluppare strategie diverse nel tempo.
 
-### Squadre
+
+da aggiungere almeno: cure, potenziamenti
+
+## Squadre
 
 > [!danger] US-14 — Creare una squadra
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** creare una squadra usando i mostri della mia collezione, **in modo da** potermi preparare per un incontro.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Creazione e salvataggio con successo.
+> 
+> **Dato che** il giocatore si trova nella schermata di gestione squadra e possiede almeno un mostro nella collezione, **quando** seleziona dei mostri disponibili e clicca su "Salva squadra", **allora** la nuova squadra viene salvata e impostata come squadra attuale.
+>
+> **Caso 2**: Rimozione di un mostro prima del salvataggio. 
+>
+> **Dato che** il giocatore ha inserito un mostro in uno slot durante la creazione, **quando** clicca per rimuoverlo prima di salvare, **allora** lo slot torna libero e il mostro torna disponibile nella lista.
+> 
+> ### Dipendenze:
+> US-06
 
 > [!danger] US-15 — Modificare una squadra
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** sostituire o rimuovere mostri dalla mia squadra, **in modo da** poter adattare la mia strategia prima di un incontro.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Sostituzione di un mostro.
+> **Dato che** il giocatore ha già una squadra salvata e apre la schermata di modifica, **quando** sostituisce un mostro presente in uno slot con un altro della collezione e clicca su "Salva modifiche", **allora** la squadra viene aggiornata con il nuovo mostro.
+>
+> **Caso 2**: Rimozione di un mostro da una squadra salvata.
+> 
+> **Dato che** il giocatore sta modificando una squadra salvata con almeno 2 mostri, **quando** rimuove un mostro e clicca su "Salva modifiche", **allora** lo slot viene svuotato e la squadra aggiornata viene salvata.
+>
+> **Caso 3**: Annullamento delle modifiche.
+> **Dato che** il giocatore ha apportato modifiche (aggiunte, rimozioni o sostituzioni) a una squadra salvata, quando esce dalla schermata senza cliccare su "Salva modifiche" (o clicca su "Annulla"), **allora** le modifiche vengono scartate e resta attiva la configurazione precedente.
+>
+> ### Dipendenze:
+> US-14
 
 > [!danger] US-16 — Verificare la validità di una squadra
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** sapere se la squadra selezionata rispetta le regole del gioco, **in modo da** non iniziare con una squadra non valida.
+>
+> ### Criteri di accettazione:
+>
+> **Caso 1**: Squadra vuota non valida.
+> **Dato che** la squadra in creazione o modifica non contiene alcun mostro, **quando** il giocatore tenta di salvarla o avviare un incontro, **allora** il sistema la segnala come non valida, disabilita il salvataggio/avvio e mostra il messaggio "Seleziona almeno un mostro".
+>
+> **Caso 2**: Raggiungimento del limite massimo di mostri.
+> **Dato che** la squadra contiene già 3 mostri, **quando** il giocatore tenta di aggiungerne un quarto dalla collezione, **allora** il sistema impedisce l'aggiunta e notifica che la squadra è al completo.
+>
+> **Caso 3**: Prevenzione dei duplicati.
+> **Dato che** un mostro specifico è già presente in uno slot della squadra, **quando** il giocatore visualizza la collezione, **allora** quel mostro appare disabilitato con l'indicazione "Già in squadra" e non può essere selezionato una seconda volta.
+> 
+> **Caso 4**: Prevenzione mostri esausti.
+> **Dato che** un mostro specifico è esausto nella collezione (vita pari a 0), **quando** il giocatore visualizza la collezione, **allora** quel mostro appare disabilitato con l'indicazione "Mostro esausto" e non può essere selezionato.
+>
+> **Caso 5**: Conferma di squadra valida per l'incontro.
+> **Dato che** la squadra attuale contiene da 1 a 3 mostri distinti della collezione, **quando** il giocatore accede alla schermata di avvio incontro, **allora** la squadra viene riconosciuta come valida e il pulsante per iniziare l'incontro è attivo.
+>
+> **Caso 6**: Squadra con mostri esausti non valida per l'incontro.
+>
+> **Dato che** la squadra attuale contiene almeno un mostro con vita pari a 0, **quando** il giocatore tenta di avviare un incontro, **allora** il sistema segnala la squadra come non valida, disabilita l'avvio dell'incontro e mostra l'avviso "Rimuovi o cura i mostri esausti".
+> 
+> ### Dipendenze:
+> US-14, US-15
 
-### Incontri
+## Incontri
 
 > [!danger] US-17 — Consultare gli incontri
 > **Fase:** Funzionalità essenziali / prima consegna.
@@ -126,7 +179,7 @@
 >
 > **Come** giocatore, **voglio** scegliere azioni come attaccare o tentare di catturare un mostro durante un incontro, **in modo che** le mie decisioni possano influenzarne l'esito.
 
-### Cronologia e integrità dei dati
+## Cronologia e integrità dei dati
 
 > [!danger] US-23 — Visualizzare la cronologia degli incontri
 > **Fase:** Funzionalità essenziali / prima consegna.
@@ -143,7 +196,7 @@
 >
 > **Come** giocatore, **voglio** che la mia collezione, la cronologia e i progressi siano protetti da manomissioni o perdite, **in modo da** potermi fidare dei miei salvataggi.
 
-### Funzionalità sociali e coinvolgimento
+## Funzionalità sociali e coinvolgimento
 
 > [!success] US-26 — Gestire gli amici
 > **Fase:** Funzionalità facoltative.
@@ -155,7 +208,7 @@
 >
 > **Come** giocatore, **voglio** sfidare un amico, **in modo da** poter giocare insieme ad altre persone in una modalità di gioco aggiuntiva.
 
-### Interfaccia del giocatore
+## Interfaccia del giocatore
 
 > [!danger] US-28 — Utilizzare un'interfaccia semplice
 > **Fase:** Funzionalità essenziali / prima consegna.
@@ -172,7 +225,7 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 
 > [!success] Verde — P3: Facoltativo
 
-### Account e progressi
+## Account e progressi
 
 > [!danger] US-01 — Creare un account
 > **Priorità di prodotto:** P1 — Essenziale.
@@ -199,7 +252,7 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 >
 > **Come** giocatore, **voglio** che i dati del mio account siano protetti, **in modo che** nessun altro possa accedervi o modificarli senza autorizzazione.
 
-### Collezione di mostri
+## Collezione di mostri
 
 > [!danger] US-06 — Ricevere una collezione iniziale
 > **Priorità di prodotto:** P1 — Essenziale.
@@ -241,7 +294,7 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 >
 > **Come** giocatore, **voglio** migliorare o personalizzare i miei mostri, **in modo da** poter sviluppare strategie diverse nel tempo.
 
-### Squadre
+## Squadre
 
 > [!danger] US-14 — Creare una squadra
 > **Priorità di prodotto:** P1 — Essenziale.
@@ -258,7 +311,7 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 >
 > **Come** giocatore, **voglio** sapere se la squadra selezionata rispetta le regole del gioco, **in modo da** non iniziare con una squadra non valida.
 
-### Incontri
+## Incontri
 
 > [!danger] US-17 — Consultare gli incontri
 > **Priorità di prodotto:** P1 — Essenziale.
@@ -290,7 +343,7 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 >
 > **Come** giocatore, **voglio** scegliere azioni come attaccare o tentare di catturare un mostro durante un incontro, **in modo che** le mie decisioni possano influenzarne l'esito.
 
-### Cronologia e integrità dei dati
+## Cronologia e integrità dei dati
 
 > [!danger] US-23 — Visualizzare la cronologia degli incontri
 > **Priorità di prodotto:** P1 — Essenziale.
@@ -307,7 +360,7 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 >
 > **Come** giocatore, **voglio** che la mia collezione, la cronologia e i progressi siano protetti da manomissioni o perdite, **in modo da** potermi fidare dei miei salvataggi.
 
-### Funzionalità sociali e coinvolgimento
+## Funzionalità sociali e coinvolgimento
 
 > [!success] US-26 — Gestire gli amici
 > **Priorità di prodotto:** P3 — Facoltativo.
@@ -319,7 +372,7 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 >
 > **Come** giocatore, **voglio** sfidare un amico, **in modo da** poter giocare insieme ad altre persone in una modalità di gioco aggiuntiva.
 
-### Interfaccia del giocatore
+## Interfaccia del giocatore
 
 > [!danger] US-28 — Utilizzare un'interfaccia semplice
 > **Priorità di prodotto:** P1 — Essenziale.
