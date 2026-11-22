@@ -15,9 +15,8 @@ core loop prepare -> encounter -> result -> progress
 
 ## Prepare (Preparazione)
 Prima di uno scontro puoi:
-- Fare acquisti per i mostri di pozioni di tre livelli (con quantità di vita fissa, non percentuale) e di potenziamenti (ovvero far salire di un livello un mostro), con un prezzo incrementale in base al livello. No inventario, acquisti funzionano subito e non si ha interfaccia di negozio, ma effettuati su inventario mostri posseduti.
+- Fare acquisti per i mostri di pozioni di tre livelli (con quantità di vita fissa, non percentuale), quindi curarli, e di potenziamenti (ovvero far salire di un livello un mostro), con un prezzo incrementale in base al livello. No inventario, acquisti funzionano subito e non si ha interfaccia di negozio, ma effettuati su inventario mostri posseduti.
 - Scegliere la squadra, ovvero 3 mostri da tutti quelli che un giocatore possiede.
-- Curare i mostri
 
 ## Encounter (Scontro)
 

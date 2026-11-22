@@ -2,12 +2,24 @@ core loop: prepare -> encounter -> result -> progress
 
 - [ ] Scegliere collezione di mostri
 - [x] Scegliere regole di uno scontro
+- [ ] Funzionalità
+  - [ ] Registration, login and saved progress, per ogni giocatore.
+  - [ ] Monster catalogue and personal collection, visibile a ogni giocatore.
+  - [ ] Ogni mostro deve avere un immagine e almeno due caratteristiche che influenzano gli scontri.
+  - [ ] Un nuovo giocatore riceve una collezione iniziale, mostri aggiuntivi sono ottenuti durante il gioco.
+  - [ ] Team preparation: un giocatore può organizzare un team usando mostri dalla sua collezione.
+  - [ ] Un team ha una dimensione limitata e deve soddisfare le regole del gioco definite (e documentate) da noi.
+  - [ ] Un giocatore può selezionare un team per uno scontro con un mostro selvaggio.
+  - [ ] Scontri diversi possono avere caratteristiche diverse, il risultato dipende dal team scelto, le caratteristiche del mostro, può essere sia successo che fallimento.
+  - [ ] Non necessariamente una battaglia a turni, ma regole da definire e documentare (lifecycle, outcomes, termination conditions and handling of
+contingencies (collisioni se non a turni?, casi limite, cose simultanee, crash, disconnessioni, lag...)).
+  - [ ] Uno scontro produce un risultato, un nuovo mostro sbloccato o progressi in generale che il backend deve salvare permanentemente.
+  - [ ] Ogni giocatore deve poter vedere la cronologia degli scontri e guardarne i dettagli.
 - [ ] Completare le user stories
-  - [ ] aggiungere evoluzione dei mostri
   - [ ] Definire criteria di accettazione verificabili
   - [ ] Identificare le dipendenze tra tutte le user stories (che si vogliono implementare), per esempio tramite ID, o specificare "Nessuna". Dipendenze espresse nel formato `Given / When / Then`.
   - [ ] Metterlo nella documentazione.
-red and yellow user stories 
+  - [ ] Decidere quali opzionali (verdi) fare, probabilmente tutte.
 - [ ] Creare l'architettura
   - [ ] Architettura back-end a microservizi
   - [ ] Tutta l'architettura back-end deve buildare e runnare con docker compose up
@@ -26,19 +38,6 @@ red and yellow user stories
   - [ ] Copia dei file YAML con le GitHub Actions (workflow).
   - [ ] Backlog delle user stories completato da noi (che include solo le user stories che facciamo).
   - [ ] No architectural smells, a meno di "Endpoint-based Interaction".
-- [ ] Funzionalità
-  - [ ] Registration, login and saved progress, per ogni giocatore.
-  - [ ] Monster catalogue and personal collection, visibile a ogni giocatore.
-  - [ ] Ogni mostro deve avere un immagine e almeno due caratteristiche che influenzano gli scontri.
-  - [ ] Un nuovo giocatore riceve una collezione iniziale, mostri aggiuntivi sono ottenuti durante il gioco.
-  - [ ] Team preparation: un giocatore può organizzare un team usando mostri dalla sua collezione.
-  - [ ] Un team ha una dimensione limitata e deve soddisfare le regole del gioco definite (e documentate) da noi.
-  - [ ] Un giocatore può selezionare un team per uno scontro con un mostro selvaggio.
-  - [ ] Scontri diversi possono avere caratteristiche diverse, il risultato dipende dal team scelto, le caratteristiche del mostro, può essere sia successo che fallimento.
-  - [ ] Non necessariamente una battaglia a turni, ma regole da definire e documentare (lifecycle, outcomes, termination conditions and handling of
-contingencies (collisioni se non a turni?, casi limite, cose simultanee, crash, disconnessioni, lag...)).
-  - [ ] Uno scontro produce un risultato, un nuovo mostro sbloccato o progressi in generale che il backend deve salvare permanentemente.
-  - [ ] Ogni giocatore deve poter vedere la cronologia degli scontri e guardarne i dettagli.
 - [ ] no fiducia nel client che può manipolare i risultati (tipo esito scontri)
 - [ ] Cercare di mitigare azioni illegali che portano vantaggi a un player
 - [ ] Logs sono opzionali
