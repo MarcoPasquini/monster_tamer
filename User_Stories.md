@@ -14,26 +14,105 @@
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** creare un account, **in modo che** i miei progressi di gioco possano essere associati a me.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Registrazione con successo.
+>
+> **Dato che** un utente non autenticato si trova nella schermata di registrazione, **quando** inserisce uno username non ancora utilizzato e una password valida e conferma, **allora** il sistema crea il nuovo account, memorizza le credenziali in modo sicuro nel database e conferma l'avvenuta registrazione.
+>
+> **Caso 2**: Tentativo di registrazione con username già esistente.
+>
+> **Dato che** un utente si trova nella schermata di registrazione, **quando** tenta di registrarsi con uno username già associato a un altro account, **allora** il sistema rifiuta la registrazione e mostra un messaggio di errore indicando che lo username non è disponibile.
+>
+> **Caso 3**: Credenziali mancanti o formato non valido.
+>
+> **Dato che** un utente si trova nella schermata di registrazione, **quando** invia username o password vuoti o che non rispettano i requisiti di validità richiesti, **allora** il sistema rifiuta la richiesta e segnala che i dati inseriti non sono validi.
+>
+> **Dipendenze**: Nessuna
 
 > [!danger] US-02 — Accedere al gioco
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** effettuare l'accesso, **in modo da** poter accedere alla mia partita e continuare a giocare.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Accesso con credenziali valide.
+>
+> **Dato che** il giocatore possiede un account registrato, **quando** inserisce il proprio username e la password corretta nella schermata di login, **allora** il sistema autentica il giocatore, rilascia un token JWT valido (conforme a OAuth2) e consente l'accesso alle funzionalità di gioco.
+>
+> **Caso 2**: Accesso fallito per credenziali errate.
+>
+> **Dato che** un utente si trova nella schermata di login, **quando** inserisce uno username inesistente o una password errata, **allora** il sistema nega l'accesso e mostra un messaggio di errore di autenticazione.
+>
+> **Dipendenze**: US-01
 
 > [!danger] US-03 — Riprendere i progressi salvati
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** ritrovare i miei progressi quando torno a giocare, **in modo da** poter riprendere da dove avevo interrotto.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Caricamento dello stato di gioco al login.
+>
+> **Dato che** il giocatore ha accumulato progressi in sessioni precedenti (collezione di mostri con livelli e punti vita residui, squadra salvata, saldo monete e cronologia incontri), **quando** effettua l'accesso al proprio account, **allora** il backend recupera e mostra esattamente tutti i progressi salvati.
+>
+> **Caso 2**: Persistenza dei progressi tra sessioni.
+>
+> **Dato che** il giocatore ha modificato il proprio stato di gioco (es. squadra, collezione o saldo monete) e ha terminato la sessione, **quando** effettua un nuovo accesso in seguito, **allora** ritrova tutte le modifiche salvate prima dell'uscita.
+>
+> **Dipendenze**: US-01, US-02
 
 > [!success] US-04 — Personalizzare il profilo del giocatore
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** scegliere o aggiornare il mio nome giocatore e il mio avatar, **in modo da** poter personalizzare la mia identità.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Scelta o aggiornamento di nome giocatore e avatar.
+>
+> **Dato che** il giocatore è autenticato, **quando** inserisce un nome giocatore valido e/o seleziona un avatar disponibile e conferma il salvataggio, **allora** il sistema aggiorna il profilo del giocatore e mostra le nuove informazioni nell'interfaccia.
+>
+> **Caso 2**: Nome giocatore non valido.
+>
+> **Dato che** il giocatore sta modificando il proprio profilo, **quando** tenta di salvare un nome vuoto o contenente caratteri non ammessi, **allora** il sistema rifiuta la modifica, mantiene i dati precedenti e mostra un messaggio di errore.
+>
+> **Dipendenze**: US-02
 
 > [!warning] US-05 — Proteggere i dati dell'account
 > **Fase:** Seconda iterazione / consegna finale.
 >
 > **Come** giocatore, **voglio** che i dati del mio account siano protetti, **in modo che** nessun altro possa accedervi o modificarli senza autorizzazione.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Blocco di richieste non autenticate o con token non valido.
+>
+> **Dato che** una richiesta verso gli endpoint protetti non include un token JWT oppure include un token scaduto o manomesso, **quando** il backend riceve la richiesta, **allora** rifiuta l'operazione restituendo un errore di mancata autenticazione (`401 Unauthorized`).
+>
+> **Caso 2**: Isolamento dei dati tra giocatori diversi (controllo ownership).
+>
+> **Dato che** un giocatore è autenticato con il proprio account, **quando** tenta di visualizzare o modificare i dati dell'account o di gioco appartenenti a un altro giocatore, **allora** il sistema blocca l'operazione restituendo un errore di accesso negato (`403 Forbidden`).
+>
+> **Caso 3**: Protezione delle credenziali e sanitizzazione degli input.
+>
+> **Dato che** il giocatore invia credenziali o dati dell'account ai microservizi, **quando** il sistema li elabora e li memorizza, **allora** gli input vengono sanitizzati, la trasmissione avviene su canale cifrato (HTTPS) e le password e i dati sensibili vengono salvati in modo cifrato o tramite hashing sicuro nel database.
+>
+> **Dipendenze**: US-01, US-02
+
+> [!danger] US-05b — Ricevere il bonus giornaliero di monete
+> **Fase:** Funzionalità essenziali / prima consegna.
+>
+> **Come** giocatore, **voglio** ricevere un bonus giornaliero di monete ogni giorno in cui accedo al gioco, **in modo da** avere sempre risorse per curare o potenziare i miei mostri.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Accredito del bonus al primo accesso giornaliero.
+>
+> **Dato che** il giocatore non ha ancora ricevuto il bonus nella giornata corrente, **quando** effettua l'accesso al gioco (o richiede il bonus giornaliero), **allora** il sistema accredita la quantità prevista di monete sul suo saldo e registra la data di riscatto.
+>
+> **Caso 2**: Prevenzione del doppio riscatto nella stessa giornata.
+>
+> **Dato che** il giocatore ha già ricevuto il bonus giornaliero nella data odierna, **quando** effettua un nuovo accesso o tenta di riscattarlo nuovamente nello stesso giorno, **allora** il sistema non accredita ulteriori monete e mantiene il saldo invariato.
+>
+> **Dipendenze**: US-02, US-03
 
 ## Collezione di mostri
 
@@ -41,44 +120,141 @@
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** ricevere un insieme iniziale di mostri quando comincio a giocare, **in modo da** poter formare la mia prima squadra.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Assegnazione dei mostri iniziali al primo avvio.
+>
+> **Dato che** un nuovo giocatore ha creato un account e accede per la prima volta al gioco (avendo la collezione vuota), **quando** completa l'inizializzazione della partita, **allora** il sistema assegna alla sua collezione personale la dotazione iniziale di mostri a livello 1 e con punti vita al massimo (100%).
+>
+> **Caso 2**: Prevenzione di una doppia assegnazione iniziale.
+>
+> **Dato che** il giocatore ha già ricevuto la propria collezione iniziale in precedenza, **quando** effettua successivi accessi al gioco, **allora** il sistema non assegna nuovamente mostri iniziali.
+>
+> **Dipendenze**: US-01, US-02
 
 > [!success] US-07 — Scegliere il primo mostro
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** scegliere il mio primo mostro, **in modo da** poter personalizzare la mia strategia iniziale.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Selezione del mostro iniziale dal catalogo.
+>
+> **Dato che** il giocatore effettua il primo avvio e non possiede ancora alcun mostro nella collezione, **quando** seleziona un mostro tra quelli disponibili nel catalogo e conferma la scelta, **allora** il mostro scelto viene aggiunto alla sua collezione a livello 1 con punti vita al massimo.
+>
+> **Caso 2**: Impossibilità di ripetere la scelta iniziale.
+>
+> **Dato che** il giocatore ha già scelto e ricevuto il proprio primo mostro, **quando** tenta di eseguire nuovamente la selezione iniziale, **allora** il sistema blocca l'operazione e restituisce un errore.
+>
+> **Dipendenze**: US-06, US-10
 
 > [!success] US-08 — Scegliere una fazione
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** scegliere una fazione o un'appartenenza iniziale equivalente, **in modo che** la mia scelta iniziale possa influenzare la mia esperienza di gioco.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Adesione a una fazione o clan.
+>
+> **Dato che** il giocatore è autenticato e non appartiene ancora a nessuna fazione/clan, **quando** seleziona una delle fazioni disponibili e conferma la scelta, **allora** il sistema associa la fazione scelta al profilo del giocatore e applica gli eventuali effetti o affinità previsti.
+>
+> **Caso 2**: Selezione di una fazione non valida.
+>
+> **Dato che** il giocatore si trova nella schermata di scelta fazione/clan, **quando** invia una richiesta con una fazione inesistente o non selezionabile, **allora** il sistema rifiuta l'operazione e segnala l'errore.
+>
+> **Dipendenze**: US-01, US-02
 
 > [!danger] US-09 — Visualizzare la propria collezione
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare i mostri che possiedo, **in modo da** sapere quali mostri posso utilizzare.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Visualizzazione dell'elenco dei mostri posseduti.
+>
+> **Dato che** il giocatore è autenticato e possiede almeno un mostro, **quando** accede alla schermata della propria collezione, **allora** il sistema mostra esclusivamente i mostri appartenenti al giocatore, indicando per ciascuno immagine, nome, tipo, livello, punti vita attuali/massimi e stato (disponibile, già in squadra o esausto/in knockdown).
+>
+> **Dipendenze**: US-02, US-06
 
 > [!danger] US-10 — Consultare il catalogo completo dei mostri
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** consultare tutti i mostri disponibili nel gioco, **in modo da** capire quali potrei incontrare o ottenere.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Consultazione di tutte le specie di mostri del gioco.
+>
+> **Dato che** il giocatore è autenticato, **quando** accede alla sezione del catalogo completo, **allora** il sistema mostra l'elenco di tutti i mostri esistenti nel gioco (sia quelli già posseduti sia quelli non ancora ottenuti) con relativa immagine, nome e tipo.
+>
+> **Dipendenze**: US-02
 
 > [!danger] US-11 — Visualizzare i dettagli di un mostro
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare l'immagine e le caratteristiche di un mostro, **in modo da** poter valutare quanto possa essere utile negli incontri.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Visualizzazione dettagli di un mostro dal catalogo.
+>
+> **Dato che** il giocatore sta consultando il catalogo completo dei mostri, **quando** seleziona un mostro specifico, **allora** il sistema mostra la sua scheda dettagliata contenente immagine, tipo, statistiche base (vita, attacco, velocità) e abilità disponibili.
+>
+> **Caso 2**: Visualizzazione dettagli di un mostro posseduto nella collezione.
+>
+> **Dato che** il giocatore sta consultando la propria collezione personale, **quando** seleziona uno dei mostri che possiede, **allora** il sistema mostra immagine, tipo, livello attuale, punti vita residui rispetto ai massimi, valori di attacco e velocità al livello attuale, abilità ed eventuale stato di riposo (knockdown).
+>
+> **Dipendenze**: US-09, US-10
 
 > [!danger] US-12 — Ricevere un mostro ottenuto durante un incontro
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** che un mostro ottenuto o catturato durante un incontro venga aggiunto alla mia collezione, **in modo da** ampliare le mie possibilità di scelta future.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Aggiunta persistente del nuovo mostro sconfitto alla collezione.
+>
+> **Dato che** il giocatore ha vinto un incontro contro un mostro non ancora presente nella propria collezione, **quando** lo scontro termina con esito di vittoria, **allora** il backend aggiunge in modo permanente il mostro alla collezione del giocatore al livello dell'avversario sconfitto e con il 25% della sua vita massima.
+>
+> **Caso 2**: Visibilità del nuovo mostro nella collezione.
+>
+> **Dato che** un nuovo mostro è stato ottenuto al termine di un incontro vinto, **quando** il giocatore accede alla schermata della propria collezione, **allora** il nuovo mostro compare nell'elenco dei mostri posseduti ed è disponibile per essere curato, potenziato o inserito in squadra.
+>
+> **Dipendenze**: US-09, US-19
 
 > [!success] US-13 — Sviluppare i mostri
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** migliorare o personalizzare i miei mostri, **in modo da** poter sviluppare strategie diverse nel tempo.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Acquisto di un potenziamento di livello con successo.
+>
+> **Dato che** il giocatore visualizza un mostro nella propria collezione e possiede un saldo monete pari o superiore al costo di potenziamento previsto per il livello attuale del mostro, **quando** acquista il potenziamento, **allora** il sistema scala le monete dal saldo, aumenta di 1 il livello del mostro, incrementa le sue statistiche (vita massima, attacco, velocità) e aggiorna il prezzo incrementale per il livello successivo.
+>
+> **Caso 2**: Monete insufficienti per il potenziamento.
+>
+> **Dato che** il giocatore ha un saldo monete inferiore al costo richiesto per potenziare il mostro selezionato, **quando** tenta di acquistare il potenziamento, **allora** il sistema rifiuta l'operazione, mantiene invariati livello e saldo monete e mostra un messaggio di errore.
+>
+> **Dipendenze**: US-09, US-11, US-21
 
-
-da aggiungere almeno: cure, potenziamenti
+> [!danger] US-13b — Curare un mostro della collezione tramite pozioni
+> **Fase:** Funzionalità essenziali / prima consegna.
+>
+> **Come** giocatore, **voglio** spendere monete direttamente dalla mia collezione per curare un mostro tramite pozioni di tre diversi livelli, **in modo da** ripristinarne una quantità fissa di punti vita prima di affrontare un incontro.
+>
+> ### Criteri di accettazione:
+> **Caso 1**: Acquisto e applicazione immediata della pozione.
+>
+> **Dato che** un mostro nella collezione ha punti vita inferiori al massimo e il giocatore possiede monete sufficienti per il livello di pozione scelto (Livello 1, 2 o 3), **quando** acquista la pozione sulla scheda del mostro, **allora** il sistema scala il costo dal saldo monete e incrementa istantaneamente i punti vita del mostro del valore fisso associato alla pozione (senza superare la vita massima).
+>
+> **Caso 2**: Monete insufficienti per la cura.
+>
+> **Dato che** il giocatore non possiede abbastanza monete per il livello di pozione selezionato, **quando** tenta di curare il mostro, **allora** il sistema blocca l'acquisto, lascia invariati i punti vita e il saldo monete e mostra un avviso di monete insufficienti.
+>
+> **Caso 3**: Mostro già con punti vita al massimo.
+>
+> **Dato che** il mostro selezionato ha già i punti vita pari al valore massimo, **quando** il giocatore tenta di acquistare una pozione per quel mostro, **allora** il sistema impedisce l'operazione per evitare lo spreco di monete.
+>
+> **Dipendenze**: US-09, US-11, US-21
 
 ## Squadre
 
