@@ -405,6 +405,30 @@ da aggiungere almeno: cure, potenziamenti
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** eseguire le principali azioni di gioco attraverso un'interfaccia semplice, **in modo da** poter giocare senza usare strumenti tecnici.
+>
+> ### Criteri di accettazione:
+>
+> **Caso 1**: Accesso alle funzionalità tramite interfaccia grafica.
+>
+> **Dato che** il giocatore utilizza il gioco da un browser, **quando** esegue le principali azioni di gioco, **allora** può farlo tramite l'interfaccia grafica senza usare terminale, chiamate API manuali o altri strumenti tecnici.
+>
+> **Caso 2**: Accesso alle fasi del ciclo di gioco.
+>
+> **Dato che** il giocatore ha effettuato l'accesso, **quando** naviga nel gioco, **allora** può raggiungere le fasi di preparazione, incontro, esito e progressione tramite controlli dell'interfaccia.
+>
+> **Caso 3**: Preparazione della squadra e dell'incontro.
+>
+> **Dato che** il giocatore si trova nella fase di preparazione, **quando** visualizza la collezione e le opzioni disponibili, **allora** l'interfaccia mostra le informazioni necessarie per scegliere la squadra, curare o potenziare i mostri e selezionare uno dei tre avversari proposti.
+>
+> **Caso 4**: Azioni durante lo scontro.
+>
+> **Dato che** è in corso uno scontro, **quando** il giocatore deve compiere un'azione, **allora** l'interfaccia mostra lo stato dei mostri coinvolti e permette di selezionare le azioni disponibili secondo le regole del gioco.
+>
+> **Caso 5**: Esito e progressi aggiornati.
+>
+> **Dato che** uno scontro è terminato, **quando** il giocatore visualizza l'esito e torna alla preparazione, **allora** l'interfaccia mostra il risultato e i progressi aggiornati, comprese le monete e le variazioni della collezione e dello stato dei mostri.
+>
+> **Dipendenze**: US-01, US-02, US-03, US-06, US-09, US-10, US-11, US-12, US-13, US-14, US-15, US-16, US-17, US-18, US-19, US-20, US-21, US-22, US-23, US-24, US-25, US-26
 
 ## Backlog di prodotto realistico
 
