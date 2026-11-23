@@ -320,16 +320,72 @@ da aggiungere almeno: cure, potenziamenti
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare i miei incontri precedenti, **in modo da** poter rivedere i miei progressi e i risultati ottenuti.
+>
+> ### Criteri di accettazione:
+>
+> **Caso 1**: Visualizzazione degli incontri conclusi.
+>
+> **Dato che** il giocatore ha concluso uno o più incontri, **quando** apre la cronologia, **allora** ogni incontro concluso è mostrato una sola volta con data e ora, avversario, squadra utilizzata, esito, monete ottenute e mostri persi o mandati in knockdown.
+>
+> **Caso 2**: Registrazione della fuga.
+>
+> **Dato che** il giocatore ha concluso un incontro fuggendo, **quando** apre la cronologia, **allora** l'incontro è mostrato con esito "Fuga", senza ricompense, squadra utilizzata e l'eventuale mostro perso indicato.
+>
+> **Caso 3**: Ordinamento cronologico.
+>
+> **Dato che** la cronologia contiene più incontri conclusi in momenti diversi, **quando** il giocatore la consulta, **allora** gli incontri sono ordinati dal più recente al meno recente.
+>
+> **Caso 4**: Cronologia vuota.
+>
+> **Dato che** il giocatore non ha ancora concluso incontri, **quando** apre la cronologia, **allora** il sistema mostra un'indicazione che non ci sono incontri precedenti.
+>
+> **Dipendenze**: US-02, US-03, US-19, US-20, US-21, US-22, US-23
 
 > [!danger] US-26 — Visualizzare i dettagli di un incontro passato
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare i dettagli di un incontro precedente, **in modo da** poter imparare dalla scelta della squadra e dal risultato.
+>
+> ### Criteri di accettazione:
+>
+> **Caso 1**: Visualizzazione dei dettagli registrati.
+>
+> **Dato che** il giocatore seleziona un incontro nella propria cronologia, **quando** apre i dettagli, **allora** il sistema mostra data e ora, avversario e sue caratteristiche, squadra utilizzata, esito, monete ottenute e mostri acquisiti, persi o in knockdown, se presenti.
+>
+> **Caso 2**: Dettagli coerenti con l'esito.
+>
+> **Dato che** il giocatore apre i dettagli di un incontro concluso con fuga, **quando** consulta il riepilogo, **allora** questo indica che non sono state ottenute ricompense e mostra l'eventuale mostro perso; per una vittoria o sconfitta mostra invece le ricompense e le conseguenze previste per quell'esito.
+>
+> **Caso 3**: Accesso ai soli incontri del giocatore.
+>
+> **Dato che** il giocatore richiede i dettagli di un incontro che non appartiene alla propria cronologia, **quando** il sistema verifica la richiesta, **allora** i dettagli non vengono mostrati.
+>
+> **Dipendenze**: US-20, US-21, US-22, US-23, US-25
 
 > [!warning] US-27 — Proteggere i progressi salvati
 > **Fase:** Seconda iterazione / consegna finale.
 >
 > **Come** giocatore, **voglio** che la mia collezione, la cronologia e i progressi siano protetti da manomissioni o perdite, **in modo da** potermi fidare dei miei salvataggi.
+>
+> ### Criteri di accettazione:
+>
+> **Caso 1**: Persistenza dei progressi.
+>
+> **Dato che** il giocatore esegue un'azione che modifica la collezione, la squadra, le monete, il livello o i punti vita di un mostro, oppure la cronologia, **quando** l'azione è completata, **allora** la modifica viene salvata e resta disponibile dopo aver lasciato il gioco ed effettuato nuovamente l'accesso.
+>
+> **Caso 2**: Ripresa di un incontro interrotto.
+>
+> **Dato che** il giocatore interrompe o perde la connessione durante un incontro, **quando** torna al gioco, **allora** può riprendere lo stesso incontro dallo stato salvato, con la squadra, i mostri attivi, i punti vita e il turno aggiornati, senza ripetere azioni già completate né applicare ricompense più di una volta.
+>
+> **Caso 3**: Protezione dei progressi tra giocatori.
+>
+> **Dato che** un giocatore autenticato richiede o tenta di modificare progressi appartenenti a un altro giocatore, **quando** il sistema verifica la richiesta, **allora** la richiesta viene rifiutata e i progressi dell'altro giocatore non vengono mostrati né modificati.
+>
+> **Caso 4**: Rifiuto di modifiche non valide ai progressi.
+>
+> **Dato che** una richiesta tenta di modificare direttamente punti vita, monete, mostri o l'esito di un incontro in modo non previsto dalle regole, **quando** il sistema valida la richiesta, **allora** la modifica viene rifiutata e i progressi salvati restano invariati.
+>
+> **Dipendenze**: US-01, US-02, US-03, US-05, US-06, US-09, US-12, US-13, US-14, US-15, US-16, US-19, US-21, US-22, US-23, US-25
 
 ## Funzionalità sociali e coinvolgimento
 
