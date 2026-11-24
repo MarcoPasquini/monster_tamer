@@ -569,6 +569,42 @@
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** aggiungere e gestire gli amici, **in modo da** poter tenere traccia delle persone che conosco nel gioco.
+>
+> ### Criteri di accettazione:
+>
+> **Caso 1**: Ricerca di un giocatore.
+>
+> **Dato che** il giocatore è autenticato, **quando** cerca un altro giocatore tramite il suo username, **allora** il sistema mostra l'eventuale giocatore corrispondente e consente di inviargli una richiesta di amicizia.
+>
+> **Caso 2**: Invio di una richiesta di amicizia.
+>
+> **Dato che** il giocatore autenticato ha individuato un altro giocatore che non è già suo amico e con cui non ha richieste di amicizia in attesa, **quando** invia una richiesta di amicizia, **allora** il sistema registra la richiesta come in attesa e la rende visibile tra le richieste inviate dal mittente e tra quelle ricevute dal destinatario, senza creare ancora l'amicizia.
+>
+> **Caso 3**: Accettazione di una richiesta di amicizia.
+>
+> **Dato che** il giocatore autenticato ha ricevuto una richiesta di amicizia ancora in attesa, **quando** la accetta, **allora** il sistema crea l'amicizia e ciascuno dei due giocatori visualizza l'altro nella propria lista amici.
+>
+> **Caso 4**: Rifiuto o annullamento di una richiesta di amicizia.
+>
+> **Dato che** esiste una richiesta di amicizia ancora in attesa, **quando** il destinatario la rifiuta oppure il mittente la annulla, **allora** il sistema elimina la richiesta dalle richieste in attesa di entrambi senza creare l'amicizia e consente l'invio di una nuova richiesta in futuro.
+>
+> **Caso 5**: Visualizzazione delle richieste e della lista amici.
+>
+> **Dato che** il giocatore autenticato ha richieste di amicizia o amicizie attive, **quando** accede alla gestione degli amici, **allora** il sistema mostra separatamente le richieste ricevute, le richieste inviate e la lista dei propri amici, escludendo le relazioni che non lo riguardano.
+>
+> **Caso 6**: Rimozione di un amico.
+>
+> **Dato che** il giocatore autenticato ha un altro giocatore nella propria lista amici, **quando** lo rimuove, **allora** il sistema elimina l'amicizia e ciascuno dei due giocatori non visualizza più l'altro nella propria lista amici.
+>
+> **Caso 7**: Richiesta di amicizia non valida.
+>
+> **Dato che** il giocatore autenticato sta inviando una richiesta di amicizia, **quando** seleziona sé stesso, un giocatore inesistente, un giocatore già suo amico oppure un giocatore con cui esiste già una richiesta in attesa, **allora** il sistema rifiuta l'operazione, non crea una nuova richiesta e mostra un messaggio di errore.
+>
+> **Caso 8**: Operazioni consentite solo ai giocatori coinvolti.
+>
+> **Dato che** esiste una richiesta di amicizia o un'amicizia tra due giocatori, **quando** un altro giocatore tenta di visualizzarla o modificarla, oppure un giocatore diverso dal destinatario tenta di accettare o rifiutare la richiesta, **allora** il sistema blocca l'operazione e mantiene invariati i dati.
+>
+> **Dipendenze**: US-01, US-02, US-05
 
 > [!success] US-29 — Sfidare un amico
 > **Fase:** Funzionalità facoltative.
