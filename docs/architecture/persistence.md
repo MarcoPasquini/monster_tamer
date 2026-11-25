@@ -1,0 +1,277 @@
+# Monster Tamers — Persistence Architecture
+
+## Core decisions
+
+- **PostgreSQL is the authoritative store for all player progress and game outcomes.**
+- **Redis is optional and disposable.** It may cache active encounter state or catalog reads, but it must never be the only copy of progress.
+- Start with **traditional blocking Hibernate ORM with Panache** for transactional simplicity. Hibernate Reactive Panache is a valid alternative when a service is reactive end-to-end and the team is comfortable with Mutiny.
+- Do not mix blocking and reactive persistence in the same service without a specific reason.
+- Each domain service owns its data. Other services access that data through APIs or domain events, never by modifying its tables.
+
+Hibernate Reactive Panache and Redis solve different problems: Reactive Panache is an asynchronous relational-database access model, while Redis is a separate in-memory data store. Choosing one does not replace choosing the other.
+
+## Storage allocation
+
+| Data | Authoritative storage | Optional Redis use |
+|---|---|---|
+| Accounts and credentials | PostgreSQL | None |
+| Profiles, avatars and factions | PostgreSQL | None |
+| Friend relationships | PostgreSQL | Optional friend-list cache only if needed |
+| Monster species and abilities | PostgreSQL | Catalog read cache |
+| Owned monsters and HP | PostgreSQL | None |
+| Teams and slots | PostgreSQL | None |
+| Wallets, ledger and purchases | PostgreSQL | None |
+| Daily claims and login streaks | PostgreSQL | None |
+| Active encounter state and actions | PostgreSQL | Versioned hot-state cache |
+| Completed encounter history | PostgreSQL | Optional read cache |
+| Knockdown recovery deadlines | PostgreSQL | None |
+
+Redis eviction, restart or failure must never change a player's coins, monsters, team, streak, encounter outcome or history.
+
+## Database organization
+
+Each service has its own logical database or schema and database credentials. During development, these schemas can share one PostgreSQL instance; this reduces operational cost without giving up ownership boundaries.
+
+Do not create foreign keys across service-owned schemas. Cross-service references, such as a monster species ID in an owned monster or a player ID in a wallet, are identifiers enforced through service logic.
+
+Each service should use versioned schema migrations. PostgreSQL backups must cover every schema containing authoritative state.
+
+## Service-owned models
+
+The following are logical models rather than mandatory physical table layouts. JSONB is appropriate for immutable snapshots and compact encounter state; frequently queried identifiers and constraints should remain relational columns.
+
+### Identity & Access
+
+**Account**
+
+- Account ID
+- Normalized username, with a unique constraint
+- Password hash
+- Account status and timestamps
+
+Store only a secure password hash, never the plaintext or reversibly encrypted password. Username normalization and uniqueness must be enforced by the database as well as application validation.
+
+### Player Profile
+
+**Player profile**
+
+- Player ID, matching the account identity
+- Display name
+- Avatar identifier
+- Faction identifier
+- Game-initialization status
+- Timestamps
+
+**Friend relationship**
+
+- Relationship ID
+- Player ID and friend player ID
+- Relationship status
+- Creation and update timestamps
+
+Constraints should prevent self-friendship and duplicate relationships. Whether friendship is immediate or requires a request/acceptance lifecycle remains undecided until US-28 has acceptance criteria; the persistence model should be migrated to match those rules rather than assuming them now.
+
+### Monster Catalog
+
+**Monster species**
+
+- Stable species ID
+- Name, type and image reference
+- Base HP, attack and speed
+
+**Ability and species ability**
+
+- Stable ability ID and ability definition
+- Association between a species and its available abilities
+
+Store image references or object-storage keys rather than large image binaries in PostgreSQL. Catalog definitions are global and are not copied into every player's persistent roster, although encounters and history retain snapshots when historical accuracy requires them.
+
+### Collection & Team
+
+**Owned monster**
+
+- Owned-monster ID and player ID
+- Species ID
+- Level and current HP
+- Knockdown status and `knockdownUntil` timestamp
+- Acquisition and update timestamps
+
+If game rules permit only one owned monster of each species, enforce this with a unique constraint on `(playerId, speciesId)`. This directly supports the duplicate-monster reward rules in US-21.
+
+Maximum HP, attack and speed may be derived from the species definition and level. Current HP is mutable progress and must always be persisted.
+
+**Team**
+
+- Team ID and player ID
+- Active/current marker
+- Creation and update timestamps
+
+**Team slot**
+
+- Team ID and slot position
+- Owned-monster ID
+- Unique constraint on `(teamId, slotPosition)`
+- Unique constraint on `(teamId, ownedMonsterId)` to prevent duplicates
+
+Application rules enforce one to three living, owned monsters. Keeping roster and team in the same service permits ownership, HP and team-slot checks in local transactions.
+
+Knockdown recovery is based on `knockdownUntil`. Collection & Team can restore HP lazily when the monster is read or through a scheduled database job. Redis key expiration is not part of recovery correctness.
+
+### Economy & Progression
+
+**Wallet**
+
+- Player ID, with one wallet per player
+- Coin balance
+- Version for optimistic concurrency
+- Update timestamp
+
+**Wallet transaction**
+
+- Transaction ID and player ID
+- Type: daily bonus, potion, upgrade, encounter reward, duplicate bonus or reversal
+- Signed amount
+- Related encounter or purchase operation ID
+- Idempotency key, with a unique constraint
+- Timestamp
+
+The wallet balance and its ledger entry must be updated in the same transaction. Clients cannot set the balance directly.
+
+**Player streak**
+
+- Player ID
+- Current streak
+- Last streak game date
+- Update timestamp
+
+**Daily bonus claim**
+
+- Claim ID and player ID
+- Game date
+- Streak value used
+- Coin amount granted
+- Wallet transaction ID
+- Unique constraint on `(playerId, gameDate)`
+
+On the first eligible login or claim, lock or atomically update the player's streak state, insert the claim and ledger entry, and update the wallet in one transaction. The unique claim constraint is the final safeguard against concurrent same-day claims.
+
+The configured game timezone defines `gameDate`. If the last streak date is the preceding game day, increment the streak; if it is earlier, reset it to one; if it is the same day, return the existing claim without further changes. Bonus tiers and amounts are configuration or game data, not inferred from the schema.
+
+**Purchase operation**
+
+- Operation ID and player ID
+- Type and owned-monster ID
+- Price and status
+- Idempotency key
+- Timestamps and failure/compensation details
+
+Because Economy & Progression and Collection & Team have separate stores, healing and upgrades require a durable orchestrated operation. A failed monster update must trigger a compensating wallet reversal or a safely retryable continuation.
+
+### Encounter
+
+**Encounter**
+
+- Encounter ID and player ID
+- Status: active, victory, defeat or flight
+- Opponent snapshot and threshold
+- Team snapshot and active-monster identifiers
+- Current turn and state version
+- Start, update and completion timestamps
+
+**Encounter state**
+
+- Encounter ID
+- Mutable monster HP and active combatant state, in relational columns or JSONB
+- State version
+
+**Encounter action**
+
+- Encounter ID and sequence number
+- Player command ID
+- Action type and payload
+- Resulting state or state reference
+- Timestamp
+- Unique constraints on the encounter/sequence and encounter/command IDs
+
+**Outbox event**
+
+- Event ID and type
+- Aggregate/encounter ID
+- Payload and publication status
+- Creation and publication timestamps
+
+Each accepted action updates encounter state, appends its action record and, when the encounter ends, inserts the completion outbox event in one PostgreSQL transaction. State versions or row locks reject concurrent commands. This supports reconnection, action auditing and exactly-once settlement effects.
+
+Snapshots preserve the team and opponent used in the encounter even if the player's roster or the catalog changes later.
+
+### Encounter History
+
+**Encounter history entry**
+
+- History ID, encounter ID and player ID
+- Completion timestamp
+- Opponent and team snapshots
+- Outcome
+- Coins granted
+- Acquired, upgraded, lost and knocked-down monster snapshots
+- Unique constraint on `encounterId`
+- Index on `(playerId, completedAt DESC)`
+
+History entries are immutable. The unique encounter constraint prevents duplicate entries from redelivered events. JSONB is suitable for consequence and participant snapshots, while player ID, outcome and completion time remain queryable columns.
+
+## Transaction and consistency rules
+
+### Local invariants
+
+Use PostgreSQL constraints and transactions for:
+
+- Unique usernames and friend relationships.
+- Team slot uniqueness and duplicate-monster prevention.
+- Wallet balance and ledger updates.
+- One daily claim per player and game day.
+- Encounter action ordering and concurrent-command protection.
+- One history entry and one settlement effect per operation.
+
+### Cross-service workflows
+
+Do not attempt distributed database transactions. Use persistent operation records, transactional outboxes, idempotent consumers and compensating actions.
+
+`encounterId` is the encounter-settlement idempotency key. Purchase and initialization workflows have their own operation IDs. Consumers record processed operation IDs so retries and duplicate messages are harmless.
+
+### Progress integrity
+
+Only domain commands can change progress. There must be no generic public API for assigning HP, coins, levels, monsters or encounter outcomes. All progress survives service restarts because PostgreSQL, not an in-memory cache, is authoritative.
+
+## Redis policy
+
+Redis is not required for the initial implementation. Add it only after measurements show a need.
+
+Suitable uses:
+
+- `encounter:{encounterId}`: cached active encounter state with a version.
+- `catalog:*`: cached global species and ability definitions.
+- Other read-only caches where stale performance data does not affect correctness.
+
+For active encounters, use a database-first flow:
+
+1. Validate and commit the action and new state to PostgreSQL.
+2. Update or invalidate the versioned Redis copy.
+3. On a cache miss or version mismatch, reload from PostgreSQL.
+4. Treat Redis TTL only as an eviction policy, never as a game rule.
+
+Do not use Redis as the sole store for encounters, wallets, purchases, daily claims, streaks, rosters, teams, friendships, knockdown recovery or history. Do not rely on ordinary Redis pub/sub for durable encounter-completion events.
+
+## ORM recommendation
+
+Traditional Panache is the default because the game's turn-based workload values simple transactions and maintainability more than very high concurrent I/O. Reactive Panache does not make individual queries faster; it improves thread utilization while waiting for I/O.
+
+Reactive Panache can be adopted service by service when endpoints, database access and other I/O are reactive end-to-end. It is not an additional cache or storage layer. The initial implementation does not need both ORM styles in one service.
+
+## Final architecture choice
+
+1. PostgreSQL for every authoritative domain model.
+2. Blocking Panache initially, with reactive Panache as a deliberate per-service alternative.
+3. JSONB for encounter and history snapshots where appropriate.
+4. Database constraints and transactions for local invariants.
+5. Outbox-based, idempotent workflows for cross-service settlement.
+6. No Redis initially; introduce it later only as a reconstructible cache.
