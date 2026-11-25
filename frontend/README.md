@@ -58,7 +58,7 @@ src/
 └── styles.css       # Tailwind imports and shadcn theme tokens
 ```
 
-As features are implemented, the intended structure also includes `features/`, `three/`, `stores/` and feature-specific API modules. See `../docs/architecture/technical.md` for the frontend, backend and communication architecture.
+As features are implemented, the intended structure also includes `features/`, `three/`, `stores/` and feature-specific API modules. See `../docs/architecture/overview/technical.md` for the frontend, backend and communication architecture.
 
 ## Routing
 

@@ -4,7 +4,9 @@
 
 This architecture covers all user stories with acceptance criteria in `docs/User_Stories.md` (US-01 through US-27, including US-05b and US-13b, plus US-30). US-28, friend management, is also included by request even though its acceptance criteria are not yet defined. US-29, challenging a friend, remains outside the current scope.
 
-The backend is divided into **seven domain services**, exposed through an API gateway and consumed by a browser application:
+The backend is divided into **seven domain services**, exposed through an API gateway and consumed by a browser application. These are business-capability and bounded-context boundaries, not one-service-per-table boundaries. Strategic DDD applies throughout, while tactical DDD is concentrated in the most complex contexts as specified in `../backend/domain-model.md`.
+
+The internal package rules are defined in `../backend/clean-architecture.md`, canonical names in `../backend/conventions.md`, edge behavior in `../edge/edge.md`, and reliable cross-service execution in `../workflows/workflows.md`.
 
 1. Identity & Access
 2. Player Profile
@@ -34,7 +36,7 @@ API Gateway / Game BFF
 PostgreSQL + domain events + optional Redis cache
 ```
 
-The Game Backend-for-Frontend (BFF) composes data for screens such as the initial game load and preparation phase. It does not own business state or duplicate service rules.
+The Game Backend-for-Frontend (BFF) composes data for screens such as the initial game load and preparation phase. It does not own business state, duplicate service rules, perform hidden mutations through safe `GET` requests or orchestrate domain commands. Traefik owns transport/routing, NGINX owns static frontend delivery and the BFF owns only screen-oriented query composition; the complete separation is defined in `../edge/edge.md`.
 
 ## Domain services
 
@@ -137,14 +139,15 @@ Claim recording, streak updating, ledger insertion and balance updating must be 
 
 **Responsibilities**
 
-- Record each completed encounter exactly once.
-- Store immutable snapshots of the opponent, team, result, rewards and monster consequences.
+- Consume `EncounterSettlementCompletedV1` after rewards and Collection consequences are complete.
+- Record each fully settled encounter with exactly one immutable history entry per `encounterId`.
+- Store immutable snapshots of the opponent, team, result, final rewards and actual monster consequences.
 - Return a player's history in reverse chronological order.
 - Return details only for encounters owned by the requesting player.
 
 **Stories:** US-25 and US-26.
 
-History is a read-optimized record of completed encounters, not the source of truth for an encounter still in progress.
+History is a read-optimized projection of fully settled encounters, not the source of truth for an encounter still in progress or a settlement still pending. It does not require rich tactical DDD; its primary concerns are idempotency, immutability and ownership-aware queries.
 
 ## Cross-cutting concerns
 
@@ -168,40 +171,46 @@ Each item remains owned by its domain service; there is no central progress data
 
 ### Commands and events
 
-Synchronous APIs are appropriate for queries and player commands that need an immediate result. Domain events are appropriate for encounter settlement and history recording.
+Synchronous APIs are appropriate for queries and player commands that need an immediate result. Versioned integration events are appropriate for encounter settlement and history recording; internal domain events do not automatically become public contracts.
 
-Every mutating workflow needs an idempotency key. In particular, `encounterId` must prevent duplicate encounter completion, rewards, monster losses and history entries.
+Every mutating workflow needs an idempotency key, natural operation key or equivalent command ID. In particular, `encounterId` must prevent duplicate settlement, rewards, monster losses and history entries, while `commandId` prevents duplicate encounter actions. Repeating the same request returns its stored result; reusing a key with a different request fingerprint is a conflict.
 
 ## Critical workflows
 
+The complete state, crash, retry and compensation behavior for these workflows is specified in `../workflows/workflows.md`.
+
 ### First-time initialization
 
-1. Identity & Access creates the account.
-2. On first game initialization, Player Profile checks its initialization state.
-3. Collection & Team grants the selected starter or initial set at level 1 and full HP.
-4. Economy & Progression initializes the wallet and streak state.
-5. Player Profile marks initialization complete.
+1. Identity & Access creates the account during registration; gameplay initialization remains a separate operation.
+2. On first game initialization, Player Profile creates or resumes a durable initialization operation and checks its initialization state.
+3. Collection & Team grants the selected starter or initial set at level 1 and full HP through an idempotent initialization command.
+4. Player Profile records starter completion.
+5. Economy & Progression initializes the wallet and streak state through an idempotent initialization command.
+6. Player Profile records Economy completion and then marks initialization complete.
 
-The workflow must be retryable without granting starters or wallets twice.
+The workflow uses forward recovery without granting starters or wallets twice. A timeout has an unknown outcome and is resolved by retrying the same operation ID rather than assuming failure.
 
 ### Healing and level upgrades
 
-1. Economy & Progression validates the operation, price and balance.
-2. Collection & Team validates ownership and monster eligibility.
-3. Economy & Progression debits coins and records the transaction.
-4. Collection & Team applies healing or the level increase.
-5. The operation returns the updated balance and monster.
+1. Economy & Progression creates or loads a persistent purchase operation and validates the request, price and balance.
+2. Collection & Team prevalidates ownership and monster eligibility.
+3. Economy & Progression debits coins, records the ledger transaction and marks the operation debited in one local transaction.
+4. Collection & Team revalidates and applies healing or the level increase through an idempotent operation whose result is stored with the roster change.
+5. Economy & Progression records completion and returns the stored updated balance and monster result.
 
-A persistent operation record, idempotency and compensation are required because coins and monsters have different service owners. A failure must not silently leave a completed purchase partially applied.
+A definitive post-debit rejection triggers a compensating wallet reversal. A timeout is not definitive: the same Collection operation must be retried until its actual outcome is known. Compensation after a timeout could otherwise reverse coins for a monster change that did commit.
 
-### Encounter completion
+### Encounter completion and settlement
 
-1. Encounter commits the final state and emits one completion event through its outbox.
-2. Economy & Progression calculates and grants any coin reward.
-3. Collection & Team applies acquisition, level upgrades, HP persistence, deletion or knockdown.
-4. Encounter History stores the immutable result once.
+1. Encounter commits the final state, accepted action and `EncounterCompletedV1` outbox record in one local transaction.
+2. Economy & Progression creates or resumes the unique `EncounterSettlement` for the encounter.
+3. Economy invokes Collection & Team with an operation reference derived from `encounterId`.
+4. Collection & Team atomically applies acquisition, level upgrades, HP persistence, deletion or knockdown and stores the idempotent operation plus its actual consequence summary.
+5. Economy stores that summary, calculates the final reward including any duplicate-monster bonus, credits the wallet and writes the final settlement outbox record in one local transaction.
+6. Economy publishes `EncounterSettlementCompletedV1` containing final rewards and actual consequences.
+7. Encounter History consumes the final settlement event and stores exactly one immutable result per encounter.
 
-Settlement consumers use `encounterId` and operation-specific idempotency keys. A reconnect or redelivery must not apply consequences twice.
+Collection consequences are confirmed before the single final wallet credit so duplicate-monster rewards are based on the actual acquisition result rather than a racy roster preview. Settlement consumers use both event IDs and natural operation keys such as `encounterId`; reconnects, redelivery or publisher retries must not apply consequences twice.
 
 ## Services intentionally not introduced
 
