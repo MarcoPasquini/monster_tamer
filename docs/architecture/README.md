@@ -1,0 +1,95 @@
+# Monster Tamers — Architecture Documentation
+
+## Scope
+
+This directory defines the backend and edge architecture for Monster Tamers. It covers the seven domain services, the Game BFF, Traefik, NGINX, PostgreSQL, RabbitMQ, optional Redis and the contracts connecting them.
+
+The requirements source is `../User_Stories.md`. US-01 through US-27, including US-05b and US-13b, plus US-30 are covered as described in `overview/services.md`. US-28 friend management has a reserved owner but awaits acceptance criteria. US-29 friend challenges remains outside scope.
+
+## Folder structure
+
+```text
+architecture/
+├── README.md
+├── overview/                 # System-wide boundaries and technology view
+│   ├── services.md
+│   └── technical.md
+├── backend/                  # Domain, internal design, storage and conventions
+│   ├── domain-model.md
+│   ├── clean-architecture.md
+│   ├── conventions.md
+│   └── persistence.md
+├── edge/                     # Public gateway, frontend delivery and BFF
+│   └── edge.md
+├── workflows/                # Cross-service behavior and consistency
+│   └── workflows.md
+└── verification/             # Executable architecture and test strategy
+    └── verification.md
+```
+
+## Reading order
+
+1. **[Service Architecture](overview/services.md)**
+   Business capabilities, service ownership, deliberately merged boundaries and cross-cutting responsibilities.
+
+2. **[Domain Model and DDD Policy](backend/domain-model.md)**
+   Bounded contexts, ubiquitous language, aggregate choices, domain policies and the distinction between domain and integration events.
+
+3. **[Backend Clean Architecture](backend/clean-architecture.md)**
+   Maven modules, package layout, dependency direction, application use cases, ports/adapters, transactions and shared-code restrictions.
+
+4. **[Backend Conventions](backend/conventions.md)**
+   Canonical service/package/schema names, Kotlin and class naming, REST/JSON, errors, idempotency, events, databases, configuration and tests.
+
+5. **[Gateway, Game BFF and Edge Architecture](edge/edge.md)**
+   Traefik versus BFF versus NGINX, routing, authentication, aggregation, timeout and partial-failure behavior.
+
+6. **[Business Workflows and Consistency](workflows/workflows.md)**
+   Initialization, daily claims, team edits, purchases, encounter lifecycle, settlement, History, outboxes, idempotency and recovery.
+
+7. **[Persistence Architecture](backend/persistence.md)**
+   Authoritative storage, service-owned schemas, logical models, database constraints, transactions and optional caching.
+
+8. **[Technical Architecture](overview/technical.md)**
+   Technology choices and the combined client/server/deployment view, including frontend state, Three.js and observability.
+
+9. **[Architecture Verification Strategy](verification/verification.md)**
+   Domain, application, architecture, database, messaging, contract, gateway, BFF and end-to-end tests.
+
+## Document ownership
+
+To avoid contradictory documentation, use each document for its stated purpose:
+
+- Service ownership changes require updates to `overview/services.md`, `backend/domain-model.md` and any affected workflows.
+- Package or dependency changes require updates to `backend/clean-architecture.md` and `backend/conventions.md`.
+- Workflow order, idempotency or event-contract changes require updates to `workflows/workflows.md`, `backend/persistence.md`, `overview/technical.md` and relevant sections of `overview/services.md`.
+- Public route and aggregation changes require updates to `edge/edge.md`, `overview/technical.md` and `backend/conventions.md`.
+- New architectural rules require a corresponding rule in `verification/verification.md` where practical.
+
+## Agreed architectural baseline
+
+1. The backend contains seven domain services and one separate Game BFF.
+2. Services are business-capability/bounded-context boundaries, not table boundaries.
+3. Collection and Team share one consistency boundary while remaining separate aggregates.
+4. Player Profile owns initialization orchestration; Economy & Progression owns purchases and encounter settlement.
+5. Strategic DDD applies throughout; tactical DDD is concentrated in Encounter, Collection & Team and Economy & Progression.
+6. Each deployable uses pragmatic Clean Architecture with a framework-free domain and application-owned outbound ports.
+7. CDI and `@Transactional` are allowed at application use-case boundaries; REST, JPA and messaging technologies are not allowed in domain code.
+8. One Maven module per deployable is the initial granularity; architecture tests enforce internal dependency rules.
+9. No shared domain entities, JPA repositories or generic `common` gameplay module are introduced.
+10. Traefik is the only public entry point and handles transport/routing, not game rules or aggregation.
+11. The Game BFF composes screen queries only. It owns no business state and does not coordinate domain commands.
+12. PostgreSQL is authoritative. RabbitMQ uses transactional outboxes and idempotent consumers. Redis is optional and disposable.
+13. Cross-service workflows use durable operation records and idempotent steps, never distributed database transactions.
+14. Encounter emits `EncounterCompletedV1`; Economy applies/observes Collection consequences, credits final rewards and emits `EncounterSettlementCompletedV1`; History consumes the final settlement event.
+15. At-least-once delivery plus idempotency provides effectively-once business effects, not exactly-once transport delivery.
+16. Services validate JWTs and enforce ownership themselves; gateway authentication is only defense in depth.
+17. REST uses `/api/v1`, Problem Details and explicit idempotency/version handling.
+18. Blocking Panache and one JSON serialization approach are used initially; reactive persistence and Redis are not added without a reason.
+
+## Related project documentation
+
+- `../loop.md` — game-loop requirements and explanation.
+- `../mostri.md` — monster/game domain notes.
+- `../stack.md` — high-level stack notes.
+- `../todo.md` — project tasks; completed architecture documentation does not imply implementation completion.

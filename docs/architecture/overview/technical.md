@@ -1,6 +1,6 @@
 # Monster Tamers — Technical Architecture
 
-This document translates the boundaries in `services.md` and the storage decisions in `persistence.md` into a concrete client, server and communication design.
+This document translates the boundaries in `services.md` and the storage decisions in `../backend/persistence.md` into a concrete client, server and communication design.
 
 ## Technology choices
 
@@ -61,6 +61,8 @@ Traefik
 Traefik owns edge routing and transport concerns. It does not contain game rules, compose screen data or become the only place where authentication is enforced.
 
 The **Game BFF is a separate Quarkus edge service** because Traefik cannot aggregate profile, roster, wallet, active encounter and history responses. It exposes screen-oriented read models such as game bootstrap and preparation state. Domain services remain authoritative.
+
+The BFF composes queries only: it owns no business state, performs no hidden mutation through `GET`, and does not coordinate initialization, purchases or settlement. Independent upstream queries run in parallel with explicit timeouts and an overall time budget. Required-section failures return explicit upstream errors; optional degraded sections must be distinguishable from successful empty data. See `../edge/edge.md` for routing, JWT propagation, aggregation and partial-failure rules.
 
 ## Client architecture
 
@@ -160,7 +162,7 @@ Use a single typed HTTP wrapper around `fetch` that provides:
 - Authorization-token attachment.
 - Request/correlation IDs.
 - Idempotency-key support for mutations.
-- Consistent RFC 7807 `application/problem+json` error parsing.
+- Consistent RFC 9457 `application/problem+json` error parsing.
 - Access-token refresh and one retry of the original request after a confirmed `401` caused by token expiration.
 - No automatic retry of non-idempotent commands unless an idempotency key is present.
 
@@ -185,19 +187,23 @@ The server decides attack order, damage, HP, victory, flight, rewards and losses
 
 ### Service implementation
 
-Each domain service is an independent Quarkus application with layers similar to:
+Each domain service and the Game BFF is an independent Quarkus application and Maven module. The repository uses one parent build, with modules under `backend/services` and `backend/game-bff`; the canonical module and package names are defined in `../backend/conventions.md`.
+
+Each deployable uses the pragmatic Clean Architecture defined in `../backend/clean-architecture.md`:
 
 ```text
-resource/       REST resources and request/response DTOs
-service/        application use cases and transaction boundaries
-domain/         entities, value objects, rules and domain events
-repository/     Panache repositories and persistence adapters
-client/         typed clients for synchronous service calls
-messaging/      outbox publishers and idempotent event consumers
-config/         security, serialization and infrastructure configuration
+domain/                    framework-free models, invariants, policies and domain events
+application/               use cases, commands/queries/results and outbound ports
+adapter/inbound/           REST resources and messaging consumers
+adapter/outbound/          Panache persistence, typed clients and messaging/outbox adapters
+config/                    composition and technology-specific wiring
 ```
 
-Keep web DTOs separate from persistence entities. Domain services validate business invariants even when the BFF or frontend already performed the same check.
+Dependencies point inward. Domain code has no Quarkus, REST, persistence, serialization or messaging dependencies. Application use cases may use CDI and `@Transactional`, but cannot depend on concrete adapters, JPA entities or web DTOs. REST resources call use cases rather than repositories directly.
+
+Web DTOs, application commands/results, domain objects and persistence entities remain separate. Domain services validate business invariants even when the BFF or frontend already performed the same check. Strategic DDD defines every bounded context; tactical DDD is applied selectively as described in `../backend/domain-model.md`, rather than forcing rich aggregates into the BFF or simple projection services.
+
+Start with one Maven module per deployable and enforce package rules through the architecture tests in `../verification/verification.md`. Do not create shared domain entities, shared JPA repositories or a generic gameplay `common` module.
 
 The services are:
 
@@ -224,14 +230,15 @@ Avoid long chains of synchronous calls. Encounter completion consequences are ha
 
 ### Asynchronous events
 
-RabbitMQ carries durable domain events such as:
+RabbitMQ carries durable, versioned integration events. The required encounter-completion contracts are:
 
-- `game.initialization.requested.v1`
-- `encounter.completed.v1`
-- `economy.purchase.requested.v1` when an asynchronous purchase flow is selected
-- `history.encounter.recorded.v1` when useful for UI refresh or diagnostics
+- `encounter.completed.v1`, published by Encounter after its terminal state commits.
+- `encounter.settlement.completed.v1`, published by Economy & Progression after Collection consequences and final wallet rewards are complete.
+- `history.encounter.recorded.v1` only when a concrete UI-refresh or diagnostic consumer justifies it.
 
-Each publishing service writes its state change and outbox record in one PostgreSQL transaction. A publisher relays unpublished outbox records to RabbitMQ. Consumers acknowledge messages only after committing their own state and processed-event record.
+Initialization and purchases use durable, idempotent synchronous orchestration in the baseline; they do not require `game.initialization.requested` or `economy.purchase.requested` events. Adding an asynchronous variant requires a separate contract and workflow decision.
+
+Each publishing service writes its state change and outbox record in one PostgreSQL transaction. A publisher relays unpublished outbox records to RabbitMQ. Consumers acknowledge messages only after committing their own state and processed-event record. Internal domain events are not automatically public integration contracts; adapters map local facts to the stable versioned payloads defined in `../backend/conventions.md` and `../workflows/workflows.md`.
 
 RabbitMQ delivery is at least once, so consumers must be idempotent. `encounterId` identifies encounter settlement; purchases and initialization use their own operation IDs. Dead-letter queues and retry limits prevent poison messages from being retried forever.
 
@@ -249,6 +256,7 @@ POST /api/v1/auth/login
 POST /api/v1/auth/refresh
 GET  /api/v1/players/me
 PATCH /api/v1/players/me
+POST /api/v1/players/me/initialization
 GET  /api/v1/friends
 GET  /api/v1/catalog/species
 GET  /api/v1/roster/monsters
@@ -278,7 +286,7 @@ Use:
 - `409` for state conflicts, duplicate claims or stale versions.
 - `422` for valid JSON that violates domain rules.
 
-Return RFC 7807 problem details with a stable machine-readable error code, human-readable detail, correlation ID and optional field errors.
+Return RFC 9457 problem details with a stable machine-readable error code, human-readable detail, correlation ID and optional field errors.
 
 ### Encounter command protocol
 
@@ -328,7 +336,7 @@ Traefik labels or file configuration must remain explicit about path prefixes an
 
 ## Persistence and caching interactions
 
-Follow `persistence.md` for service-owned schemas and transactional rules. At runtime:
+Follow `../backend/persistence.md` for service-owned schemas and transactional rules. At runtime:
 
 - PostgreSQL is always authoritative.
 - Redis, when enabled, caches catalog reads and versioned active encounter state only.
@@ -366,12 +374,15 @@ Recommended verification layers:
 
 - Frontend unit/component tests with Vitest and React Testing Library.
 - End-to-end browser tests with Playwright through Traefik.
-- Quarkus unit and REST tests for domain rules and ownership.
+- Plain domain and application unit tests plus Quarkus REST tests for ownership.
+- Architecture tests that enforce inward dependencies and prohibit cross-service domain/persistence imports.
 - PostgreSQL/RabbitMQ integration tests using disposable containers.
-- Contract tests for generated OpenAPI TypeScript types and event schemas.
-- Gateway tests for route matching, prefix stripping, SPA fallback and security headers.
+- Idempotency, duplicate-delivery, crash-recovery and compensation tests at every critical workflow step.
+- Contract tests for generated OpenAPI TypeScript types and versioned event schemas.
+- BFF tests for aggregation, timeouts and required/optional upstream failures.
+- Gateway tests for route matching, unchanged `/api/v1` prefixes, SPA fallback and security headers.
 
-The essential end-to-end scenario is: register, initialize, claim a streak bonus, save a team, start an encounter, execute an action, reconnect, finish the encounter, and verify that wallet, roster and history reflect exactly one settlement.
+The complete strategy is defined in `../verification/verification.md`. The essential end-to-end scenario is: register, initialize, claim a streak bonus, save a team, start an encounter, execute an action, reconnect, finish the encounter, and verify that wallet, roster and history reflect exactly one settlement despite retries and duplicate delivery.
 
 ## Key architectural decisions
 
@@ -379,7 +390,11 @@ The essential end-to-end scenario is: register, initialize, claim a streak bonus
 2. TanStack Query owns remote state; Zustand is optional and limited to ephemeral UI state.
 3. Three.js renders authoritative server results but never determines game rules.
 4. Traefik is the only public entry point and handles gateway/transport concerns.
-5. A Quarkus Game BFF performs aggregation that Traefik cannot provide.
-6. Domain services communicate synchronously over REST and asynchronously through RabbitMQ with outboxes.
-7. PostgreSQL remains authoritative; Redis is optional and disposable.
-8. No WebSocket layer is introduced until a real-time requirement justifies it.
+5. A Quarkus Game BFF performs query aggregation only and owns no business state or command orchestration.
+6. Seven domain services correspond to bounded contexts; strategic DDD applies throughout and tactical DDD is used selectively.
+7. Each deployable uses pragmatic Clean Architecture with a framework-free domain and application-owned outbound ports.
+8. Domain services communicate synchronously over REST and asynchronously through versioned RabbitMQ integration events with outboxes.
+9. Cross-service initialization, purchases and settlement have one durable owner and idempotent steps rather than distributed database transactions.
+10. Encounter completion is followed by Economy-led settlement; History consumes the final `encounter.settlement.completed.v1` event with actual rewards and consequences.
+11. PostgreSQL remains authoritative; Redis is optional and disposable.
+12. No WebSocket layer is introduced until a real-time requirement justifies it.

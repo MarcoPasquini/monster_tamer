@@ -71,6 +71,17 @@ Store only a secure password hash, never the plaintext or reversibly encrypted p
 
 Constraints should prevent self-friendship and duplicate relationships. Whether friendship is immediate or requires a request/acceptance lifecycle remains undecided until US-28 has acceptance criteria; the persistence model should be migrated to match those rules rather than assuming them now.
 
+**Game initialization operation**
+
+- Operation ID and player ID, with one effective initialization per player.
+- Request idempotency key and request fingerprint.
+- Selected starter/initial-set data.
+- Status and current step: pending, starter granted, wallet initialized, completed or failed.
+- Stored starter and Economy results needed for retry/response reconstruction.
+- Retry/failure metadata and timestamps.
+
+Profile owns this durable orchestration record. It does not copy roster or wallet tables. The unique player initialization state and step-specific remote operation IDs make retries safe.
+
 ### Monster Catalog
 
 **Monster species**
@@ -116,6 +127,15 @@ Maximum HP, attack and speed may be derived from the species definition and leve
 Application rules enforce one to three living, owned monsters. Keeping roster and team in the same service permits ownership, HP and team-slot checks in local transactions.
 
 Knockdown recovery is based on `knockdownUntil`. Collection & Team can restore HP lazily when the monster is read or through a scheduled database job. Redis key expiration is not part of recovery correctness.
+
+**Collection operation**
+
+- Operation ID supplied by initialization, purchase or encounter settlement.
+- Operation type, player ID and request fingerprint.
+- Applied monster/team consequences and stored result summary.
+- Creation/completion timestamps and uniqueness on the operation reference.
+
+The operation record and all associated monster changes commit in one Collection transaction. Repeating a purchase or settlement command returns the stored result without applying HP, level, acquisition, deletion or knockdown changes again. These are narrowly scoped internal workflow records, not generic public progress-assignment operations.
 
 ### Economy & Progression
 
@@ -165,7 +185,25 @@ The configured game timezone defines `gameDate`. If the last streak date is the 
 - Idempotency key
 - Timestamps and failure/compensation details
 
-Because Economy & Progression and Collection & Team have separate stores, healing and upgrades require a durable orchestrated operation. A failed monster update must trigger a compensating wallet reversal or a safely retryable continuation.
+Because Economy & Progression and Collection & Team have separate stores, healing and upgrades require a durable orchestrated operation. A definitive failed monster update after debit must trigger a compensating wallet reversal or a safely retryable continuation. A timeout has an unknown outcome and must be resolved through idempotent retry/status lookup before any compensation.
+
+**Encounter settlement**
+
+- Settlement ID and unique encounter ID.
+- Player ID, processed completion event ID and request/contract fingerprint.
+- Status and current step: pending, Collection applied, completed or permanently failed.
+- Actual Collection consequence summary and stored operation reference.
+- Final calculated rewards, pricing/reward-rule version and wallet transaction references.
+- Retry, worker-claim/lease, failure metadata and timestamps.
+- Stored result needed for duplicate completion handling.
+
+**Economy outbox event**
+
+- Event ID, type/version and aggregate/settlement ID.
+- `EncounterSettlementCompletedV1` payload and publication state.
+- Creation and publication timestamps.
+
+Collection consequences are confirmed and stored before Economy commits the single final wallet credit. Economy then updates wallet/ledger, marks settlement complete and inserts its final outbox event in one local transaction. This ordering allows duplicate-monster rewards to use Collection's actual idempotent acquisition result and avoids a wallet compensation if Collection permanently rejects the consequences.
 
 ### Encounter
 
@@ -200,7 +238,7 @@ Because Economy & Progression and Collection & Team have separate stores, healin
 - Payload and publication status
 - Creation and publication timestamps
 
-Each accepted action updates encounter state, appends its action record and, when the encounter ends, inserts the completion outbox event in one PostgreSQL transaction. State versions or row locks reject concurrent commands. This supports reconnection, action auditing and exactly-once settlement effects.
+Each accepted action updates encounter state, appends its action record and, when the encounter ends, inserts the completion outbox event in one PostgreSQL transaction. State versions or row locks reject concurrent commands. This supports reconnection, action auditing and effectively-once settlement effects through at-least-once delivery plus idempotent consumers.
 
 Snapshots preserve the team and opponent used in the encounter even if the player's roster or the catalog changes later.
 
@@ -217,7 +255,7 @@ Snapshots preserve the team and opponent used in the encounter even if the playe
 - Unique constraint on `encounterId`
 - Index on `(playerId, completedAt DESC)`
 
-History entries are immutable. The unique encounter constraint prevents duplicate entries from redelivered events. JSONB is suitable for consequence and participant snapshots, while player ID, outcome and completion time remain queryable columns.
+History entries are immutable and are created from `EncounterSettlementCompletedV1`, after final rewards and actual Collection consequences are known. The unique encounter constraint prevents duplicate entries from redelivered events. The processed-event record and history insert commit together before broker acknowledgment. JSONB is suitable for consequence and participant snapshots, while player ID, outcome and completion time remain queryable columns.
 
 ## Transaction and consistency rules
 
@@ -236,7 +274,11 @@ Use PostgreSQL constraints and transactions for:
 
 Do not attempt distributed database transactions. Use persistent operation records, transactional outboxes, idempotent consumers and compensating actions.
 
-`encounterId` is the encounter-settlement idempotency key. Purchase and initialization workflows have their own operation IDs. Consumers record processed operation IDs so retries and duplicate messages are harmless.
+`encounterId` is the encounter-settlement natural idempotency key. Purchase and initialization workflows have their own operation IDs. Consumers record processed event IDs and natural operation IDs so retries and duplicate messages are harmless; event ID alone is not sufficient when two events could represent the same business operation.
+
+Encounter writes its terminal state and `EncounterCompletedV1` outbox record atomically. Economy then resumes/creates settlement, obtains Collection's actual idempotent consequence result, commits final wallet/ledger changes and its `EncounterSettlementCompletedV1` outbox record together, and History consumes that final event. Each step is local and durable. At-least-once transport plus these constraints produces effectively-once business effects, not exactly-once message delivery.
+
+The complete operation states and failure/recovery rules are normative in `../workflows/workflows.md`.
 
 ### Progress integrity
 
