@@ -1,194 +1,121 @@
-Welcome to your new TanStack Start app!
+# Monster Tamers Frontend
 
-# Getting Started
+React single-page application for Monster Tamers. The client is responsible for presentation and user interaction; the backend remains authoritative for game rules, encounters and player progress.
 
-To run this application:
+## Stack
+
+- React + TypeScript, built with Vite
+- TanStack Router with file-based routing
+- TanStack Query for server state and request caching
+- TanStack Form for forms and client-side validation
+- Zustand for small pieces of ephemeral client state when needed
+- Tailwind CSS 4
+- shadcn/ui with the Base UI `nova` preset, neutral theme, CSS variables and Lucide icons
+- Three.js for 3D rendering
+- Biome for linting and formatting
+
+Dependency versions are declared explicitly in `package.json`; `bun.lock` locks the complete dependency graph.
+
+## Requirements
+
+- Bun 1.4.6 or a compatible newer Bun release
+
+Use Bun for dependency management, CLI commands and script execution. Do not mix npm, pnpm or Yarn lockfiles into this project.
+
+## Getting started
 
 ```bash
 bun install
 bun --bun run dev
 ```
 
-# Building For Production
+The development server listens on `http://localhost:3000`.
 
-To build this application for production:
+## Available scripts
 
-```bash
-bun --bun run build
+| Command | Purpose |
+| --- | --- |
+| `bun --bun run dev` | Start the Vite development server |
+| `bun --bun run build` | Create the production build in `dist/` |
+| `bun --bun run preview` | Preview the production build locally |
+| `bun --bun run typecheck` | Run TypeScript without emitting files |
+| `bun --bun run lint` | Run Biome lint checks |
+| `bun --bun run format` | Check formatting with Biome |
+| `bun --bun run check` | Run Biome checks |
+| `bun --bun run generate-routes` | Regenerate the TanStack Router route tree |
+
+## Project structure
+
+```text
+src/
+├── components/
+│   └── ui/          # shadcn/ui components owned by this project
+├── lib/             # Shared utilities
+├── routes/          # File-based TanStack Router routes
+├── main.tsx         # Application entry point
+├── router.tsx       # Router creation and context
+├── routeTree.gen.ts # Generated route tree
+└── styles.css       # Tailwind imports and shadcn theme tokens
 ```
 
-## Styling
-
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
-
-### Removing Tailwind CSS
-
-If you prefer not to use Tailwind CSS:
-
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Remove `@tailwindcss/vite` and `tailwindcss` from `package.json`
-
-## Linting & Formatting
-
-This project uses [Biome](https://biomejs.dev/) for linting and formatting. The following scripts are available:
-
-
-```bash
-bun --bun run lint
-bun --bun run format
-bun --bun run check
-```
-
-
+As features are implemented, the intended structure also includes `features/`, `three/`, `stores/` and feature-specific API modules. See `../docs/architecture/technical.md` for the frontend, backend and communication architecture.
 
 ## Routing
 
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
+Routes are files under `src/routes`. TanStack Router generates `src/routeTree.gen.ts`; do not edit that generated file manually.
 
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
+Use `Link` from `@tanstack/react-router` for SPA navigation:
 
 ```tsx
-import { Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router"
+
+<Link to="/collection">Collection</Link>
 ```
 
-Then anywhere in your JSX you can use it like so:
+## Styling and shadcn/ui
 
-```tsx
-<Link to="/about">About</Link>
+Global Tailwind and theme configuration is in `src/styles.css`. shadcn settings are in `components.json`:
+
+- Base UI component primitives
+- `base-nova` style
+- Neutral color palette with light and dark CSS variables
+- TypeScript component generation
+- `@/components`, `@/components/ui`, `@/lib` and related aliases
+- Lucide icon library
+
+The dark theme is activated by adding the `dark` class to a root element.
+
+Add another component using the locally installed shadcn CLI:
+
+```bash
+bunx --bun shadcn add <component>
 ```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from '@tanstack/react-start'
-
-const getServerTime = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return new Date().toISOString()
-})
-
-// Use in a component
-function MyComponent() {
-  const [time, setTime] = useState('')
-  
-  useEffect(() => {
-    getServerTime().then(setTime)
-  }, [])
-  
-  return <div>Server time: {time}</div>
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { json } from '@tanstack/react-start'
-
-export const Route = createFileRoute('/api/hello')({
-  server: {
-    handlers: {
-      GET: () => json({ message: 'Hello, World!' }),
-    },
-  },
-})
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
 
 For example:
 
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/people')({
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json()
-  },
-  component: PeopleComponent,
-})
-
-function PeopleComponent() {
-  const data = Route.useLoaderData()
-  return (
-    <ul>
-      {data.results.map((person) => (
-        <li key={person.name}>{person.name}</li>
-      ))}
-    </ul>
-  )
-}
+```bash
+bunx --bun shadcn add card
 ```
 
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
+Generated components live in `src/components/ui` and can be customized directly. Use the `cn` utility for conditional and merged Tailwind classes:
 
+```tsx
+import { cn } from "@/lib/utils"
+```
 
+## State and data guidelines
 
-# Learn More
+- Use TanStack Query for API responses, caching, mutations and invalidation.
+- Use TanStack Form for form values and validation feedback.
+- Keep route parameters and shareable filters in TanStack Router URL state.
+- Use Zustand only for ephemeral UI state that does not belong in React local state or the URL.
+- Do not copy server state into Zustand or use Three.js to determine gameplay outcomes.
 
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
+## Production build
 
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+```bash
+bun --bun run build
+bun --bun run preview
+```
+
+The deployable static output is written to `dist/`. In the target deployment, NGINX serves these files behind Traefik, with non-API routes falling back to `index.html`.
