@@ -53,6 +53,8 @@ The Game Backend-for-Frontend (BFF) composes data for screens such as the initia
 
 **Owns:** accounts, usernames and password hashes. It does not own gameplay progress.
 
+The complete IAM/OAuth flow, design rationale and planned external-provider/account-linking model are in `../authentication/authentication.md`.
+
 ### 2. Player Profile
 
 **Responsibilities**

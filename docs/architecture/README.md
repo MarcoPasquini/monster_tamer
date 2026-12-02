@@ -21,6 +21,8 @@ architecture/
 │   └── persistence.md
 ├── edge/                     # Public gateway, frontend delivery and BFF
 │   └── edge.md
+├── authentication/           # IAM, OAuth/OIDC flows and social sign-on
+│   └── authentication.md
 ├── workflows/                # Cross-service behavior and consistency
 │   └── workflows.md
 └── verification/             # Executable architecture and test strategy
@@ -44,16 +46,19 @@ architecture/
 5. **[Gateway, Game BFF and Edge Architecture](edge/edge.md)**
    Traefik versus BFF versus NGINX, routing, authentication, aggregation, timeout and partial-failure behavior.
 
-6. **[Business Workflows and Consistency](workflows/workflows.md)**
+6. **[Authentication, OAuth 2.0 and Social Sign-On](authentication/authentication.md)**
+   IAM's identity and token model, design rationale, complete local-login/OAuth sequences and the planned Google/Facebook and account-linking flows.
+
+7. **[Business Workflows and Consistency](workflows/workflows.md)**
    Initialization, daily claims, team edits, purchases, encounter lifecycle, settlement, History, outboxes, idempotency and recovery.
 
-7. **[Persistence Architecture](backend/persistence.md)**
+8. **[Persistence Architecture](backend/persistence.md)**
    Authoritative storage, service-owned schemas, logical models, database constraints, transactions and optional caching.
 
-8. **[Technical Architecture](overview/technical.md)**
+9. **[Technical Architecture](overview/technical.md)**
    Technology choices and the combined client/server/deployment view, including frontend state, Three.js and observability.
 
-9. **[Architecture Verification Strategy](verification/verification.md)**
+10. **[Architecture Verification Strategy](verification/verification.md)**
    Domain, application, architecture, database, messaging, contract, gateway, BFF and end-to-end tests.
 
 ## Document ownership

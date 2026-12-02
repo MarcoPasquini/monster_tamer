@@ -239,6 +239,8 @@ Non-idempotent commands are not retried automatically unless their idempotency k
 
 ## Authentication and authorization
 
+The detailed token model, sequence flows, design rationale and planned Google/Facebook integration are in `../authentication/authentication.md`.
+
 ### IAM responsibilities
 
 IAM:
