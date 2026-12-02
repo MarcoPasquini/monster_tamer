@@ -70,6 +70,8 @@ Registration and first-time game initialization are separate operations. This ke
 
 ### Login and OAuth 2.0 authorization
 
+See `../authentication/authentication.md` for the complete sequence, rationale and planned external-provider flow.
+
 1. `POST /api/v1/auth/login` validates credentials and account status, then creates an IAM authentication session in a `Secure`, `HttpOnly`, `SameSite=Lax` cookie. It does not directly issue an access token or initialize gameplay.
 2. The SPA starts Authorization Code + PKCE at `GET /oauth2/authorize` with a registered public client, exact redirect URI, `state`, allowed scopes and an S256 challenge. IAM requires a valid authentication session, stores only the authorization-code hash and returns a short-lived, single-use code through the validated redirect.
 3. `POST /oauth2/token` consumes `application/x-www-form-urlencoded` requests for the standard `authorization_code` and `refresh_token` grants. The authorization-code exchange requires the original client, redirect URI and PKCE verifier. It is the only operation that issues the initial short-lived signed JWT access token and opaque refresh token.

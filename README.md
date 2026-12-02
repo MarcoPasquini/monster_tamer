@@ -122,4 +122,4 @@ compose.yaml               # Backend-only production-like local stack
 frontend/                  # Separate React application
 ```
 
-Architecture and API ownership rules are in `docs/architecture`. Secrets, private keys, generated certificates, build output, and local data are not committed.
+Architecture and API ownership rules are in `docs/architecture`. The [authentication guide](docs/architecture/authentication/authentication.md) explains the IAM/OAuth design, current flows and planned Google/Facebook sign-on. Secrets, private keys, generated certificates, build output, and local data are not committed.
