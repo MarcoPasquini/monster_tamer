@@ -1,0 +1,30 @@
+meta {
+  name: 01 - Authorization server metadata
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/.well-known/oauth-authorization-server
+  body: none
+  auth: none
+}
+
+tests {
+  test("metadata is available", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.issuer).to.be.a("string").and.not.empty;
+    expect(body.authorization_endpoint).to.equal(bru.getEnvVar("baseUrl") + "/oauth2/authorize");
+    expect(body.token_endpoint).to.equal(bru.getEnvVar("baseUrl") + "/oauth2/token");
+    expect(body.jwks_uri).to.equal(bru.getEnvVar("baseUrl") + "/.well-known/jwks.json");
+  });
+}
+
+settings {
+  encodeUrl: true
+}
+
+docs {
+  Public RFC 8414 metadata. This request is independent of the login workflow.
+}
