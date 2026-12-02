@@ -43,7 +43,7 @@ monster_tamer/
 │   ├── pom.xml                     # Backend parent and shared build configuration
 │   ├── game-bff/
 │   └── services/
-│       ├── identity-access/
+│       ├── iam/
 │       ├── player-profile/
 │       ├── monster-catalog/
 │       ├── collection-team/
@@ -63,7 +63,7 @@ Dependency direction is enforced through package design and architecture tests d
 
 ### Dependencies
 
-The parent manages versions; each child declares only what it uses. Identity & Access must not receive RabbitMQ, gameplay or catalog dependencies merely because another service needs them.
+The parent manages versions; each child declares only what it uses. IAM must not receive RabbitMQ, gameplay or catalog dependencies merely because another service needs them.
 
 Backend-wide initial choices are:
 

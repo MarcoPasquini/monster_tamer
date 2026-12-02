@@ -19,7 +19,9 @@ Browser
    | HTTPS, one public origin
    v
 Traefik
-   |-- /api/v1/auth/*       -> Identity & Access
+   |-- /api/v1/auth/*       -> IAM
+   |-- /oauth2/*            -> IAM
+   |-- /.well-known/*       -> IAM (JWKS and authorization-server metadata)
    |-- /api/v1/players/*    -> Player Profile
    |-- /api/v1/friends/*    -> Player Profile
    |-- /api/v1/catalog/*    -> Monster Catalog
@@ -237,15 +239,16 @@ Non-idempotent commands are not retried automatically unless their idempotency k
 
 ## Authentication and authorization
 
-### Identity & Access responsibilities
+### IAM responsibilities
 
-Identity & Access:
+IAM:
 
 - Registers accounts and securely hashes passwords.
-- Validates credentials.
-- Issues short-lived signed JWT access tokens.
-- Publishes public verification keys through JWKS.
-- Supports rotated refresh tokens if persistent login is required.
+- Validates credentials and creates secure IAM authentication sessions.
+- Implements OAuth 2.0 Authorization Code + PKCE with exact redirect URIs, state, S256 and single-use authorization codes.
+- Issues short-lived signed JWT access tokens only through `/oauth2/token` authorization-code and refresh-token grants.
+- Publishes public verification keys through JWKS and authorization-server metadata.
+- Rotates opaque refresh tokens and revokes the active family on code or refresh-token replay.
 
 The verified token subject (`sub`) is the stable account/player ID used by other services. Tokens include issuer, audience, subject, expiration and key-selection metadata required for validation.
 
@@ -278,11 +281,10 @@ Workflow commands such as applying encounter consequences still carry the player
 
 ## Browser token handling
 
-- Access tokens remain in memory rather than `localStorage`.
+- Access and refresh tokens remain in memory rather than `localStorage` or refresh cookies. The IAM authentication session is a separate `Secure`, `HttpOnly`, `SameSite=Lax` cookie used to repeat Authorization Code + PKCE after reload.
+- The SPA validates the OAuth `state` at its callback and uses the standard form-encoded `/oauth2/token` grant; it never sends a client secret.
 - API requests use same-origin `/api` routes and `Authorization: Bearer ...` headers.
-- If refresh tokens are used, they are rotated and stored in `Secure`, `HttpOnly`, appropriately `SameSite` cookies.
-- Refresh endpoints require CSRF protection appropriate to their cookie behavior.
-- After a confirmed token-expiration `401`, the frontend may refresh once and retry the original request once if it is safe or idempotency-protected.
+- After a confirmed token-expiration `401`, the frontend may use the in-memory refresh token once and retry the original request once if it is safe or idempotency-protected. Every refresh response replaces the refresh token.
 
 One public origin minimizes CORS exposure. Development origins are explicitly allow-listed only when separate origins are unavoidable.
 

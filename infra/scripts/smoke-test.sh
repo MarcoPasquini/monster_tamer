@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BASE_URL="${BASE_URL:-https://localhost:8443}"
+CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
+CLIENT_ID="monster-tamer-web"
+REDIRECT_URI="http://localhost:3000/auth/callback"
+PASSWORD="correct-horse"
+USERNAME="smoke$(openssl rand -hex 6)"
+TEMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TEMP_DIR"' EXIT
+
+for command in curl openssl python3; do
+    command -v "$command" >/dev/null 2>&1 || { echo "Required command not found: $command" >&2; exit 1; }
+done
+
+json_field() {
+    python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
+}
+
+register_status="$(curl -sS -o "$TEMP_DIR/register.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$USERNAME\",\"password\":\"$PASSWORD\"}" \
+    "$BASE_URL/api/v1/auth/register")"
+[[ "$register_status" == "201" ]] || { echo "Registration failed with status $register_status" >&2; exit 1; }
+
+login_status="$(curl -sS -o "$TEMP_DIR/login.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -c "$TEMP_DIR/cookies" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$USERNAME\",\"password\":\"$PASSWORD\"}" \
+    "$BASE_URL/api/v1/auth/login")"
+[[ "$login_status" == "204" ]] || { echo "Login failed with status $login_status" >&2; exit 1; }
+
+verifier="$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')"
+challenge="$(printf '%s' "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=\n')"
+authorize_status="$(curl -sS -o "$TEMP_DIR/authorize.json" -D "$TEMP_DIR/authorize-headers" -w '%{http_code}' \
+    --cacert "$CA_CERT" -b "$TEMP_DIR/cookies" --get \
+    --data-urlencode 'response_type=code' \
+    --data-urlencode "client_id=$CLIENT_ID" \
+    --data-urlencode "redirect_uri=$REDIRECT_URI" \
+    --data-urlencode 'scope=game:read game:write' \
+    --data-urlencode 'state=smoke-state' \
+    --data-urlencode "code_challenge=$challenge" \
+    --data-urlencode 'code_challenge_method=S256' \
+    "$BASE_URL/oauth2/authorize")"
+[[ "$authorize_status" == "302" ]] || { echo "Authorization failed with status $authorize_status" >&2; exit 1; }
+
+location="$(awk 'tolower($1) == "location:" {print $2}' "$TEMP_DIR/authorize-headers" | tr -d '\r')"
+read -r code returned_state < <(python3 -c 'import sys,urllib.parse as u; q=u.parse_qs(u.urlparse(sys.argv[1]).query); print(q["code"][0],q["state"][0])' "$location")
+[[ "$returned_state" == "smoke-state" ]] || { echo "OAuth state mismatch" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=authorization_code' \
+    --data-urlencode "client_id=$CLIENT_ID" \
+    --data-urlencode "code=$code" \
+    --data-urlencode "redirect_uri=$REDIRECT_URI" \
+    --data-urlencode "code_verifier=$verifier" \
+    "$BASE_URL/oauth2/token" > "$TEMP_DIR/token.json"
+access_token="$(json_field access_token < "$TEMP_DIR/token.json")"
+refresh_token="$(json_field refresh_token < "$TEMP_DIR/token.json")"
+
+bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/game/bootstrap")"
+[[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
+[[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
+
+unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
+[[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=refresh_token' \
+    --data-urlencode "client_id=$CLIENT_ID" \
+    --data-urlencode "refresh_token=$refresh_token" \
+    --data-urlencode 'scope=game:read' \
+    "$BASE_URL/oauth2/token" > "$TEMP_DIR/refreshed.json"
+[[ "$(json_field scope < "$TEMP_DIR/refreshed.json")" == "game:read" ]] || { echo "Refresh scope narrowing failed" >&2; exit 1; }
+
+replay_status="$(curl -sS -o "$TEMP_DIR/replay.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=refresh_token' \
+    --data-urlencode "client_id=$CLIENT_ID" \
+    --data-urlencode "refresh_token=$refresh_token" \
+    "$BASE_URL/oauth2/token")"
+[[ "$replay_status" == "400" ]] || { echo "Refresh-token replay did not fail" >&2; exit 1; }
+[[ "$(json_field error < "$TEMP_DIR/replay.json")" == "invalid_grant" ]] || { echo "Unexpected replay error" >&2; exit 1; }
+
+curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/.well-known/jwks.json" > /dev/null
+curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/.well-known/oauth-authorization-server" > /dev/null
+
+unknown_status="$(curl -sS -o "$TEMP_DIR/unknown.json" -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/not-a-service")"
+[[ "$unknown_status" == "404" && "$(json_field code < "$TEMP_DIR/unknown.json")" == "RESOURCE_NOT_FOUND" ]] || {
+    echo "Unknown API route did not return the expected Problem Details" >&2
+    exit 1
+}
+
+echo "HTTPS OAuth smoke test passed"

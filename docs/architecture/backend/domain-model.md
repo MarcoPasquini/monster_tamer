@@ -14,7 +14,7 @@ DDD is used to make business boundaries and rules explicit. It is not a requirem
 
 **Strategic DDD applies to the whole backend. Tactical DDD is applied selectively according to business complexity.**
 
-Strategic DDD gives each service a bounded context, a model owned by that context and a shared vocabulary for documentation and code. Rich aggregates, domain policies and domain events are most valuable in Encounter, Collection & Team and Economy & Progression. Identity & Access, Monster Catalog, Encounter History and the Game BFF should remain as simple as their responsibilities allow.
+Strategic DDD gives each service a bounded context, a model owned by that context and a shared vocabulary for documentation and code. Rich aggregates, domain policies and domain events are most valuable in Encounter, Collection & Team and Economy & Progression. IAM, Monster Catalog, Encounter History and the Game BFF should remain as simple as their responsibilities allow.
 
 A service boundary is also a model boundary. There is no single backend-wide `Player`, `Monster` or `Encounter` entity shared by every service.
 
@@ -24,8 +24,8 @@ The following terms have one intended meaning in backend documentation and code.
 
 | Term | Meaning |
 |---|---|
-| Account | Authentication identity with credentials and account status. Owned by Identity & Access. |
-| Player ID | Stable public identifier copied from the authenticated account identity. It is a reference outside Identity & Access, not a foreign key across service databases. |
+| Account | Authentication identity with credentials and account status. Owned by IAM. |
+| Player ID | Stable public identifier copied from the authenticated account identity. It is a reference outside IAM, not a foreign key across service databases. |
 | Player profile | Player-facing display name, avatar, faction and initialization state. Owned by Player Profile. |
 | Friendship | Relationship between two player IDs. Owned by Player Profile; its lifecycle remains subject to US-28 requirements. |
 | Monster species | Global definition of a kind of monster, including base statistics and available abilities. Owned by Monster Catalog. |
@@ -51,7 +51,7 @@ Use these terms instead of vague alternatives such as `GameData`, `ProgressInfo`
 
 | Bounded context | Important local models | Models explicitly not owned |
 |---|---|---|
-| Identity & Access | `Account`, credentials, token metadata | Profile, roster, wallet, gameplay progress |
+| IAM | `Account`, credentials, token metadata | Profile, roster, wallet, gameplay progress |
 | Player Profile | `PlayerProfile`, `Friendship`, `GameInitialization` | Credentials, monsters, wallet balance |
 | Monster Catalog | `MonsterSpecies`, `Ability` | Owned monsters and battle HP |
 | Collection & Team | `OwnedMonster`, `Team`, `TeamSlot`, collection operation records | Species definitions, wallet ledger, battle turns |
@@ -62,7 +62,7 @@ Use these terms instead of vague alternatives such as `GameData`, `ProgressInfo`
 
 Cross-context references use stable identifiers. A player ID in a wallet does not turn the wallet into a Player aggregate, and a species ID in an owned monster does not make Catalog data part of the Collection aggregate.
 
-## Identity & Access
+## IAM
 
 ### Model
 
@@ -83,7 +83,7 @@ Use simple entities, validation and application use cases. Do not introduce doma
 
 ### PlayerProfile
 
-`PlayerProfile` owns player-facing state and valid transitions for display name, avatar and faction. The player ID matches the Identity account ID but is stored locally.
+`PlayerProfile` owns player-facing state and valid transitions for display name, avatar and faction. The player ID matches the IAM account ID but is stored locally.
 
 The profile must not contain a roster, wallet or history collection. Initialization status is a workflow marker, not ownership of the initialized resources.
 

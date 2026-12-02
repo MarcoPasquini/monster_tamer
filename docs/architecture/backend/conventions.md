@@ -20,7 +20,7 @@ Use the following canonical module names:
 
 | Deployable | Module directory | Maven `artifactId` | Kotlin base package | PostgreSQL schema |
 |---|---|---|---|---|
-| Identity & Access | `backend/services/identity-access` | `identity-access-service` | `it.uni.monstertamer.identity` | `identity_access` |
+| IAM | `backend/services/iam` | `iam-service` | `it.uni.monstertamer.iam` | `iam` |
 | Player Profile | `backend/services/player-profile` | `player-profile-service` | `it.uni.monstertamer.profile` | `player_profile` |
 | Monster Catalog | `backend/services/monster-catalog` | `monster-catalog-service` | `it.uni.monstertamer.catalog` | `monster_catalog` |
 | Collection & Team | `backend/services/collection-team` | `collection-team-service` | `it.uni.monstertamer.collection` | `collection_team` |
@@ -79,7 +79,10 @@ Public APIs use `/api/v1` and resource-oriented paths. Existing representative r
 ```text
 POST  /api/v1/auth/register
 POST  /api/v1/auth/login
-POST  /api/v1/auth/refresh
+GET   /oauth2/authorize
+POST  /oauth2/token
+GET   /.well-known/jwks.json
+GET   /.well-known/oauth-authorization-server
 GET   /api/v1/players/me
 PATCH /api/v1/players/me
 POST  /api/v1/players/me/initialization
@@ -113,7 +116,7 @@ Conventions:
 - `GET` and `HEAD` are safe: they do not claim bonuses, start encounters, settle rewards or change gameplay state.
 - Public API versioning begins at `/api/v1`. Breaking changes require an explicit versioning decision rather than silently changing existing semantics.
 
-Services receive the full `/api/v1/...` path. Traefik does not strip this prefix under the baseline configuration.
+Services receive the full `/api/v1/...` path. Traefik does not strip this prefix under the baseline configuration. OAuth 2.0 endpoints use `/oauth2/authorize` and `/oauth2/token`; the authorization-server and JWKS documents use their standard `/.well-known` paths and are likewise forwarded unchanged.
 
 ## JSON conventions
 
@@ -126,7 +129,7 @@ Services receive the full `/api/v1/...` path. Traefik does not strip this prefix
 - Coins and other integer monetary amounts use integer types, never `Float` or `Double`.
 - Versions, quantities and amounts use appropriately bounded integer types.
 - Absence and explicit null must not be conflated in PATCH contracts. Define field optionality and nullability in OpenAPI.
-- Responses do not expose password hashes, token secrets, internal failure details or persistence-only fields.
+- Responses do not expose password hashes, token secrets, internal failure details or persistence-only fields. Standard OAuth 2.0 token and error responses are the deliberate exception to camelCase: fields such as `access_token`, `expires_in`, `refresh_token` and `error_description` use the protocol-defined snake_case names, and token responses include `Cache-Control: no-store`.
 
 Use `encounterId`, `playerId` and `ownedMonsterId`, not abbreviated or inconsistent alternatives such as `encounterID`, `player_id` or `monster_id`, in JSON.
 
@@ -169,7 +172,7 @@ The example hostname is a documentation identifier, not a deployment requirement
 
 A legitimate repeated idempotent request returns the stored original result; it is not automatically a `409`. Reusing the same key for a different request fingerprint is `409 IDEMPOTENCY_KEY_REUSED`.
 
-Error codes are stable API contracts. Log correlation IDs, not passwords, authorization tokens or sensitive request bodies.
+Error codes are stable API contracts. Log correlation IDs, not passwords, authorization tokens or sensitive request bodies. OAuth token and redirectable authorization errors use the protocol-defined `error`/`error_description` fields rather than replacing them with Problem Details; unsafe or non-redirectable local API errors still use Problem Details.
 
 ## Idempotency and concurrency
 

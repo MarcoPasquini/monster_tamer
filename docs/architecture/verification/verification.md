@@ -25,9 +25,9 @@ Fast pure tests should cover most rule variations. Container and browser tests f
 
 Domain tests run without Quarkus, a database, RabbitMQ or a web server. They use deterministic clocks and random sources where needed.
 
-### Identity & Access
+### IAM
 
-Test username normalization and local account validation where these are implemented as domain/application rules. Password-hash algorithm and token integration tests belong in the relevant adapter/application integration layer.
+Test username normalization and local account validation where these are implemented as domain/application rules. Password-hash algorithm and token integration tests belong in the relevant adapter/application integration layer. Exercise the complete Authorization Code + PKCE flow, exact redirect/state handling, S256-only validation, single-use and expired codes, standard OAuth errors and cache headers, JWT/JWKS claims and signatures, refresh rotation/narrowed scopes, and code/refresh replay-driven family revocation. Verify that only bearer-token hashes are persisted.
 
 ### Player Profile
 
@@ -268,7 +268,7 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 
 | Service | Essential verification focus |
 |---|---|
-| Identity & Access | Username uniqueness, credential security, JWT/JWKS behavior, refresh protection |
+| IAM | Username uniqueness, credential security, JWT/JWKS behavior, refresh protection |
 | Player Profile | Profile ownership, initialization resume and duplicate prevention |
 | Monster Catalog | Reference-data contract, snapshots compatibility, optional cache irrelevance to correctness |
 | Collection & Team | Team invariants, ownership, monster progress, idempotent operation results |

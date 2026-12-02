@@ -1,0 +1,22 @@
+FROM maven:3.9.11-eclipse-temurin-25 AS build
+WORKDIR /workspace
+COPY pom.xml ./
+COPY backend/pom.xml backend/pom.xml
+COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
+COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
+COPY backend/game-bff/src backend/game-bff/src
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl backend/game-bff -am -Dmaven.test.skip=true package
+
+FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
+USER root
+COPY --from=build --chown=185:root /workspace/backend/game-bff/target/quarkus-app/lib/ /deployments/lib/
+COPY --from=build --chown=185:root /workspace/backend/game-bff/target/quarkus-app/*.jar /deployments/
+COPY --from=build --chown=185:root /workspace/backend/game-bff/target/quarkus-app/app/ /deployments/app/
+COPY --from=build --chown=185:root /workspace/backend/game-bff/target/quarkus-app/quarkus/ /deployments/quarkus/
+COPY --chmod=0755 backend/container-entrypoint.sh /usr/local/bin/container-entrypoint.sh
+ENV LANGUAGE='en_US:en' \
+    JAVA_OPTS_APPEND='-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager' \
+    JAVA_APP_JAR='/deployments/quarkus-run.jar'
+EXPOSE 8443
+USER 185
+ENTRYPOINT ["/usr/local/bin/container-entrypoint.sh"]

@@ -47,7 +47,7 @@ A new local operation that reverses a previously committed effect, such as a wal
 
 | Workflow | Owner/orchestrator | Important idempotency scope |
 |---|---|---|
-| Register/login | Identity & Access | Normalized username uniqueness for registration |
+| Register/login | IAM | Normalized username uniqueness for registration |
 | Game initialization | Player Profile | Player initialization and initialization operation ID |
 | Daily bonus | Economy & Progression | `(playerId, gameDate)` plus request key |
 | Team edit | Collection & Team | Team version/request key where retries are supported |
@@ -61,25 +61,28 @@ A new local operation that reverses a previously committed effect, such as a wal
 
 ### Registration
 
-1. Identity validates request syntax and normalizes the username.
-2. Identity securely hashes the password through its outbound security adapter.
+1. IAM validates request syntax and normalizes the username.
+2. IAM securely hashes the password through its outbound security adapter.
 3. One local transaction creates the account. A unique normalized-username constraint resolves concurrent registration attempts.
-4. Identity returns registration success without creating gameplay resources.
+4. IAM returns registration success without creating gameplay resources.
 
 Registration and first-time game initialization are separate operations. This keeps credential creation independent from starter and wallet availability.
 
-### Login
+### Login and OAuth 2.0 authorization
 
-1. Identity validates credentials and account status.
-2. Identity issues a short-lived signed JWT access token.
-3. If persistent login is supported, Identity rotates the refresh token according to the cookie/CSRF policy in `../edge/edge.md`.
-4. Identity does not synchronously initialize the entire game or update wallet tables.
+1. `POST /api/v1/auth/login` validates credentials and account status, then creates an IAM authentication session in a `Secure`, `HttpOnly`, `SameSite=Lax` cookie. It does not directly issue an access token or initialize gameplay.
+2. The SPA starts Authorization Code + PKCE at `GET /oauth2/authorize` with a registered public client, exact redirect URI, `state`, allowed scopes and an S256 challenge. IAM requires a valid authentication session, stores only the authorization-code hash and returns a short-lived, single-use code through the validated redirect.
+3. `POST /oauth2/token` consumes `application/x-www-form-urlencoded` requests for the standard `authorization_code` and `refresh_token` grants. The authorization-code exchange requires the original client, redirect URI and PKCE verifier. It is the only operation that issues the initial short-lived signed JWT access token and opaque refresh token.
+4. Access and refresh tokens remain in browser memory, not `localStorage` or refresh cookies. Token responses use OAuth 2.0 snake_case fields and `Cache-Control: no-store`.
+5. Refresh-token use rotates the token under a row lock. Replaying a rotated token revokes its active family. Replaying an authorization code also revokes its associated refresh-token family.
+6. `GET /.well-known/jwks.json` publishes public verification keys and `GET /.well-known/oauth-authorization-server` publishes RFC 8414 metadata.
+7. IAM does not synchronously initialize the entire game or update wallet tables.
 
 ### Daily-bonus trigger after login
 
 The frontend calls `POST /api/v1/economy/daily-bonus/claim` after successful login when the desired UX is automatic claiming. A player may also invoke the same endpoint explicitly.
 
-`GET /api/v1/game/bootstrap` only reads claim status. Neither Identity credential verification nor BFF aggregation hides a daily-balance mutation inside a safe request.
+`GET /api/v1/game/bootstrap` only reads claim status. Neither IAM credential verification nor BFF aggregation hides a daily-balance mutation inside a safe request.
 
 ## First-time game initialization
 

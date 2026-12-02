@@ -1,0 +1,173 @@
+name: monster-tamer
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: monster_tamer
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./infra/postgres/01-create-iam.sh:/docker-entrypoint-initdb.d/01-create-iam.sh:ro
+    secrets:
+      - postgres_admin_password
+      - iam_db_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d monster_tamer"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  iam:
+    build:
+      context: .
+      dockerfile: backend/services/iam/Dockerfile
+    image: monster-tamer/iam-service:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=iam
+      QUARKUS_DATASOURCE_USERNAME: iam
+      IAM_SIGNING_KEY_LOCATION: /run/secrets/iam_signing_key
+      IAM_JWT_ISSUER: https://localhost:8443
+      IAM_JWT_AUDIENCE: monster-tamer-api
+      IAM_OAUTH_CLIENT_ID: monster-tamer-web
+      IAM_OAUTH_REDIRECT_URIS: http://localhost:3000/auth/callback
+      IAM_OAUTH_SCOPES: game:read,game:write
+      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
+      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
+    secrets:
+      - source: iam_db_password
+        target: db_password
+      - iam_signing_key
+      - source: iam_tls_keystore
+        target: tls_keystore.p12
+      - source: iam_tls_keystore_password
+        target: tls_keystore_password
+      - source: iam_tls_cert
+        target: public_cert.pem
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    networks: [backend]
+
+  game-bff:
+    build:
+      context: .
+      dockerfile: backend/game-bff/Dockerfile
+    image: monster-tamer/game-bff:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    depends_on:
+      iam:
+        condition: service_healthy
+    environment:
+      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
+      IAM_JWT_ISSUER: https://localhost:8443
+      IAM_JWT_AUDIENCE: monster-tamer-api
+      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
+      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
+    secrets:
+      - source: bff_tls_keystore
+        target: tls_keystore.p12
+      - source: bff_tls_keystore_password
+        target: tls_keystore_password
+      - source: bff_truststore
+        target: truststore.p12
+      - source: bff_truststore_password
+        target: truststore_password
+      - source: bff_tls_cert
+        target: public_cert.pem
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    networks: [backend]
+
+  traefik:
+    image: traefik:v3.6.7
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    user: "65532:65532"
+    cap_drop: [ALL]
+    depends_on:
+      iam:
+        condition: service_healthy
+      game-bff:
+        condition: service_healthy
+    ports:
+      - "80:8080"
+      - "8443:8443"
+    volumes:
+      - ./infra/traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./infra/traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    secrets:
+      - traefik_tls_cert
+      - traefik_tls_key
+      - source: iam_tls_cert
+        target: iam_public_cert
+      - source: bff_tls_cert
+        target: bff_public_cert
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    networks: [backend]
+
+volumes:
+  postgres-data:
+
+networks:
+  backend:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+secrets:
+  postgres_admin_password:
+    file: .local/secrets/postgres-admin-password
+  iam_db_password:
+    file: .local/secrets/iam-db-password
+  iam_signing_key:
+    file: .local/secrets/iam-signing-key.pem
+  iam_tls_keystore:
+    file: .local/secrets/iam-tls-keystore.p12
+  iam_tls_keystore_password:
+    file: .local/secrets/iam-tls-keystore-password
+  iam_tls_cert:
+    file: .local/secrets/iam-tls-cert.pem
+  bff_tls_keystore:
+    file: .local/secrets/bff-tls-keystore.p12
+  bff_tls_keystore_password:
+    file: .local/secrets/bff-tls-keystore-password
+  bff_tls_cert:
+    file: .local/secrets/bff-tls-cert.pem
+  bff_truststore:
+    file: .local/secrets/bff-truststore.p12
+  bff_truststore_password:
+    file: .local/secrets/bff-truststore-password
+  traefik_tls_cert:
+    file: .local/secrets/traefik-tls-cert.pem
+  traefik_tls_key:
+    file: .local/secrets/traefik-tls-key.pem
