@@ -36,6 +36,9 @@ case "$action" in
         [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "invalid revision"
         [[ "$registry_actor" =~ ^[A-Za-z0-9-]+$ ]] || fail "invalid registry actor"
         cd "$DEPLOY_ROOT"
+        if [[ -d .local/secrets ]]; then
+            chmod 0444 .local/secrets/*
+        fi
         export IMAGE_TAG="$revision"
         export IAM_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-iam-service"
         export GAME_BFF_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-game-bff"

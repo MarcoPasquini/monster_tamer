@@ -17,7 +17,7 @@ create_password() {
     local file="$1"
     if [[ ! -f "$file" ]]; then
         openssl rand -hex 32 > "$file"
-        chmod 600 "$file"
+        chmod 0444 "$file"
     fi
 }
 
@@ -30,7 +30,7 @@ create_password "$SECRETS_DIR/traefik-tls-keystore-password"
 
 if [[ ! -f "$SECRETS_DIR/iam-signing-key.pem" ]]; then
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$SECRETS_DIR/iam-signing-key.pem" >/dev/null 2>&1
-    chmod 600 "$SECRETS_DIR/iam-signing-key.pem"
+    chmod 0444 "$SECRETS_DIR/iam-signing-key.pem"
 fi
 
 create_certificate() {
@@ -52,7 +52,7 @@ create_certificate() {
     openssl pkcs12 -export \
         -inkey "$key" -in "$cert" -out "$keystore" \
         -passout "pass:$(cat "$password_file")" >/dev/null 2>&1
-    chmod 600 "$key" "$keystore"
+    chmod 0444 "$key" "$keystore"
     chmod 644 "$cert"
 }
 
@@ -66,7 +66,8 @@ if [[ ! -f "$SECRETS_DIR/bff-truststore.p12" ]]; then
         -keystore "$SECRETS_DIR/bff-truststore.p12" \
         -storetype PKCS12 \
         -storepass "$(cat "$SECRETS_DIR/bff-truststore-password")" >/dev/null 2>&1
-    chmod 600 "$SECRETS_DIR/bff-truststore.p12"
+    chmod 0444 "$SECRETS_DIR/bff-truststore.p12"
 fi
 
+chmod 0444 "$SECRETS_DIR"/*
 echo "Local secrets are ready in $SECRETS_DIR"
