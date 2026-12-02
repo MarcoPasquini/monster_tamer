@@ -8,7 +8,7 @@ The backend is divided into **seven domain services**, exposed through an API ga
 
 The internal package rules are defined in `../backend/clean-architecture.md`, canonical names in `../backend/conventions.md`, edge behavior in `../edge/edge.md`, and reliable cross-service execution in `../workflows/workflows.md`.
 
-1. Identity & Access
+1. IAM
 2. Player Profile
 3. Monster Catalog
 4. Collection & Team
@@ -25,7 +25,7 @@ Browser UI
     |
 API Gateway / Game BFF
     |
-    +-- Identity & Access
+    +-- IAM
     +-- Player Profile (profile, faction, friends)
     +-- Monster Catalog
     +-- Collection & Team
@@ -40,7 +40,7 @@ The Game Backend-for-Frontend (BFF) composes data for screens such as the initia
 
 ## Domain services
 
-### 1. Identity & Access
+### 1. IAM
 
 **Responsibilities**
 
@@ -181,7 +181,7 @@ The complete state, crash, retry and compensation behavior for these workflows i
 
 ### First-time initialization
 
-1. Identity & Access creates the account during registration; gameplay initialization remains a separate operation.
+1. IAM creates the account during registration; gameplay initialization remains a separate operation.
 2. On first game initialization, Player Profile creates or resumes a durable initialization operation and checks its initialization state.
 3. Collection & Team grants the selected starter or initial set at level 1 and full HP through an idempotent initialization command.
 4. Player Profile records starter completion.

@@ -41,7 +41,9 @@ Browser
   v
 Traefik
   |-- /                         -> NGINX -> React static assets and SPA fallback
-  |-- /api/v1/auth/*            -> Identity & Access
+  |-- /api/v1/auth/*            -> IAM
+  |-- /oauth2/*                 -> IAM
+  |-- /.well-known/*            -> IAM (JWKS and authorization-server metadata)
   |-- /api/v1/players/*         -> Player Profile
   |-- /api/v1/friends/*         -> Player Profile
   |-- /api/v1/catalog/*         -> Monster Catalog
@@ -207,7 +209,7 @@ Start with one Maven module per deployable and enforce package rules through the
 
 The services are:
 
-1. **Identity & Access:** registration, login, token issuance, refresh and JWKS publication.
+1. **IAM:** registration, login, token issuance, refresh and JWKS publication.
 2. **Player Profile:** profile, faction, initialization and US-28 friend management.
 3. **Monster Catalog:** species and ability reference data.
 4. **Collection & Team:** owned monsters, roster rules and active team.
@@ -253,7 +255,10 @@ Use `/api/v1` and resource-oriented endpoints. Representative routes are:
 ```text
 POST /api/v1/auth/register
 POST /api/v1/auth/login
-POST /api/v1/auth/refresh
+GET  /oauth2/authorize
+POST /oauth2/token
+GET  /.well-known/jwks.json
+GET  /.well-known/oauth-authorization-server
 GET  /api/v1/players/me
 PATCH /api/v1/players/me
 POST /api/v1/players/me/initialization
@@ -307,16 +312,16 @@ Mutations such as daily-bonus claims, purchases, initialization and encounter co
 ## Authentication and transport security
 
 - Traefik terminates HTTPS and redirects HTTP to HTTPS.
-- Identity & Access issues short-lived signed JWT access tokens and publishes public keys through JWKS.
-- The browser keeps the access token in memory rather than `localStorage`.
-- If persistent login is required, use a rotated refresh token in a `Secure`, `HttpOnly`, appropriately `SameSite` cookie. Protect refresh endpoints against CSRF.
+- IAM uses OAuth 2.0 Authorization Code + PKCE with a registered public SPA client. `POST /api/v1/auth/login` creates a `Secure`, `HttpOnly`, `SameSite=Lax` authentication-session cookie; only `/oauth2/token` issues tokens.
+- IAM issues short-lived signed JWT access tokens through the standard authorization-code and refresh-token grants and publishes public keys through JWKS. Authorization codes are short-lived, single-use and bound to the client, exact redirect URI and S256 challenge.
+- The browser keeps access and refresh tokens in memory rather than `localStorage` or refresh cookies. Refresh tokens rotate on every use and replay revokes the active token family. A reload can repeat authorization using the IAM session cookie.
 - The frontend sends access tokens as `Authorization: Bearer ...` headers to same-origin `/api` routes.
 - Traefik may apply authentication middleware as defense in depth, but every resource server still verifies the JWT signature, issuer, audience and expiration.
 - Domain services derive player identity from verified token claims and enforce ownership themselves.
 - Internal service calls propagate the user context or use a narrowly scoped service identity; network location alone is not authorization.
 - Serve the SPA and APIs through one public origin to minimize CORS exposure. If cross-origin development is necessary, allow only explicit development origins.
 
-Apply stricter Traefik rate limits to login, registration and token refresh. Add request-size limits, security headers and sanitized access logs. Never log passwords, tokens or sensitive request bodies.
+Apply stricter Traefik rate limits to login, registration, authorization and token grants. Add request-size limits, security headers and sanitized access logs. Never log passwords, tokens or sensitive request bodies.
 
 ## Traefik configuration responsibilities
 

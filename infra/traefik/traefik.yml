@@ -1,0 +1,43 @@
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+log:
+  level: INFO
+  format: json
+
+accessLog:
+  format: json
+  fields:
+    defaultMode: keep
+    names:
+      RequestURI: drop
+    headers:
+      defaultMode: drop
+
+ping:
+  entryPoint: traefik
+
+entryPoints:
+  traefik:
+    address: ":8082"
+  web:
+    address: ":8080"
+    forwardedHeaders:
+      trustedIPs:
+        - "172.30.0.0/24"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":8443"
+    forwardedHeaders:
+      trustedIPs:
+        - "172.30.0.0/24"
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml

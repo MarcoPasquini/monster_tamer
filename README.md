@@ -1,1 +1,125 @@
-# monster_tamer
+# Monster Tamers
+
+Backend for Monster Tamers, implemented with Kotlin, Quarkus, PostgreSQL, Traefik, and Docker Compose. The React frontend remains a separate application and is not required to start the backend.
+
+## Current services
+
+- **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE, JWT/JWKS, and rotating refresh tokens.
+- **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
+- **PostgreSQL**: persistent IAM-owned `iam` schema.
+- **Traefik**: the only public entry point, with HTTPS, unchanged paths, rate/body limits, security headers, and internal health-aware routing.
+
+## Prerequisites
+
+For the containerized backend:
+
+- Docker with Compose v2
+- OpenSSL
+- A JDK with `keytool` (used only to generate local trust material)
+- `curl` and Python 3 for the smoke test
+
+For a host-side Maven build, use JDK 25 or newer. The Maven wrapper downloads the pinned Maven version. IAM tests require Docker because they start a disposable PostgreSQL container.
+
+## Get started
+
+Generate local-only secrets and distinct self-signed TLS certificates:
+
+```bash
+./infra/scripts/generate-local-secrets.sh
+```
+
+The script is idempotent and writes only to `.local/secrets`, which is ignored by Git. Do not delete these files while retaining the database volume: the database password and JWT signing key must remain stable across restarts. Deployment environments should provide their own certificates, trust roots, and secrets instead.
+
+Build and start everything:
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+Traefik listens on `https://localhost:8443`; HTTP port 80 redirects to HTTPS. IAM, Game BFF, and PostgreSQL ports are not published to the host. The local certificate is self-signed, so clients must trust `.local/secrets/traefik-tls-cert.pem` explicitly.
+
+Run the complete HTTPS OAuth smoke test:
+
+```bash
+./infra/scripts/smoke-test.sh
+```
+
+It performs registration, login, S256 authorization, token exchange, JWT-authenticated BFF access, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
+
+Stop the stack while preserving accounts and signing keys:
+
+```bash
+docker compose down
+```
+
+The named `postgres-data` volume is preserved. Do not use `down -v` unless intentionally deleting local account data.
+
+## OAuth 2.0 flow
+
+1. `POST /api/v1/auth/register` creates an account and returns `201` with its UUID and normalized username.
+2. `POST /api/v1/auth/login` validates credentials and returns `204` with a `Secure`, `HttpOnly`, `SameSite=Lax` IAM session cookie. Login alone does not issue an access token.
+3. `GET /oauth2/authorize` requires that session plus:
+   - `response_type=code`
+   - `client_id=monster-tamer-web`
+   - the exact configured `redirect_uri` (local default: `http://localhost:3000/auth/callback`)
+   - a nonempty `state`
+   - `scope=game:read game:write` or a subset
+   - a `code_challenge` and `code_challenge_method=S256`
+4. The registered callback receives a short-lived, single-use `code` and the unchanged `state`. The SPA must validate `state` before continuing.
+5. `POST /oauth2/token` accepts only form-encoded standard grants:
+   - `authorization_code`, with client ID, code, original redirect URI, and PKCE `code_verifier`.
+   - `refresh_token`, with client ID, current refresh token, and optionally a narrowed `scope`.
+6. Successful token responses contain `access_token`, `token_type`, `expires_in`, `refresh_token`, and `scope`, with `Cache-Control: no-store`. Access and refresh tokens belong in browser memory, not `localStorage` or refresh cookies. A browser reload can repeat authorization with the IAM session cookie.
+
+`GET /.well-known/jwks.json` publishes public RSA keys. `GET /.well-known/oauth-authorization-server` publishes RFC 8414 metadata. Access tokens are 15-minute RS256 JWTs with the `at+jwt` type, stable account UUID subject, issuer, audience, client, scope, times, `jti`, and `kid`. Refresh tokens expire after 30 days by default and rotate on every use. Replaying an authorization code or rotated refresh token revokes the associated active token family.
+
+## Account API and validation
+
+- Usernames are trimmed and lowercased. They must be 3–32 characters matching `[a-z0-9._-]`.
+- Passwords must contain 12–72 characters and at most 72 UTF-8 bytes. Only bcrypt hashes are stored.
+- Duplicate normalized usernames return `409 USERNAME_ALREADY_EXISTS`.
+- Unknown usernames and wrong passwords both return `401 INVALID_CREDENTIALS` with the same detail.
+- Account API failures use RFC 9457 `application/problem+json`, stable error codes, field errors where applicable, and `X-Correlation-ID`.
+- OAuth protocol errors use standard `error` and `error_description` fields. Unvalidated redirect URIs are never used for error redirects.
+
+## Build and test
+
+Run all unit, architecture, REST/OAuth, and disposable-PostgreSQL integration tests:
+
+```bash
+./mvnw clean verify
+```
+
+Run one module:
+
+```bash
+./mvnw -pl backend/services/iam test
+./mvnw -pl backend/game-bff test
+```
+
+Each application exposes health, metrics, and generated OpenAPI on its internal HTTPS listener. Examples from inside the Compose network:
+
+```bash
+docker compose exec iam curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready
+docker compose exec iam curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
+docker compose exec game-bff curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
+```
+
+## Repository layout
+
+```text
+backend/
+├── pom.xml
+├── container-entrypoint.sh
+├── services/iam/          # Domain, application, adapters, migrations, tests
+└── game-bff/              # Stateless edge security and API baseline
+infra/
+├── postgres/              # First-start role/schema initialization
+├── scripts/               # Local secrets and HTTPS smoke test
+└── traefik/               # Static and dynamic gateway configuration
+compose.yaml               # Backend-only production-like local stack
+frontend/                  # Separate React application
+```
+
+Architecture and API ownership rules are in `docs/architecture`. Secrets, private keys, generated certificates, build output, and local data are not committed.
