@@ -2,15 +2,18 @@
 set -eu
 
 if [ -f /run/secrets/db_password ]; then
-    export QUARKUS_DATASOURCE_PASSWORD="$(cat /run/secrets/db_password)"
+    QUARKUS_DATASOURCE_PASSWORD="$(cat /run/secrets/db_password)"
+    export QUARKUS_DATASOURCE_PASSWORD
 fi
 
 if [ -f /run/secrets/tls_keystore_password ]; then
-    export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD="$(cat /run/secrets/tls_keystore_password)"
+    QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD="$(cat /run/secrets/tls_keystore_password)"
+    export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD
 fi
 
 if [ -f /run/secrets/truststore_password ]; then
-    export JAVA_OPTS_APPEND="$JAVA_OPTS_APPEND -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=$(cat /run/secrets/truststore_password) -Djavax.net.ssl.trustStoreType=PKCS12"
+    JAVA_OPTS_APPEND="$JAVA_OPTS_APPEND -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=$(cat /run/secrets/truststore_password) -Djavax.net.ssl.trustStoreType=PKCS12"
+    export JAVA_OPTS_APPEND
 fi
 
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE=/run/secrets/tls_keystore.p12

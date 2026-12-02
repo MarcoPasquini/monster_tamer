@@ -37,9 +37,16 @@ http:
     api-fallback:
       rule: "PathPrefix(`/api`)"
       entryPoints: [websecure]
-      priority: 1
+      priority: 10
       middlewares: [api-rate-limit, api-limits, security-headers]
       service: game-bff
+      tls: {}
+    frontend:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [websecure]
+      priority: 1
+      middlewares: [security-headers]
+      service: frontend
       tls: {}
 
   services:
@@ -59,6 +66,14 @@ http:
           - url: "https://game-bff:8443"
         healthCheck:
           path: /q/health/ready
+          interval: 10s
+          timeout: 3s
+    frontend:
+      loadBalancer:
+        servers:
+          - url: "http://frontend:8080"
+        healthCheck:
+          path: /healthz
           interval: 10s
           timeout: 3s
 
