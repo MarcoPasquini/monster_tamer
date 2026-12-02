@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/public-apps/monster-tamer}"
+REGISTRY_NAMESPACE=ghcr.io/marcopasquini
+SSH_COMMAND="${SSH_ORIGINAL_COMMAND:-}"
+
+fail() {
+    printf 'Deployment rejected: %s\n' "$1" >&2
+    exit 1
+}
+
+read -r action revision registry_actor extra <<< "$SSH_COMMAND"
+[[ -z "${extra:-}" ]] || fail "unexpected arguments"
+
+case "$action" in
+    upload)
+        [[ -z "${revision:-}" && -z "${registry_actor:-}" ]] || fail "upload takes no arguments"
+        staging="$(mktemp -d "$HOME/.local/state/monster-tamer-upload.XXXXXX")"
+        trap 'rm -rf "$staging"' EXIT
+        archive="$staging/bundle.tar.gz"
+        cat > "$archive"
+        while IFS= read -r path; do
+            [[ "$path" != /* && "$path" != *..* ]] || fail "unsafe archive path: $path"
+            case "$path" in
+                compose.yaml | infra/ | infra/*) ;;
+                *) fail "unexpected archive path: $path" ;;
+            esac
+        done < <(tar -tzf "$archive")
+        tar -xzf "$archive" -C "$staging"
+        mkdir -p "$DEPLOY_ROOT"
+        rsync -a --delete "$staging/infra/" "$DEPLOY_ROOT/infra/"
+        install -m 0644 "$staging/compose.yaml" "$DEPLOY_ROOT/compose.yaml"
+        ;;
+    deploy)
+        [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "invalid revision"
+        [[ "$registry_actor" =~ ^[A-Za-z0-9-]+$ ]] || fail "invalid registry actor"
+        cd "$DEPLOY_ROOT"
+        export IMAGE_TAG="$revision"
+        export IAM_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-iam-service"
+        export GAME_BFF_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-game-bff"
+        export FRONTEND_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-frontend"
+        docker login ghcr.io --username "$registry_actor" --password-stdin
+        docker compose pull iam game-bff frontend
+        docker compose up --detach --wait --remove-orphans
+        docker compose ps
+        ;;
+    *)
+        fail "unsupported command"
+        ;;
+esac

@@ -25,7 +25,7 @@ services:
     build:
       context: .
       dockerfile: backend/services/iam/Dockerfile
-    image: monster-tamer/iam-service:local
+    image: ${IAM_IMAGE:-monster-tamer/iam-service}:${IMAGE_TAG:-local}
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -38,10 +38,10 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=iam
       QUARKUS_DATASOURCE_USERNAME: iam
       IAM_SIGNING_KEY_LOCATION: /run/secrets/iam_signing_key
-      IAM_JWT_ISSUER: https://localhost:8443
+      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
       IAM_OAUTH_CLIENT_ID: monster-tamer-web
-      IAM_OAUTH_REDIRECT_URIS: http://localhost:3000/auth/callback
+      IAM_OAUTH_REDIRECT_URIS: ${IAM_OAUTH_REDIRECT_URIS:-http://localhost:3000/auth/callback}
       IAM_OAUTH_SCOPES: game:read,game:write
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
@@ -67,7 +67,7 @@ services:
     build:
       context: .
       dockerfile: backend/game-bff/Dockerfile
-    image: monster-tamer/game-bff:local
+    image: ${GAME_BFF_IMAGE:-monster-tamer/game-bff}:${IMAGE_TAG:-local}
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -78,7 +78,7 @@ services:
         condition: service_healthy
     environment:
       IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_JWT_ISSUER: https://localhost:8443
+      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
@@ -101,6 +101,25 @@ services:
       start_period: 20s
     networks: [backend]
 
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: ${FRONTEND_IMAGE:-monster-tamer/frontend}:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    networks: [backend]
+
   traefik:
     image: traefik:v3.6.7
     restart: unless-stopped
@@ -114,9 +133,11 @@ services:
         condition: service_healthy
       game-bff:
         condition: service_healthy
+      frontend:
+        condition: service_healthy
     ports:
-      - "80:8080"
-      - "8443:8443"
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-8443}:8443"
     volumes:
       - ./infra/traefik/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./infra/traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
@@ -128,7 +149,7 @@ services:
       - source: bff_tls_cert
         target: bff_public_cert
     healthcheck:
-      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/ping"]
       interval: 10s
       timeout: 3s
       retries: 12

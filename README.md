@@ -1,11 +1,12 @@
 # Monster Tamers
 
-Backend for Monster Tamers, implemented with Kotlin, Quarkus, PostgreSQL, Traefik, and Docker Compose. The React frontend remains a separate application and is not required to start the backend.
+Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, Traefik, and Docker Compose.
 
 ## Current services
 
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE, JWT/JWKS, and rotating refresh tokens.
 - **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
+- **Frontend** (`frontend`): React single-page application served by unprivileged Nginx.
 - **PostgreSQL**: persistent IAM-owned `iam` schema.
 - **Traefik**: the only public entry point, with HTTPS, unchanged paths, rate/body limits, security headers, and internal health-aware routing.
 
@@ -37,7 +38,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Traefik listens on `https://localhost:8443`; HTTP port 80 redirects to HTTPS. IAM, Game BFF, and PostgreSQL ports are not published to the host. The local certificate is self-signed, so clients must trust `.local/secrets/traefik-tls-cert.pem` explicitly.
+Traefik serves the frontend and API on `https://localhost:8443`; HTTP port 80 redirects to HTTPS. IAM, Game BFF, frontend, and PostgreSQL ports are not published directly to the host. The local certificate is self-signed, so clients must trust `.local/secrets/traefik-tls-cert.pem` explicitly.
 
 Run the complete HTTPS OAuth smoke test:
 
@@ -98,7 +99,18 @@ Run one module:
 ./mvnw -pl backend/game-bff test
 ```
 
-Each application exposes health, metrics, and generated OpenAPI on its internal HTTPS listener. Examples from inside the Compose network:
+Run frontend static analysis, type checking, unit tests, and a production build:
+
+```bash
+cd frontend
+bun install --frozen-lockfile
+bun run check
+bun run typecheck
+bun test
+bun run build
+```
+
+Each backend application exposes health, metrics, and generated OpenAPI on its internal HTTPS listener. Examples from inside the Compose network:
 
 ```bash
 docker compose exec iam curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready
@@ -118,8 +130,8 @@ infra/
 ├── postgres/              # First-start role/schema initialization
 ├── scripts/               # Local secrets and HTTPS smoke test
 └── traefik/               # Static and dynamic gateway configuration
-compose.yaml               # Backend-only production-like local stack
-frontend/                  # Separate React application
+compose.yaml               # Full production-like local stack
+frontend/                  # React application and unprivileged Nginx image
 ```
 
-Architecture and API ownership rules are in `docs/architecture`. The [authentication guide](docs/architecture/authentication/authentication.md) explains the IAM/OAuth design, current flows and planned Google/Facebook sign-on. Secrets, private keys, generated certificates, build output, and local data are not committed.
+Architecture and API ownership rules are in `docs/architecture`. The [authentication guide](docs/architecture/authentication/authentication.md) explains the IAM/OAuth design, current flows and planned Google/Facebook sign-on. The [deployment guide](docs/deployment.md) documents CI checks, GHCR publishing, the master-only CD trigger, Tailscale access, restricted SSH deployment, and server setup. Secrets, private keys, generated certificates, build output, and local data are not committed.
