@@ -35,7 +35,39 @@ case "$action" in
     deploy)
         [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "invalid revision"
         [[ "$registry_actor" =~ ^[A-Za-z0-9-]+$ ]] || fail "invalid registry actor"
+        mkdir -p "$DEPLOY_ROOT"
         cd "$DEPLOY_ROOT"
+        required_secrets=(
+            postgres-admin-password
+            iam-db-password
+            iam-signing-key.pem
+            iam-tls-keystore.p12
+            iam-tls-keystore-password
+            iam-tls-cert.pem
+            bff-tls-keystore.p12
+            bff-tls-keystore-password
+            bff-tls-cert.pem
+            bff-truststore.p12
+            bff-truststore-password
+            traefik-tls-cert.pem
+            traefik-tls-key.pem
+        )
+        missing_secrets=0
+        for secret in "${required_secrets[@]}"; do
+            if [[ ! -f ".local/secrets/$secret" ]]; then
+                missing_secrets=1
+                break
+            fi
+        done
+        if [[ "$missing_secrets" -eq 1 ]]; then
+            docker run --rm \
+                --user "$(id -u):$(id -g)" \
+                --env HOME=/tmp \
+                --volume "$DEPLOY_ROOT:/workspace" \
+                --workdir /workspace \
+                --entrypoint /workspace/infra/scripts/generate-local-secrets.sh \
+                maven:3.9.11-eclipse-temurin-25
+        fi
         if [[ -d .local/secrets ]]; then
             chmod 0444 .local/secrets/*
         fi
