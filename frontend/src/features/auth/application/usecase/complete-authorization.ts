@@ -1,0 +1,73 @@
+import type { AuthGateway } from "@/features/auth/application/port/outbound/auth-gateway";
+import type {
+	AuthorizationTransactionStore,
+	LocalSessionIndicator,
+	TokenStore,
+} from "@/features/auth/application/port/outbound/session-store";
+import { AuthError } from "@/features/auth/domain/exception/auth-error";
+import { createAuthSession } from "@/features/auth/domain/model/auth-session";
+import {
+	type AuthorizationCallback,
+	authorizationCallbackSchema,
+} from "@/features/auth/domain/model/authorization";
+
+const TRANSACTION_MAX_AGE_MS = 10 * 60 * 1000;
+
+interface Dependencies {
+	gateway: AuthGateway;
+	transactions: AuthorizationTransactionStore;
+	tokens: TokenStore;
+	localSession: LocalSessionIndicator;
+}
+
+export function createCompleteAuthorizationUseCase({
+	gateway,
+	transactions,
+	tokens,
+	localSession,
+}: Dependencies) {
+	return async (input: AuthorizationCallback) => {
+		const callback = authorizationCallbackSchema.parse(input);
+		const transaction = transactions.get();
+
+		if (
+			!transaction ||
+			Date.now() - transaction.createdAt > TRANSACTION_MAX_AGE_MS
+		) {
+			throw new AuthError(
+				"AUTHORIZATION_TRANSACTION_MISSING",
+				"The authorization attempt has expired. Return to sign in and try again.",
+			);
+		}
+		if (!callback.state || callback.state !== transaction.state) {
+			throw new AuthError(
+				"INVALID_AUTHORIZATION_STATE",
+				"The authorization response could not be verified. Return to sign in and try again.",
+			);
+		}
+
+		transactions.clear();
+		if (callback.error) {
+			throw new AuthError(
+				callback.error.toUpperCase(),
+				callback.error_description ?? "Authorization was not completed.",
+			);
+		}
+		if (!callback.code) {
+			throw new AuthError(
+				"AUTHORIZATION_CODE_MISSING",
+				"The authorization response did not include a code.",
+			);
+		}
+
+		const tokenSet = await gateway.exchangeAuthorizationCode(
+			callback.code,
+			transaction.verifier,
+		);
+		const session = createAuthSession(tokenSet);
+		tokens.save(session);
+		localSession.mark();
+
+		return { session, returnTo: transaction.returnTo };
+	};
+}
