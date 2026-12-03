@@ -56,7 +56,9 @@ ssh monster-tamer-deploy upload < deploy.tar.gz
 rm deploy.tar.gz
 ```
 
-Generate persistent secrets on the server. Do not replace them while retaining the PostgreSQL volume. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
+CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images. Generation is idempotent and runs as the deploy user. Do not replace existing secrets while retaining the PostgreSQL volume. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
+
+To generate or repair missing files manually, run:
 
 ```bash
 cd /srv/public-apps/monster-tamer
