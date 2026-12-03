@@ -8,6 +8,18 @@ import { defineConfig } from "vite";
 
 const config = defineConfig({
 	resolve: { tsconfigPaths: true },
+	server: {
+		proxy: {
+			"/api": {
+				target: process.env.VITE_DEV_API_TARGET ?? "https://localhost:8443",
+				secure: false,
+			},
+			"/oauth2": {
+				target: process.env.VITE_DEV_API_TARGET ?? "https://localhost:8443",
+				secure: false,
+			},
+		},
+	},
 	plugins: [
 		devtools(),
 		tailwindcss(),
