@@ -86,6 +86,57 @@ Flyway owns schema creation and seeding under `src/main/resources/db/migration/`
   - **12 species** (`pyrokit`, `ignisaur`, `aquafin`, `abysshell`, `sproutling`, `bramblehorn`, `voltclaw`, `sparkwing`, `terragolem`, `pebblor`, `frostlynx`, `puffpaw`), each linked to 4 ordered abilities (primary-type moves + cross-type coverage).
   - **49 type-effectiveness entries** (`7 x 7`) with multipliers `0.50` (not very effective), `1.00` (neutral), and `2.00` (super effective).
 
+The schema is as follow:
+
+```
++---------------------------------------------+
+| monster_species                             |
+|---------------------------------------------|
+| PK  id           UUID                       |
+| UQ  code         VARCHAR(64)  NOT NULL      |  chk: ^[a-z0-9-]{2,64}$
+| UQ  name         VARCHAR(100) NOT NULL      |
+| IDX element_type VARCHAR(16)  NOT NULL      |  chk: ElementType enum
+|     description  VARCHAR(500) NOT NULL      |
+|     image_path   VARCHAR(255) NOT NULL      |  chk: ^/species/[a-z0-9-]+\.(svg|png|webp)$
+|     base_hp      INTEGER      NOT NULL      |  chk: > 0
+|     base_attack  INTEGER      NOT NULL      |  chk: > 0
+|     base_speed   INTEGER      NOT NULL      |  chk: > 0
++---------------------------------------------+
+       | 1
+       | fk_species_abilities_monster_species (ON DELETE CASCADE)
+       v *
++---------------------------------------------+
+| species_abilities  (tabella ponte M:N)      |
+|---------------------------------------------|
+| PK,FK species_id UUID         NOT NULL      |
+| PK,FK ability_id UUID         NOT NULL      |
+| UQ*   slot_order INTEGER      NOT NULL      |  chk: >= 1  (*UQ su (species_id, slot_order))
++---------------------------------------------+
+       ^ *
+       | fk_species_abilities_abilities (ON DELETE CASCADE)
+       | 1
++---------------------------------------------+
+| abilities                                   |
+|---------------------------------------------|
+| PK  id           UUID                       |
+| UQ  code         VARCHAR(64)  NOT NULL      |  chk: ^[a-z0-9-]{2,64}$
+| UQ  name         VARCHAR(100) NOT NULL      |
+| IDX element_type VARCHAR(16)  NOT NULL      |  chk: ElementType enum
+|     power        INTEGER      NOT NULL      |  chk: > 0
+|     accuracy     INTEGER      NOT NULL      |  chk: BETWEEN 1 AND 100
+|     description  VARCHAR(500) NOT NULL      |
++---------------------------------------------+
+
+
++---------------------------------------------+
+| type_effectiveness                          |
+|---------------------------------------------|
+| PK  attacking_type VARCHAR(16) NOT NULL     |  chk: ElementType enum
+| PK  defending_type VARCHAR(16) NOT NULL     |  chk: ElementType enum
+|     multiplier     NUMERIC(4,2) NOT NULL    |  chk: IN (0.50, 1.00, 2.00)
++---------------------------------------------+
+```
+
 ### Type effectiveness matrix
 
 | Attacker \ Defender | FIRE | WATER | GRASS | ELECTRIC | EARTH | ICE | NORMAL |
