@@ -70,6 +70,26 @@ describe("HTTP auth gateway", () => {
 		expect(parameters.get("redirect_uri")).toBe(config.redirectUri);
 	});
 
+	it("sends the refresh token to the idempotent logout endpoint", async () => {
+		let requestedUrl = "";
+		let requestedInit: RequestInit | undefined;
+		const fetcher: Fetcher = async (input, init) => {
+			requestedUrl = String(input);
+			requestedInit = init;
+			return new Response(null, { status: 204 });
+		};
+		const gateway = createAuthHttpGateway({ ...config, fetcher });
+
+		await gateway.logout("refresh-token");
+
+		expect(requestedUrl).toBe("https://iam.test/api/v1/auth/logout");
+		expect(requestedInit?.method).toBe("POST");
+		expect(requestedInit?.credentials).toBe("include");
+		expect(JSON.parse(String(requestedInit?.body))).toEqual({
+			refresh_token: "refresh-token",
+		});
+	});
+
 	it("maps RFC 9457 failures to stable auth errors", async () => {
 		const fetcher: Fetcher = async () =>
 			new Response(

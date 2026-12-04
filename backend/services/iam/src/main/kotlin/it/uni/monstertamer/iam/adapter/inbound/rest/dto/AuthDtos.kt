@@ -19,6 +19,11 @@ class LoginRequest {
     var password: String? = null
 }
 
+class LogoutRequest {
+    @JsonProperty("refresh_token")
+    var refreshToken: String? = null
+}
+
 data class AccountResponse(
     val id: String,
     val username: String,

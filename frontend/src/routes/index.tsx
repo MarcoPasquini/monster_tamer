@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { getAuthErrorMessage } from "@/features/auth/adapter/inbound/react/auth-error-message";
 import { useAuth } from "@/features/auth/adapter/inbound/react/auth-provider";
@@ -26,8 +26,15 @@ export const Route = createFileRoute("/")({
 
 function Home() {
 	const { session, useCases } = useAuth();
+	const navigate = useNavigate();
 	const refreshMutation = useMutation({
 		mutationFn: useCases.refreshAccessToken,
+	});
+	const logoutMutation = useMutation({
+		mutationFn: useCases.logoutAccount,
+		onSuccess: () => {
+			void navigate({ to: "/login", replace: true });
+		},
 	});
 
 	if (!session) {
@@ -56,12 +63,22 @@ function Home() {
 				<span className="text-xs font-semibold tracking-[0.08em] uppercase">
 					Monster Tamer
 				</span>
-				<div className="flex items-center gap-3 text-[0.625rem] tracking-[0.14em] uppercase">
-					<span
-						className="size-1.5 rounded-full bg-success"
-						aria-hidden="true"
-					/>
-					Authenticated
+				<div className="flex items-center gap-4">
+					<div className="hidden items-center gap-3 text-[0.625rem] tracking-[0.14em] uppercase sm:flex">
+						<span
+							className="size-1.5 rounded-full bg-success"
+							aria-hidden="true"
+						/>
+						Authenticated
+					</div>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={logoutMutation.isPending || refreshMutation.isPending}
+						onClick={() => logoutMutation.mutate()}
+					>
+						{logoutMutation.isPending ? "Signing out…" : "Sign out"}
+					</Button>
 				</div>
 			</header>
 			<main className="grid flex-1 lg:grid-cols-[1.4fr_1fr]">
@@ -102,13 +119,21 @@ function Home() {
 					<Button
 						variant="outline"
 						className="mt-6 self-start"
-						disabled={refreshMutation.isPending}
+						disabled={refreshMutation.isPending || logoutMutation.isPending}
 						onClick={() => refreshMutation.mutate()}
 					>
 						{refreshMutation.isPending
 							? "Rotating tokens…"
 							: "Refresh access token"}
 					</Button>
+					{logoutMutation.isError && (
+						<p
+							className="mt-4 text-[0.6875rem] leading-5 text-destructive"
+							role="alert"
+						>
+							{getAuthErrorMessage(logoutMutation.error)}
+						</p>
+					)}
 					{refreshMutation.isError && (
 						<p
 							className="mt-4 text-[0.6875rem] leading-5 text-destructive"

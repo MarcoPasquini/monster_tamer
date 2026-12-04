@@ -91,5 +91,15 @@ export function createAuthHttpGateway(config: Config): AuthGateway {
 				}),
 			);
 		},
+
+		async logout(refreshToken?: string) {
+			await authRequest(fetcher, config.baseUrl, "/api/v1/auth/logout", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(
+					refreshToken ? { refresh_token: refreshToken } : {},
+				),
+			});
+		},
 	};
 }

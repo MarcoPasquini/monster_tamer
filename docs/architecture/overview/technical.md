@@ -255,6 +255,7 @@ Use `/api/v1` and resource-oriented endpoints. Representative routes are:
 ```text
 POST /api/v1/auth/register
 POST /api/v1/auth/login
+POST /api/v1/auth/logout
 GET  /oauth2/authorize
 POST /oauth2/token
 GET  /.well-known/jwks.json

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { FieldInstrument } from "@/features/auth/adapter/inbound/react/components/field-instrument";
 
 interface AuthShellProps {
 	mode: "login" | "register";
@@ -17,54 +18,6 @@ const logoCells = [
 	{ id: "south", filled: true },
 	{ id: "south-east", filled: false },
 ];
-
-function ContourDrawing() {
-	return (
-		<div className="pointer-events-none relative h-40 w-full max-w-lg overflow-hidden text-foreground/[0.08] sm:h-48">
-			<svg
-				viewBox="0 0 560 210"
-				fill="none"
-				className="absolute inset-0 size-full"
-				aria-hidden="true"
-			>
-				<path
-					d="M-20 166C70 62 147 230 243 116S402 13 590 84"
-					stroke="currentColor"
-				/>
-				<path
-					d="M-16 182C77 78 151 244 254 131S417 31 592 99"
-					stroke="currentColor"
-				/>
-				<path
-					d="M-12 198C84 94 158 260 265 146S432 48 594 114"
-					stroke="currentColor"
-				/>
-				<path
-					d="M-26 149C63 45 140 213 232 101S387-4 586 69"
-					stroke="currentColor"
-				/>
-				<path
-					d="M-32 132C56 28 133 196 221 86S372-21 582 54"
-					stroke="currentColor"
-				/>
-				<path
-					d="M107 171C159 101 211 189 269 119S380 58 478 79"
-					stroke="currentColor"
-				/>
-				<path
-					d="M127 171C171 116 213 184 271 132S369 79 449 89"
-					stroke="currentColor"
-				/>
-			</svg>
-			<div className="absolute right-[18%] bottom-[18%] flex size-16 items-center justify-center border border-foreground/15 bg-background font-mono text-[0.625rem] tracking-[0.2em] text-foreground/60">
-				MT—01
-			</div>
-			<span className="absolute top-2 left-0 bg-background pr-3 font-mono text-[0.5625rem] tracking-[0.16em] text-muted-foreground">
-				FIG. 01 / UNCHARTED IDENTITY
-			</span>
-		</div>
-	);
-}
 
 export function AuthShell({ mode, children }: AuthShellProps) {
 	const isLogin = mode === "login";
@@ -97,7 +50,7 @@ export function AuthShell({ mode, children }: AuthShellProps) {
 				</Link>
 				<div className="flex items-center gap-5 text-[0.625rem] tracking-[0.14em] uppercase">
 					<span className="hidden text-muted-foreground sm:inline">
-						Identity / Access
+						World access / Player identity
 					</span>
 					<Link
 						to={isLogin ? "/register" : "/login"}
@@ -108,47 +61,49 @@ export function AuthShell({ mode, children }: AuthShellProps) {
 				</div>
 			</header>
 
-			<main className="grid flex-1 lg:grid-cols-[1.15fr_1fr]">
-				<section className="relative flex min-h-[310px] flex-col justify-between overflow-hidden border-b px-5 py-10 sm:px-8 sm:py-12 lg:min-h-0 lg:border-r lg:border-b-0 lg:px-12 lg:py-16 xl:px-20">
+			<main className="grid flex-1 lg:grid-cols-2">
+				<section className="relative flex min-h-[310px] flex-col justify-between overflow-hidden border-b px-5 py-10 sm:px-8 sm:py-12 lg:min-h-0 lg:border-r lg:border-b-0 lg:px-12 lg:py-14 xl:px-16 2xl:px-24">
 					<div className="relative z-10 auth-enter">
 						<p className="mb-8 text-[0.625rem] tracking-[0.18em] text-muted-foreground uppercase">
-							{isLogin ? "01 / Returning tamer" : "02 / New registration"}
+							{isLogin
+								? "Returning tamer / Field recall"
+								: "New tamer / Origin record"}
 						</p>
-						<h1 className="max-w-3xl text-[clamp(2.8rem,6.2vw,6.8rem)] leading-[0.94] font-medium tracking-[-0.075em]">
+						<h1 className="max-w-3xl text-[clamp(2.8rem,5.8vw,6.5rem)] leading-[0.94] font-medium tracking-[-0.075em]">
 							{isLogin ? (
 								<>
 									Return to
 									<br />
-									the field.
+									the unknown.
 								</>
 							) : (
 								<>
-									Begin your
+									Every legend
 									<br />
-									fieldwork.
+									starts here.
 								</>
 							)}
 						</h1>
-						<p className="mt-8 max-w-md text-xs leading-6 text-muted-foreground sm:text-[0.8125rem]">
+						<p className="mt-7 max-w-md text-xs leading-6 text-muted-foreground sm:text-[0.8125rem]">
 							{isLogin
-								? "Your collection is exactly where you left it. Enter your credentials to continue the expedition."
-								: "One account for every encounter, discovery, and carefully assembled team. Your expedition starts here."}
+								? "Your team is waiting beyond the signal. Re-enter the field, reunite your collection, and chase the next encounter."
+								: "A living world of strange signals and untamed creatures is waiting. Create your tamer identity and make your first mark."}
 						</p>
 					</div>
-					<div className="mt-12 hidden sm:block lg:mt-8">
-						<ContourDrawing />
+					<div className="relative z-10 mt-10 hidden sm:block lg:mt-6">
+						<FieldInstrument mode={mode} />
 					</div>
 				</section>
 
-				<section className="flex items-center px-5 py-12 sm:px-8 lg:px-12 lg:py-16 xl:px-20">
-					<div className="auth-enter w-full max-w-sm lg:ml-auto lg:mr-0 [animation-delay:80ms]">
+				<section className="flex items-center justify-center px-5 py-12 sm:px-8 lg:px-12 lg:py-16">
+					<div className="auth-enter w-full max-w-sm [animation-delay:100ms]">
 						{children}
 					</div>
 				</section>
 			</main>
 
 			<footer className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t px-5 py-4 text-[0.5625rem] tracking-[0.13em] text-muted-foreground uppercase sm:px-8 lg:px-12">
-				<span>Monster Tamer / Identity service</span>
+				<span>Monster Tamer / Field access</span>
 				<span>OAuth 2.0 · PKCE / S256</span>
 			</footer>
 		</div>

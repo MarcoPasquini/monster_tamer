@@ -108,6 +108,32 @@ class IamApiTest {
     }
 
     @Test
+    fun `logout revokes the session and refresh family and expires the cookie`() {
+        val username = "logout-${uniqueSuffix()}"
+        register(username)
+        val session = login(username).cookie(AuthResource.SESSION_COOKIE)
+        val verifier = "g".repeat(43)
+        val authorization = authorize(session, verifier)
+        val refreshToken = exchange(authorization.code, verifier).jsonPath().getString("refresh_token")
+
+        logout(session, refreshToken).then().statusCode(204)
+            .header("Cache-Control", "no-store")
+            .header("Set-Cookie", containsString("Max-Age=0"))
+            .header("Set-Cookie", containsString("HttpOnly"))
+            .header("Set-Cookie", containsString("Secure"))
+
+        assertNotNull(sessionRepository.findByTokenHash(tokenDigest.digest(session))?.revokedAt)
+        authorizeParameters(challenge(verifier))
+            .cookie(AuthResource.SESSION_COOKIE, session)
+            .`when`().get("/oauth2/authorize")
+            .then().statusCode(401).body("code", equalTo("AUTHENTICATION_REQUIRED"))
+        refresh(refreshToken, null).then().statusCode(400).body("error", equalTo("invalid_grant"))
+
+        logout(session, refreshToken).then().statusCode(204)
+        logout(null, null).then().statusCode(204)
+    }
+
+    @Test
     fun `authorization code pkce jwt jwks and refresh rotation work end to end`() {
         val username = "oauth-${uniqueSuffix()}"
         val accountId = register(username).jsonPath().getString("id")
@@ -216,6 +242,13 @@ class IamApiTest {
         .contentType(ContentType.JSON)
         .body("""{"username":"$username","password":"$password"}""")
         .`when`().post("/api/v1/auth/login")
+
+    private fun logout(session: String?, refreshToken: String?): Response {
+        val request = given().contentType(ContentType.JSON)
+        session?.let { request.cookie(AuthResource.SESSION_COOKIE, it) }
+        request.body(if (refreshToken == null) "{}" else """{"refresh_token":"$refreshToken"}""")
+        return request.`when`().post("/api/v1/auth/logout")
+    }
 
     private fun authorize(session: String, verifier: String): Authorization {
         val response = authorizeParameters(challenge(verifier), state = "test-state-${session.take(8)}")

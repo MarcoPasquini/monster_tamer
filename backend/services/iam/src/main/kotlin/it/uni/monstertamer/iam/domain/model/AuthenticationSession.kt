@@ -12,4 +12,7 @@ data class AuthenticationSession(
     val revokedAt: Instant? = null,
 ) {
     fun isActive(at: Instant): Boolean = revokedAt == null && expiresAt.isAfter(at)
+
+    fun revoke(at: Instant): AuthenticationSession =
+        if (revokedAt == null) copy(revokedAt = at) else this
 }

@@ -52,6 +52,7 @@ function setup() {
 	const gateway: AuthGateway = {
 		register: async () => ({ id: accountId, username: "field.user" }),
 		login: async () => undefined,
+		logout: async () => undefined,
 		exchangeAuthorizationCode: async () => {
 			exchanges += 1;
 			return tokenSet();
