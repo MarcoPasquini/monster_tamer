@@ -1,0 +1,26 @@
+meta {
+  name: 08 - Get species details by ID
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/species/{{firstSpeciesId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("species details are returned by UUID", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().id).to.equal(bru.getVar("firstSpeciesId"));
+  });
+}
+
+settings {
+  encodeUrl: true
+}

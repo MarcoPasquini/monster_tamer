@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Voltclaw">
+  <rect width="128" height="128" rx="24" fill="#26200b"/>
+  <polygon points="88,82 108,58 96,56 108,34 84,54 94,58" fill="#facc15"/>
+  <ellipse cx="60" cy="76" rx="26" ry="24" fill="#eab308"/>
+  <polygon points="36,52 38,20 56,42" fill="#ca8a04"/>
+  <polygon points="84,52 82,20 64,42" fill="#ca8a04"/>
+  <circle cx="60" cy="56" r="23" fill="#facc15"/>
+  <circle cx="44" cy="62" r="5" fill="#f97316"/>
+  <circle cx="76" cy="62" r="5" fill="#f97316"/>
+  <circle cx="51" cy="53" r="4.5" fill="#1e293b"/>
+  <circle cx="69" cy="53" r="4.5" fill="#1e293b"/>
+  <circle cx="52.5" cy="51.5" r="1.5" fill="#ffffff"/>
+  <circle cx="70.5" cy="51.5" r="1.5" fill="#ffffff"/>
+  <polygon points="57,60 63,60 60,64" fill="#1e293b"/>
+</svg>

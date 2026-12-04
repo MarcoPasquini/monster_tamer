@@ -2,7 +2,9 @@ FROM maven:3.9.11-eclipse-temurin-25 AS build
 WORKDIR /workspace
 COPY pom.xml ./
 COPY backend/pom.xml backend/pom.xml
+COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
 COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
+COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/services/iam/src backend/services/iam/src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl backend/services/iam -am -Dmaven.test.skip=true package

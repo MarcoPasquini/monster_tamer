@@ -24,6 +24,9 @@ create_password() {
 create_password "$SECRETS_DIR/postgres-admin-password"
 create_password "$SECRETS_DIR/iam-db-password"
 create_password "$SECRETS_DIR/iam-tls-keystore-password"
+create_password "$SECRETS_DIR/catalog-db-password"
+create_password "$SECRETS_DIR/catalog-tls-keystore-password"
+create_password "$SECRETS_DIR/catalog-truststore-password"
 create_password "$SECRETS_DIR/bff-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-truststore-password"
 create_password "$SECRETS_DIR/traefik-tls-keystore-password"
@@ -57,8 +60,18 @@ create_certificate() {
 }
 
 create_certificate iam iam
+create_certificate monster-catalog catalog
 create_certificate game-bff bff
 create_certificate traefik traefik
+
+if [[ ! -f "$SECRETS_DIR/catalog-truststore.p12" ]]; then
+    keytool -importcert -noprompt \
+        -alias iam -file "$SECRETS_DIR/iam-tls-cert.pem" \
+        -keystore "$SECRETS_DIR/catalog-truststore.p12" \
+        -storetype PKCS12 \
+        -storepass "$(cat "$SECRETS_DIR/catalog-truststore-password")" >/dev/null 2>&1
+    chmod 0444 "$SECRETS_DIR/catalog-truststore.p12"
+fi
 
 if [[ ! -f "$SECRETS_DIR/bff-truststore.p12" ]]; then
     keytool -importcert -noprompt \

@@ -1,0 +1,26 @@
+meta {
+  name: 14 - Reject invalid type effectiveness filter
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/type-effectiveness?defendingType=SHADOW
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("invalid defending type filter returns 400 Problem Details", function () {
+    expect(res.getStatus()).to.equal(400);
+    expect(res.getBody().code).to.equal("VALIDATION_FAILED");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

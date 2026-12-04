@@ -125,7 +125,7 @@ To roll back, set the image variables to the GHCR image names and `IMAGE_TAG` to
 
 ```bash
 cd /srv/public-apps/monster-tamer
-docker compose pull iam game-bff frontend
+docker compose pull iam monster-catalog game-bff frontend
 docker compose up --detach --wait --remove-orphans
 ```
 

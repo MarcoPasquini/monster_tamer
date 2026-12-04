@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Sproutling">
+  <rect width="128" height="128" rx="24" fill="#0f2417"/>
+  <circle cx="64" cy="68" r="42" fill="#22c55e" opacity="0.18"/>
+  <path d="M64 42 C56 20 34 18 32 34 C46 42 56 42 64 42 Z" fill="#4ade80"/>
+  <path d="M64 42 C72 20 94 18 96 34 C82 42 72 42 64 42 Z" fill="#16a34a"/>
+  <ellipse cx="64" cy="74" rx="30" ry="28" fill="#22c55e"/>
+  <ellipse cx="64" cy="82" rx="18" ry="16" fill="#bbf7d0"/>
+  <circle cx="53" cy="66" r="4.8" fill="#052e16"/>
+  <circle cx="75" cy="66" r="4.8" fill="#052e16"/>
+  <circle cx="54.5" cy="64.5" r="1.6" fill="#ffffff"/>
+  <circle cx="76.5" cy="64.5" r="1.6" fill="#ffffff"/>
+  <path d="M57 76 Q64 81 71 76" stroke="#052e16" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <ellipse cx="46" cy="98" rx="8" ry="5" fill="#15803d"/>
+  <ellipse cx="82" cy="98" rx="8" ry="5" fill="#15803d"/>
+</svg>

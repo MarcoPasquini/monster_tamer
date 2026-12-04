@@ -28,6 +28,7 @@ Use the following canonical module names:
 | Economy & Progression | `backend/services/economy-progression` | `economy-progression-service` | `it.uni.monstertamer.economy` | `economy_progression` |
 | Encounter History | `backend/services/encounter-history` | `encounter-history-service` | `it.uni.monstertamer.history` | `encounter_history` |
 | Game BFF | `backend/game-bff` | `game-bff` | `it.uni.monstertamer.bff` | None |
+| Monster Stats (shared policy library) | `backend/libs/monster-stats` | `monster-stats` | `it.uni.monstertamer.stats` | None |
 
 Container image names use `monster-tamer/<artifactId>`. Directory and artifact names contain no ampersands, spaces or uppercase letters.
 
@@ -89,6 +90,10 @@ PATCH /api/v1/players/me
 POST  /api/v1/players/me/initialization
 GET   /api/v1/friends
 GET   /api/v1/catalog/species
+GET   /api/v1/catalog/species/{speciesId}
+GET   /api/v1/catalog/abilities
+GET   /api/v1/catalog/abilities/{abilityId}
+GET   /api/v1/catalog/type-effectiveness
 GET   /api/v1/roster/monsters
 PUT   /api/v1/teams/current
 POST  /api/v1/encounters/options

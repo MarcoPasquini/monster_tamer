@@ -3,6 +3,7 @@ http:
     internal-tls:
       rootCAs:
         - /run/secrets/iam_public_cert
+        - /run/secrets/catalog_public_cert
         - /run/secrets/bff_public_cert
 
   routers:
@@ -26,6 +27,13 @@ http:
       priority: 100
       middlewares: [api-limits, security-headers]
       service: iam
+      tls: {}
+    monster-catalog:
+      rule: "PathPrefix(`/api/v1/catalog`)"
+      entryPoints: [websecure]
+      priority: 90
+      middlewares: [api-rate-limit, api-limits, security-headers]
+      service: monster-catalog
       tls: {}
     game-bff:
       rule: "PathPrefix(`/api/v1/game`)"
@@ -55,6 +63,15 @@ http:
         serversTransport: internal-tls
         servers:
           - url: "https://iam:8443"
+        healthCheck:
+          path: /q/health/ready
+          interval: 10s
+          timeout: 3s
+    monster-catalog:
+      loadBalancer:
+        serversTransport: internal-tls
+        servers:
+          - url: "https://monster-catalog:8443"
         healthCheck:
           path: /q/health/ready
           interval: 10s

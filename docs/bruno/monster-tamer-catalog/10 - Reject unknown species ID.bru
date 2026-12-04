@@ -1,0 +1,26 @@
+meta {
+  name: 10 - Reject unknown species ID
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/species/99999999-9999-4999-8999-999999999999
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("unknown species UUID returns 404 SPECIES_NOT_FOUND", function () {
+    expect(res.getStatus()).to.equal(404);
+    expect(res.getBody().code).to.equal("SPECIES_NOT_FOUND");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

@@ -5,9 +5,11 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, Traefik, an
 ## Current services
 
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE, JWT/JWKS, and rotating refresh tokens.
+- **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema) and JWT verification.
+- **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
 - **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
 - **Frontend** (`frontend`): React single-page application served by unprivileged Nginx.
-- **PostgreSQL**: persistent IAM-owned `iam` schema.
+- **PostgreSQL**: persistent service-owned `iam` and `monster_catalog` schemas.
 - **Traefik**: the only public entry point, with HTTPS, unchanged paths, rate/body limits, security headers, and internal health-aware routing.
 
 ## Prerequisites
@@ -46,7 +48,7 @@ Run the complete HTTPS OAuth smoke test:
 ./infra/scripts/smoke-test.sh
 ```
 
-It performs registration, login, S256 authorization, token exchange, JWT-authenticated BFF access, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
+It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog and BFF access, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
 
 Stop the stack while preserving accounts and signing keys:
 
@@ -95,7 +97,9 @@ Run all unit, architecture, REST/OAuth, and disposable-PostgreSQL integration te
 Run one module:
 
 ```bash
+./mvnw -pl backend/libs/monster-stats verify
 ./mvnw -pl backend/services/iam test
+./mvnw -pl backend/services/monster-catalog verify
 ./mvnw -pl backend/game-bff test
 ```
 
@@ -115,6 +119,7 @@ Each backend application exposes health, metrics, and generated OpenAPI on its i
 ```bash
 docker compose exec iam curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready
 docker compose exec iam curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
+docker compose exec monster-catalog curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
 docker compose exec game-bff curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
 ```
 
@@ -124,8 +129,10 @@ docker compose exec game-bff curl -fsS --cacert /run/secrets/public_cert.pem htt
 backend/
 ├── pom.xml
 ├── container-entrypoint.sh
-├── services/iam/          # Domain, application, adapters, migrations, tests
-└── game-bff/              # Stateless edge security and API baseline
+├── libs/monster-stats/          # Pure Kotlin deterministic level stat-scaling library
+├── services/iam/                # Domain, application, adapters, migrations, tests
+├── services/monster-catalog/    # Species, abilities, type effectiveness, migrations, tests
+└── game-bff/                    # Stateless edge security and API baseline
 infra/
 ├── postgres/              # First-start role/schema initialization
 ├── scripts/               # Local secrets and HTTPS smoke test

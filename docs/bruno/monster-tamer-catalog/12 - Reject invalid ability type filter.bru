@@ -1,0 +1,26 @@
+meta {
+  name: 12 - Reject invalid ability type filter
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/abilities?type=INVALID
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("invalid ability type filter returns 400 Problem Details", function () {
+    expect(res.getStatus()).to.equal(400);
+    expect(res.getBody().code).to.equal("VALIDATION_FAILED");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

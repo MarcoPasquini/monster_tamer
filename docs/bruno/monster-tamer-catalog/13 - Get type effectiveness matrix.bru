@@ -1,0 +1,30 @@
+meta {
+  name: 13 - Get type effectiveness matrix
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/type-effectiveness
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("full 7x7 type effectiveness matrix is returned", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.types).to.be.an("array").with.lengthOf(7);
+    expect(body.entries).to.be.an("array").with.lengthOf(49);
+    const fireVsGrass = body.entries.find(e => e.attackingType === "FIRE" && e.defendingType === "GRASS");
+    expect(fireVsGrass.multiplier).to.equal(2.0);
+  });
+}
+
+settings {
+  encodeUrl: true
+}
