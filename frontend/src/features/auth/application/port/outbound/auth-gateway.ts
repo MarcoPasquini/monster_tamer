@@ -10,4 +10,5 @@ export interface AuthGateway {
 	login(command: LoginCommand): Promise<void>;
 	exchangeAuthorizationCode(code: string, verifier: string): Promise<TokenSet>;
 	refreshAccessToken(refreshToken: string): Promise<TokenSet>;
+	logout(refreshToken?: string): Promise<void>;
 }

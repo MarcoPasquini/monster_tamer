@@ -11,6 +11,7 @@ import { createBeginAuthorizationUseCase } from "@/features/auth/application/use
 import { createCompleteAuthorizationUseCase } from "@/features/auth/application/usecase/complete-authorization";
 import { createGetValidSessionUseCase } from "@/features/auth/application/usecase/get-valid-session";
 import { createLoginAccountUseCase } from "@/features/auth/application/usecase/login-account";
+import { createLogoutAccountUseCase } from "@/features/auth/application/usecase/logout-account";
 import { createRefreshAccessTokenUseCase } from "@/features/auth/application/usecase/refresh-access-token";
 import { createRegisterAccountUseCase } from "@/features/auth/application/usecase/register-account";
 
@@ -69,6 +70,12 @@ export function createAuthUseCases(): AuthUseCases {
 			localSession,
 		}),
 		refreshAccessToken,
+		logoutAccount: createLogoutAccountUseCase({
+			gateway,
+			tokens,
+			transactions,
+			localSession,
+		}),
 		getValidSession: createGetValidSessionUseCase({
 			tokens,
 			refreshAccessToken,

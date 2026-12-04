@@ -19,6 +19,7 @@ export interface AuthUseCases {
 		callback: AuthorizationCallback,
 	): Promise<AuthorizationCompletion>;
 	refreshAccessToken(): Promise<AuthSession>;
+	logoutAccount(): Promise<void>;
 	getValidSession(): Promise<AuthSession | null>;
 	getSession(): AuthSession | null;
 	subscribe(listener: () => void): () => void;

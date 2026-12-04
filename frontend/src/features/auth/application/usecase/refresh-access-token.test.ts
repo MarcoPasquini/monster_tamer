@@ -43,6 +43,7 @@ function unusedGateway(overrides: Partial<AuthGateway>): AuthGateway {
 	return {
 		register: async () => ({ id: accountId, username: "field.user" }),
 		login: async () => undefined,
+		logout: async () => undefined,
 		exchangeAuthorizationCode: async () => tokenSet("unused"),
 		refreshAccessToken: async () => tokenSet("rotated-refresh-token"),
 		...overrides,

@@ -156,6 +156,7 @@ For the planned provider leg, IAM is the OAuth/OIDC **client**. A Quarkus OIDC w
 |---|---|
 | `POST /api/v1/auth/register` | Create a local account |
 | `POST /api/v1/auth/login` | Validate local credentials and create an IAM session |
+| `POST /api/v1/auth/logout` | Revoke the current session and refresh-token family |
 | `GET /oauth2/authorize` | Start the game's Authorization Code + PKCE grant |
 | `POST /oauth2/token` | Exchange a code or rotate a refresh token |
 | `GET /.well-known/jwks.json` | Publish IAM public verification keys |
@@ -202,7 +203,15 @@ The browser receives only the opaque session token in a `Secure`, `HttpOnly`, `S
 
 Unknown usernames and incorrect passwords intentionally return the same `401 INVALID_CREDENTIALS` response. No access token is issued by this endpoint.
 
-### 3. SPA authorization and initial token exchange
+### 3. Local logout
+
+The SPA sends `POST /api/v1/auth/logout` with the IAM session cookie and, when available, the current `refresh_token` in a JSON body. IAM revokes the session and the matching active refresh-token family, then returns `204` with an expired session cookie and `Cache-Control: no-store`.
+
+Logout is idempotent: a missing, expired, unknown, or already revoked session still receives `204` and an expired cookie. A refresh token belonging to a different account than the supplied session is not revoked. The SPA discards its in-memory access and refresh tokens only after this request succeeds.
+
+Already issued stateless access JWTs are not added to a denylist; they expire normally. Logout prevents new authorization codes and refresh-token rotation.
+
+### 4. SPA authorization and initial token exchange
 
 Before redirecting, the SPA generates:
 
@@ -243,7 +252,7 @@ The token request is `application/x-www-form-urlencoded` with `grant_type=author
 
 The access token is a 15-minute `at+jwt` JWT by default. Its `sub` is the stable account UUID, and `kid` selects the public JWKS key. The opaque refresh token expires after 30 days by default.
 
-### 4. Authenticated API request
+### 5. Authenticated API request
 
 ```text
 SPA -> Traefik -> Game BFF/domain service
@@ -260,7 +269,7 @@ The Game BFF currently requires `game:read` for game-query routes. Protected dom
 
 A missing, invalid or expired token produces `401`. A valid identity without the necessary scope or resource ownership produces `403`; ownership-protecting `404` responses may be used where disclosure rules require them.
 
-### 5. Refresh and rotation
+### 6. Refresh and rotation
 
 After a confirmed token-expiration `401`, the SPA may submit:
 
@@ -279,7 +288,7 @@ The frontend should coordinate simultaneous requests so one logical refresh occu
 
 Replaying a rotated refresh token is treated as possible token theft: IAM revokes the active token family. Replaying a consumed authorization code also revokes its associated family. The user must then authenticate/authorize again as required.
 
-### 6. Reload with an existing IAM session
+### 7. Reload with an existing IAM session
 
 A reload removes in-memory game tokens but not the IAM `HttpOnly` cookie.
 
@@ -290,7 +299,7 @@ A reload removes in-memory game tokens but not the IAM `HttpOnly` cookie.
 
 If the IAM session is missing, expired or revoked, authorization cannot silently succeed; the UI returns to login.
 
-### 7. What login deliberately does not do
+### 8. What login deliberately does not do
 
 Authentication does not initialize the game or grant the daily bonus. After login, the frontend separately queries initialization/bootstrap state and may explicitly invoke `POST /api/v1/economy/daily-bonus/claim`.
 
