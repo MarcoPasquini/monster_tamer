@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "name": "Monster Tamers - Monster Catalog",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ],
+  "scripts": {
+    "moduleWhitelist": [
+      "crypto",
+      "url"
+    ],
+    "filesystemAccess": {
+      "allow": false
+    }
+  }
+}

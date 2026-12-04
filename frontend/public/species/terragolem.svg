@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Terragolem">
+  <rect width="128" height="128" rx="24" fill="#231c16"/>
+  <polygon points="34,54 48,30 80,30 94,54 88,92 40,92" fill="#78716c"/>
+  <polygon points="48,30 64,22 80,30 74,46 54,46" fill="#a8a29e"/>
+  <rect x="22" y="54" width="16" height="34" rx="6" fill="#57534e"/>
+  <rect x="90" y="54" width="16" height="34" rx="6" fill="#57534e"/>
+  <rect x="42" y="90" width="16" height="18" rx="4" fill="#44403c"/>
+  <rect x="70" y="90" width="16" height="18" rx="4" fill="#44403c"/>
+  <polygon points="50,56 58,52 58,60" fill="#fbbf24"/>
+  <polygon points="78,56 70,52 70,60" fill="#fbbf24"/>
+  <path d="M52 74 L60 70 L68 74 L76 70" stroke="#292524" stroke-width="4" fill="none"/>
+</svg>

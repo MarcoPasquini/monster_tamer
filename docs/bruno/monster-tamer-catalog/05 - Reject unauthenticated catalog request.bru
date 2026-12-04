@@ -1,0 +1,21 @@
+meta {
+  name: 05 - Reject unauthenticated catalog request
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/species
+  body: none
+  auth: none
+}
+
+tests {
+  test("unauthenticated catalog request returns 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

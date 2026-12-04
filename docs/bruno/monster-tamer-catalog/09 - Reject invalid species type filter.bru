@@ -1,0 +1,26 @@
+meta {
+  name: 09 - Reject invalid species type filter
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/species?type=COSMIC
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("invalid species type filter returns 400 Problem Details", function () {
+    expect(res.getStatus()).to.equal(400);
+    expect(res.getBody().code).to.equal("VALIDATION_FAILED");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

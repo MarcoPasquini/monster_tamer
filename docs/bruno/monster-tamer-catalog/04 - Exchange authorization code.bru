@@ -1,0 +1,40 @@
+meta {
+  name: 04 - Exchange authorization code
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/oauth2/token
+  body: formUrlEncoded
+  auth: none
+}
+
+headers {
+  Content-Type: application/x-www-form-urlencoded
+}
+
+body:form-urlencoded {
+  grant_type: authorization_code
+  client_id: {{clientId}}
+  code: {{authorizationCode}}
+  redirect_uri: {{redirectUri}}
+  code_verifier: {{pkceVerifier}}
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setVar("accessToken", res.getBody().access_token);
+  }
+}
+
+tests {
+  test("JWT access token is issued", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().access_token).to.be.a("string").and.not.empty;
+  });
+}
+
+settings {
+  encodeUrl: true
+}

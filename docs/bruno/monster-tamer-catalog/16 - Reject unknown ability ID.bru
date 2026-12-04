@@ -1,0 +1,26 @@
+meta {
+  name: 16 - Reject unknown ability ID
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/api/v1/catalog/abilities/99999999-9999-4999-8999-999999999999
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("unknown ability UUID returns 404 ABILITY_NOT_FOUND", function () {
+    expect(res.getStatus()).to.equal(404);
+    expect(res.getBody().code).to.equal("ABILITY_NOT_FOUND");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

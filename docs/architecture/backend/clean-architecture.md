@@ -41,6 +41,8 @@ monster_tamer/
 ├── frontend/
 ├── backend/
 │   ├── pom.xml                     # Backend parent and shared build configuration
+│   ├── libs/
+│   │   └── monster-stats/          # Pure Kotlin deterministic stat-scaling policy
 │   ├── game-bff/
 │   └── services/
 │       ├── iam/
@@ -346,6 +348,8 @@ Do not create a general `common` module at project startup. Specifically prohibi
 - Mutable global state and utility singletons.
 
 Small, stable technical libraries may be introduced after repeated duplication is demonstrated. Their dependencies and release impact must then be documented.
+
+The shared pure-Kotlin library `backend/libs/monster-stats` (`it.uni.monstertamer:monster-stats`) is an explicitly permitted deterministic policy module with zero Quarkus, persistence, or serialization dependencies. It encapsulates the canonical level-scaling formula (`MonsterStatScalingPolicy`) imported by both `collection-team-service` and `encounter-service` so monster max HP, attack, and speed remain identical across roster and battle contexts.
 
 OpenAPI documents describe REST contracts and support generated clients. Versioned integration-event schemas describe RabbitMQ payloads. Contract sharing does not imply sharing domain implementations.
 

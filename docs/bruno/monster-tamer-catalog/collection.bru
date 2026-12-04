@@ -1,0 +1,26 @@
+meta {
+  name: Monster Tamers - Monster Catalog
+}
+
+docs {
+  # Monster Tamers - Monster Catalog
+
+  ## Open with Bruno 3.2.2
+
+  Use **Open Collection** and select `docs/bruno/monster-tamer-catalog`.
+
+  ## Prerequisites
+
+  1. Generate local secrets and start the stack:
+
+     ./infra/scripts/generate-local-secrets.sh
+     docker compose up --build -d
+
+  2. Select the **Local Docker** environment (`https://localhost:8443`).
+  3. Trust `.local/secrets/traefik-tls-cert.pem` in Bruno Preferences.
+  4. Enable **Developer Mode** (allow-listed `crypto` and `url` modules for PKCE) and automatic cookie storage.
+
+  ## Flow
+
+  Requests 01–04 obtain an authenticated IAM JWT with `game:read`. Requests 05–16 verify valid and invalid inputs across `/api/v1/catalog/species`, `/api/v1/catalog/species/{speciesId}`, `/api/v1/catalog/abilities`, `/api/v1/catalog/abilities/{abilityId}`, `/api/v1/catalog/type-effectiveness`, and static NGINX image delivery under `/species/*.svg`.
+}

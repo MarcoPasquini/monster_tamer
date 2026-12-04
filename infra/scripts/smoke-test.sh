@@ -69,6 +69,34 @@ bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
 unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
 
+catalog_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/catalog/species")"
+[[ "$catalog_unauth_status" == "401" ]] || { echo "Unauthenticated catalog route did not return 401" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/catalog/species" > "$TEMP_DIR/species.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin)["species"]; assert len(d)==12 and any(s["code"]=="pyrokit" and s["imagePath"]=="/species/pyrokit.svg" for s in d)' < "$TEMP_DIR/species.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/catalog/abilities?type=FIRE" > "$TEMP_DIR/abilities.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin)["abilities"]; assert len(d)==3' < "$TEMP_DIR/abilities.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/catalog/type-effectiveness?attackingType=FIRE&defendingType=GRASS" > "$TEMP_DIR/effectiveness.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin)["entries"]; assert len(d)==1 and d[0]["multiplier"]==2.0' < "$TEMP_DIR/effectiveness.json"
+
+catalog_bad_status="$(curl -sS -o "$TEMP_DIR/catalog-bad.json" -w '%{http_code}' --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" "$BASE_URL/api/v1/catalog/species?type=INVALID")"
+[[ "$catalog_bad_status" == "400" && "$(json_field code < "$TEMP_DIR/catalog-bad.json")" == "VALIDATION_FAILED" ]] || {
+    echo "Invalid catalog filter did not return 400 VALIDATION_FAILED" >&2
+    exit 1
+}
+
+sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/species/pyrokit.svg")"
+[[ "$sprite_status" == "200" ]] || { echo "Static species image failed with status $sprite_status" >&2; exit 1; }
+grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Static species image is not SVG" >&2; exit 1; }
+
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode 'grant_type=refresh_token' \

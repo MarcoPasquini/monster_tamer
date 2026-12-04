@@ -270,7 +270,8 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 |---|---|
 | IAM | Username uniqueness, credential security, JWT/JWKS behavior, refresh protection |
 | Player Profile | Profile ownership, initialization resume and duplicate prevention |
-| Monster Catalog | Reference-data contract, snapshots compatibility, optional cache irrelevance to correctness |
+| Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, static `/species/*.svg` asset parity, packaged JAR IT |
+| Monster Stats (shared library) | Deterministic level-scaling invariants (level-1 identity, strict monotonicity, bounds) and ArchUnit zero-framework isolation |
 | Collection & Team | Team invariants, ownership, monster progress, idempotent operation results |
 | Encounter | Battle rules, exactly three options, action versions, reconnection, outbox atomicity |
 | Economy & Progression | Wallet/ledger atomicity, streaks, purchase compensation, settlement orchestration |

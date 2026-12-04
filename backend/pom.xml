@@ -14,7 +14,9 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>libs/monster-stats</module>
         <module>services/iam</module>
+        <module>services/monster-catalog</module>
         <module>game-bff</module>
     </modules>
 

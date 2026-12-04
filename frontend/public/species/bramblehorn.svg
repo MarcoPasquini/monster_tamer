@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Bramblehorn">
+  <rect width="128" height="128" rx="24" fill="#142312"/>
+  <path d="M46 42 L32 18 L44 26 L48 16 L54 38 Z" fill="#a16207"/>
+  <path d="M82 42 L96 18 L84 26 L80 16 L74 38 Z" fill="#a16207"/>
+  <ellipse cx="64" cy="78" rx="34" ry="26" fill="#15803d"/>
+  <ellipse cx="64" cy="64" rx="26" ry="18" fill="#4d7c0f"/>
+  <circle cx="64" cy="54" r="22" fill="#166534"/>
+  <circle cx="54" cy="52" r="4.5" fill="#fef08a"/>
+  <circle cx="74" cy="52" r="4.5" fill="#fef08a"/>
+  <circle cx="54" cy="52" r="2" fill="#052e16"/>
+  <circle cx="74" cy="52" r="2" fill="#052e16"/>
+  <rect x="42" y="94" width="12" height="16" rx="4" fill="#365314"/>
+  <rect x="74" y="94" width="12" height="16" rx="4" fill="#365314"/>
+</svg>

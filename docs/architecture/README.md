@@ -61,6 +61,9 @@ architecture/
 10. **[Architecture Verification Strategy](verification/verification.md)**
    Domain, application, architecture, database, messaging, contract, gateway, BFF and end-to-end tests.
 
+11. **[Monster Catalog & Shared Stat Scaling](backend/monster-catalog.md)**
+   Monster Catalog schema, endpoints, static `/species/*.svg` asset strategy, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
+
 ## Document ownership
 
 To avoid contradictory documentation, use each document for its stated purpose:
