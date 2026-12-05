@@ -1,0 +1,594 @@
+package it.uni.monstertamer.collection.application.usecase
+
+import it.uni.monstertamer.collection.application.command.ApplyEncounterConsequencesCommand
+import it.uni.monstertamer.collection.application.command.ApplyHealPurchaseCommand
+import it.uni.monstertamer.collection.application.command.ApplyLevelUpgradePurchaseCommand
+import it.uni.monstertamer.collection.application.command.BattleMonsterOutcomeInput
+import it.uni.monstertamer.collection.application.command.DefeatedOpponentInput
+import it.uni.monstertamer.collection.application.command.GrantStartersCommand
+import it.uni.monstertamer.collection.application.command.PrevalidatePurchaseCommand
+import it.uni.monstertamer.collection.application.command.PurchaseKind
+import it.uni.monstertamer.collection.application.command.RecoverKnockedDownMonsterCommand
+import it.uni.monstertamer.collection.application.command.SaveTeamCommand
+import it.uni.monstertamer.collection.application.command.ValidateTeamForEncounterCommand
+import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
+import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
+import it.uni.monstertamer.collection.application.exception.MonsterLevelConflictException
+import it.uni.monstertamer.collection.application.exception.MonsterNotFoundException
+import it.uni.monstertamer.collection.application.exception.MonsterStillRestingException
+import it.uni.monstertamer.collection.application.exception.OwnershipViolationException
+import it.uni.monstertamer.collection.application.exception.StarterAlreadyGrantedException
+import it.uni.monstertamer.collection.application.exception.TeamVersionConflictException
+import it.uni.monstertamer.collection.application.exception.UnknownSpeciesException
+import it.uni.monstertamer.collection.application.port.outbound.CatalogGateway
+import it.uni.monstertamer.collection.application.port.outbound.ClockPort
+import it.uni.monstertamer.collection.application.port.outbound.CollectionOperationRepository
+import it.uni.monstertamer.collection.application.port.outbound.CollectionPolicySettings
+import it.uni.monstertamer.collection.application.port.outbound.OperationPayloadCodec
+import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepository
+import it.uni.monstertamer.collection.application.port.outbound.TeamRepository
+import it.uni.monstertamer.collection.application.query.GetCurrentTeamQuery
+import it.uni.monstertamer.collection.application.query.GetOwnedMonsterQuery
+import it.uni.monstertamer.collection.application.query.ListOwnedMonstersQuery
+import it.uni.monstertamer.collection.domain.exception.DomainRuleException
+import it.uni.monstertamer.collection.domain.exception.DomainValidationException
+import it.uni.monstertamer.collection.domain.model.AcquisitionOutcome
+import it.uni.monstertamer.collection.domain.model.CollectionOperationRecord
+import it.uni.monstertamer.collection.domain.model.CollectionOperationType
+import it.uni.monstertamer.collection.domain.model.ElementType
+import it.uni.monstertamer.collection.domain.model.EncounterOutcome
+import it.uni.monstertamer.collection.domain.model.MonsterStatus
+import it.uni.monstertamer.collection.domain.model.OwnedMonster
+import it.uni.monstertamer.collection.domain.model.SpeciesAbility
+import it.uni.monstertamer.collection.domain.model.SpeciesCatalogEntry
+import it.uni.monstertamer.collection.domain.model.Team
+import it.uni.monstertamer.stats.BaseStats
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+class CollectionUseCasesTest {
+    private val playerA = UUID.fromString("11111111-1111-4111-8111-000000000001")
+    private val playerB = UUID.fromString("11111111-1111-4111-8111-000000000002")
+
+    private val pyrokitId = UUID.fromString("51111111-1111-4111-8111-000000000001")
+    private val aquafinId = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    private val sproutlingId = UUID.fromString("51111111-1111-4111-8111-000000000005")
+    private val voltclawId = UUID.fromString("51111111-1111-4111-8111-000000000007")
+    private val puffpawId = UUID.fromString("51111111-1111-4111-8111-000000000012")
+
+    private lateinit var clock: MutableClock
+    private lateinit var monstersRepo: InMemoryOwnedMonsterRepository
+    private lateinit var teamsRepo: InMemoryTeamRepository
+    private lateinit var opsRepo: InMemoryOperationRepository
+    private lateinit var catalogGateway: FakeCatalogGateway
+    private lateinit var codec: InMemoryPayloadCodec
+    private lateinit var assembler: MonsterViewAssembler
+    private lateinit var opStore: IdempotentOperationStore
+    private lateinit var settings: MutablePolicySettings
+
+    private lateinit var grantStarters: GrantStartersUseCase
+    private lateinit var listMonsters: ListOwnedMonstersUseCase
+    private lateinit var getMonster: GetOwnedMonsterUseCase
+    private lateinit var recoverMonster: RecoverKnockedDownMonsterUseCase
+    private lateinit var getTeam: GetCurrentTeamUseCase
+    private lateinit var saveTeam: SaveTeamUseCase
+    private lateinit var validateTeam: ValidateTeamForEncounterUseCase
+    private lateinit var prevalidatePurchase: PrevalidatePurchaseUseCase
+    private lateinit var applyHeal: ApplyHealPurchaseUseCase
+    private lateinit var applyUpgrade: ApplyLevelUpgradePurchaseUseCase
+    private lateinit var applyConsequences: ApplyEncounterConsequencesUseCase
+
+    @BeforeEach
+    fun setUp() {
+        clock = MutableClock(Instant.parse("2026-12-04T12:00:00Z"))
+        monstersRepo = InMemoryOwnedMonsterRepository()
+        teamsRepo = InMemoryTeamRepository()
+        opsRepo = InMemoryOperationRepository()
+        catalogGateway = FakeCatalogGateway(
+            species = listOf(
+                species(pyrokitId, "pyrokit", "Pyrokit", ElementType.FIRE, 95, 26, 24),
+                species(aquafinId, "aquafin", "Aquafin", ElementType.WATER, 105, 22, 23),
+                species(sproutlingId, "sproutling", "Sproutling", ElementType.GRASS, 110, 23, 20),
+                species(voltclawId, "voltclaw", "Voltclaw", ElementType.ELECTRIC, 88, 25, 30),
+                species(puffpawId, "puffpaw", "Puffpaw", ElementType.NORMAL, 112, 24, 22),
+            ),
+        )
+        codec = InMemoryPayloadCodec()
+        assembler = MonsterViewAssembler(catalogGateway, monstersRepo, clock)
+        opStore = IdempotentOperationStore(opsRepo, codec, clock)
+        opStore = IdempotentOperationStore(opsRepo, codec, clock)
+        settings = MutablePolicySettings(
+            knockdownDuration = Duration.ofMinutes(5),
+            maxStarterCount = 1,
+        )
+
+        grantStarters = GrantStartersUseCase(monstersRepo, opsRepo, catalogGateway, opStore, settings, clock)
+        listMonsters = ListOwnedMonstersUseCase(monstersRepo, teamsRepo, assembler, clock)
+        getMonster = GetOwnedMonsterUseCase(monstersRepo, teamsRepo, assembler, clock)
+        recoverMonster = RecoverKnockedDownMonsterUseCase(monstersRepo, teamsRepo, assembler, clock)
+        getTeam = GetCurrentTeamUseCase(monstersRepo, teamsRepo, assembler, clock)
+        saveTeam = SaveTeamUseCase(monstersRepo, teamsRepo, opsRepo, assembler, clock)
+        validateTeam = ValidateTeamForEncounterUseCase(monstersRepo, teamsRepo, assembler, clock)
+        prevalidatePurchase = PrevalidatePurchaseUseCase(monstersRepo, assembler, clock)
+        applyHeal = ApplyHealPurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, clock)
+        applyUpgrade = ApplyLevelUpgradePurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, clock)
+        applyConsequences = ApplyEncounterConsequencesUseCase(
+            monstersRepo,
+            teamsRepo,
+            opsRepo,
+            catalogGateway,
+            assembler,
+            opStore,
+            settings,
+            clock,
+        )
+    }
+
+    @Test
+    fun `starter initialization enforces default limit 1 supports configured maxCount and is idempotent`() {
+        val overDefaultLimit = assertThrows(DomainValidationException::class.java) {
+            grantStarters.execute(GrantStartersCommand(playerA, "init-too-many", listOf(pyrokitId, aquafinId)))
+        }
+        assertEquals("speciesIds", overDefaultLimit.field)
+        assertTrue(monstersRepo.findByPlayerId(playerA).isEmpty())
+
+        val first = grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(pyrokitId)))
+        assertEquals(1, first.monsters.size)
+        assertTrue(first.monsters.all { it.level == 1 && it.currentHp == it.maxHp })
+
+        val replay = grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(pyrokitId)))
+        assertEquals(first, replay)
+        assertEquals(1, monstersRepo.findByPlayerId(playerA).size)
+
+        assertThrows(IdempotencyKeyReusedException::class.java) {
+            grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(sproutlingId)))
+        }
+        assertThrows(StarterAlreadyGrantedException::class.java) {
+            grantStarters.execute(GrantStartersCommand(playerA, "init-2", listOf(sproutlingId)))
+        }
+
+        val unknownId = UUID.randomUUID()
+        assertThrows(UnknownSpeciesException::class.java) {
+            grantStarters.execute(GrantStartersCommand(playerB, "init-b", listOf(unknownId)))
+        }
+        assertTrue(monstersRepo.findByPlayerId(playerB).isEmpty())
+
+        // Configurable max-count allows up to configured limit and rejects exceeding it
+        settings.maxStarterCount = 3
+        val multiStarterPlayer = UUID.randomUUID()
+        assertThrows(DomainValidationException::class.java) {
+            grantStarters.execute(
+                GrantStartersCommand(
+                    multiStarterPlayer,
+                    "init-4",
+                    listOf(pyrokitId, aquafinId, sproutlingId, voltclawId),
+                ),
+            )
+        }
+        val multiGranted = grantStarters.execute(
+            GrantStartersCommand(multiStarterPlayer, "init-3", listOf(pyrokitId, aquafinId, sproutlingId)),
+        )
+        assertEquals(3, multiGranted.monsters.size)
+    }
+
+    @Test
+    fun `team management enforces ownership version conflict and eligibility`() {
+        val monsterA1 = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters[0].id
+        val monsterA2 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(monsterA1, 80)),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+            ),
+        ).acquiredMonster!!.id
+        val monsterB1 = grantStarters.execute(GrantStartersCommand(playerB, "init-b", listOf(sproutlingId))).monsters[0].id
+
+        val initial = getTeam.execute(GetCurrentTeamQuery(playerA))
+        assertFalse(initial.valid)
+        assertEquals(0L, initial.version)
+        assertEquals(listOf("TEAM_EMPTY"), initial.validationErrors)
+
+        val saved = saveTeam.execute(SaveTeamCommand(playerA, listOf(monsterA1, monsterA2), expectedVersion = 0L))
+        assertTrue(saved.valid)
+        assertEquals(1L, saved.version)
+        assertEquals(listOf(monsterA1, monsterA2), saved.slots.map { it.monster.id })
+
+        assertThrows(TeamVersionConflictException::class.java) {
+            saveTeam.execute(SaveTeamCommand(playerA, listOf(monsterA1), expectedVersion = 0L))
+        }
+        assertThrows(OwnershipViolationException::class.java) {
+            saveTeam.execute(SaveTeamCommand(playerA, listOf(monsterA1, monsterB1), expectedVersion = 1L))
+        }
+        assertThrows(OwnershipViolationException::class.java) {
+            getMonster.execute(GetOwnedMonsterQuery(playerA, monsterB1))
+        }
+        assertThrows(MonsterNotFoundException::class.java) {
+            getMonster.execute(GetOwnedMonsterQuery(playerA, UUID.randomUUID()))
+        }
+    }
+
+    @Test
+    fun `purchases heal and upgrade idempotently and enforce eligibility`() {
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters.first()
+        val encounterId = UUID.randomUUID()
+
+        // Reduce HP via an encounter victory (keep 45 HP, defeat lvl 1 aquafin -> capture aquafin too)
+        applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = encounterId,
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 45)),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+            ),
+        )
+
+        val preHeal = prevalidatePurchase.execute(
+            PrevalidatePurchaseCommand(playerA, starter.id, PurchaseKind.HEAL, healAmount = 30),
+        )
+        assertTrue(preHeal.eligible)
+        assertEquals(45, preHeal.currentHp)
+
+        val heal1 = applyHeal.execute(ApplyHealPurchaseCommand(playerA, "heal-1", starter.id, 30))
+        assertEquals(30, heal1.healedAmount)
+        assertEquals(75, heal1.monster.currentHp)
+
+        // Replay returns exact result without overhealing
+        val heal1Replay = applyHeal.execute(ApplyHealPurchaseCommand(playerA, "heal-1", starter.id, 30))
+        assertEquals(heal1, heal1Replay)
+
+        // Different payload with same key fails
+        assertThrows(IdempotencyKeyReusedException::class.java) {
+            applyHeal.execute(ApplyHealPurchaseCommand(playerA, "heal-1", starter.id, 20))
+        }
+
+        val heal2 = applyHeal.execute(ApplyHealPurchaseCommand(playerA, "heal-2", starter.id, 50))
+        assertEquals(20, heal2.healedAmount)
+        assertEquals(95, heal2.monster.currentHp)
+
+        // Full HP rejection
+        val fullError = assertThrows(DomainRuleException::class.java) {
+            applyHeal.execute(ApplyHealPurchaseCommand(playerA, "heal-3", starter.id, 10))
+        }
+        assertEquals("MONSTER_ALREADY_FULL_HP", fullError.code)
+
+        // Upgrade level
+        val upgrade = applyUpgrade.execute(
+            ApplyLevelUpgradePurchaseCommand(playerA, "upg-1", starter.id, expectedCurrentLevel = 1),
+        )
+        assertEquals(1, upgrade.previousLevel)
+        assertEquals(2, upgrade.monster.level)
+        assertTrue(upgrade.monster.maxHp > 95)
+
+        val upgradeReplay = applyUpgrade.execute(
+            ApplyLevelUpgradePurchaseCommand(playerA, "upg-1", starter.id, expectedCurrentLevel = 1),
+        )
+        assertEquals(upgrade, upgradeReplay)
+
+        assertThrows(MonsterLevelConflictException::class.java) {
+            applyUpgrade.execute(ApplyLevelUpgradePurchaseCommand(playerA, "upg-2", starter.id, expectedCurrentLevel = 1))
+        }
+    }
+
+    @Test
+    fun `encounter consequences handle deletion knockdown recovery and duplicate victory rules`() {
+        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters[0]
+        val m2 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+            ),
+        ).acquiredMonster!!
+        val m3 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
+                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+            ),
+        ).acquiredMonster!!
+
+        saveTeam.execute(SaveTeamCommand(playerA, listOf(m1.id, m2.id, m3.id), expectedVersion = 0L))
+
+        // 1. Victory capturing 4th species (voltclaw level 3)
+        val enc1 = UUID.randomUUID()
+        val win1 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = enc1,
+                idempotencyKey = "settle-1",
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m1.id, 70),
+                    BattleMonsterOutcomeInput(m2.id, 80),
+                    BattleMonsterOutcomeInput(m3.id, 90),
+                ),
+                defeatedOpponent = DefeatedOpponentInput(voltclawId, 3),
+            ),
+        )
+        assertEquals(AcquisitionOutcome.ACQUIRED, win1.acquisitionOutcome)
+        assertNotNull(win1.acquiredMonster)
+        assertEquals(3, win1.acquiredMonster!!.level)
+        assertEquals(4, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
+
+        // Replay with different header still prevented by natural encounterId idempotency
+        val win1Replay = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = enc1,
+                idempotencyKey = "settle-1-retry-header",
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m1.id, 70),
+                    BattleMonsterOutcomeInput(m2.id, 80),
+                    BattleMonsterOutcomeInput(m3.id, 90),
+                ),
+                defeatedOpponent = DefeatedOpponentInput(voltclawId, 3),
+            ),
+        )
+        assertEquals(win1, win1Replay)
+
+        // 2. Defeat with 4 monsters where 2 hit 0 HP -> 1st deleted (4->3), 2nd knocked down (<=3)!
+        val enc2 = UUID.randomUUID()
+        val defeat1 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = enc2,
+                outcome = EncounterOutcome.DEFEAT,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m1.id, 0),
+                    BattleMonsterOutcomeInput(m2.id, 0),
+                    BattleMonsterOutcomeInput(m3.id, 0),
+                ),
+            ),
+        )
+        assertEquals(listOf(m1.id), defeat1.lostMonsterIds)
+        assertEquals(listOf(m2.id, m3.id), defeat1.knockedDownMonsters.map { it.id })
+        assertEquals(3, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
+
+        // Team removed lost m1 and now contains m2, m3 (both knocked down -> invalid team!)
+        val teamAfterDefeat = getTeam.execute(GetCurrentTeamQuery(playerA))
+        assertFalse(teamAfterDefeat.valid)
+        assertEquals(listOf(m2.id, m3.id), teamAfterDefeat.slots.map { it.monster.id })
+        assertTrue("TEAM_MONSTER_INELIGIBLE" in teamAfterDefeat.validationErrors)
+        assertThrows(DomainRuleException::class.java) {
+            validateTeam.execute(ValidateTeamForEncounterCommand(playerA))
+        }
+
+        // Still resting before rest duration elapses
+        assertThrows(MonsterStillRestingException::class.java) {
+            recoverMonster.execute(RecoverKnockedDownMonsterCommand(playerA, m2.id))
+        }
+
+        // Advance clock by 5 minutes -> lazy recovery restores m2 & m3 to full HP and team becomes valid again!
+        clock.advance(Duration.ofMinutes(5))
+        val teamAfterRest = validateTeam.execute(ValidateTeamForEncounterCommand(playerA))
+        assertTrue(teamAfterRest.valid)
+        assertTrue(teamAfterRest.slots.all { it.monster.currentHp == it.monster.maxHp })
+
+        // 3. Victory against owned species (aquafin) at higher level -> upgrades keeping current HP
+        // First damage m2 in a flight (protected since total = 3!)
+        val enc3 = UUID.randomUUID()
+        val flightProtected = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = enc3,
+                outcome = EncounterOutcome.FLIGHT,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m2.id, 42),
+                    BattleMonsterOutcomeInput(m3.id, 60),
+                ),
+                flightPenaltyMonsterId = m2.id,
+            ),
+        )
+        assertTrue(flightProtected.lostMonsterIds.isEmpty())
+
+        val enc4 = UUID.randomUUID()
+        val upgradeWin = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = enc4,
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m2.id, 42),
+                    BattleMonsterOutcomeInput(m3.id, 60),
+                ),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 4),
+            ),
+        )
+        assertEquals(AcquisitionOutcome.UPGRADED, upgradeWin.acquisitionOutcome)
+        assertEquals(4, upgradeWin.upgradedMonster!!.level)
+        assertEquals(42, upgradeWin.upgradedMonster.currentHp)
+
+        // 4. Victory against owned species (aquafin) at <= level -> duplicate bonus eligible
+        val enc5 = UUID.randomUUID()
+        val dupWin = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = enc5,
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m2.id, 42),
+                    BattleMonsterOutcomeInput(m3.id, 60),
+                ),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 4),
+            ),
+        )
+        assertEquals(AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE, dupWin.acquisitionOutcome)
+        assertEquals(aquafinId, dupWin.duplicateSpeciesId)
+        assertNull(dupWin.acquiredMonster)
+        assertNull(dupWin.upgradedMonster)
+    }
+
+    @Test
+    fun `catalog outage stops operations cleanly without partial mutation`() {
+        catalogGateway.failNextCall = true
+        assertThrows(CatalogUnavailableException::class.java) {
+            grantStarters.execute(GrantStartersCommand(playerA, "init-fail", listOf(pyrokitId)))
+        }
+        assertTrue(monstersRepo.findByPlayerId(playerA).isEmpty())
+    }
+
+    private fun species(
+        id: UUID,
+        code: String,
+        name: String,
+        type: ElementType,
+        hp: Int,
+        attack: Int,
+        speed: Int,
+    ) = SpeciesCatalogEntry(
+        id = id,
+        code = code,
+        name = name,
+        type = type,
+        description = "$name description",
+        imagePath = "/species/$code.svg",
+        baseStats = BaseStats(hp, attack, speed),
+        abilities = listOf(
+            SpeciesAbility(
+                id = UUID.nameUUIDFromBytes(code.toByteArray()),
+                code = "$code-strike",
+                name = "$name Strike",
+                type = type,
+                power = 45,
+                accuracy = 100,
+                description = "Strike",
+            ),
+        ),
+    )
+
+    private class MutablePolicySettings(
+        var knockdownDuration: Duration,
+        var maxStarterCount: Int,
+    ) : CollectionPolicySettings {
+        override fun knockdownRestDuration(): Duration = knockdownDuration
+        override fun starterMaxCount(): Int = maxStarterCount
+    }
+
+    private class MutableClock(private var current: Instant) : ClockPort {
+        override fun now(): Instant = current
+        fun advance(duration: Duration) {
+            current = current.plus(duration)
+        }
+    }
+
+    private class FakeCatalogGateway(species: List<SpeciesCatalogEntry>) : CatalogGateway {
+        private val byId = species.associateBy { it.id }
+        var failNextCall = false
+
+        override fun findSpeciesById(speciesId: UUID): SpeciesCatalogEntry? {
+            if (failNextCall) {
+                failNextCall = false
+                throw CatalogUnavailableException("Simulated catalog outage")
+            }
+            return byId[speciesId]
+        }
+
+        override fun findSpeciesByIds(speciesIds: Set<UUID>): Map<UUID, SpeciesCatalogEntry> {
+            if (failNextCall) {
+                failNextCall = false
+                throw CatalogUnavailableException("Simulated catalog outage")
+            }
+            return speciesIds.mapNotNull { id -> byId[id]?.let { id to it } }.toMap()
+        }
+    }
+
+    private class InMemoryOwnedMonsterRepository : OwnedMonsterRepository {
+        private val store = linkedMapOf<UUID, OwnedMonster>()
+
+        override fun findByPlayerId(playerId: UUID): List<OwnedMonster> =
+            store.values.filter { it.playerId == playerId }.sortedBy { it.acquiredAt }
+
+        override fun findByPlayerIdForUpdate(playerId: UUID): List<OwnedMonster> = findByPlayerId(playerId)
+
+        override fun findById(ownedMonsterId: UUID): OwnedMonster? = store[ownedMonsterId]
+
+        override fun findByIdForUpdate(ownedMonsterId: UUID): OwnedMonster? = store[ownedMonsterId]
+
+        override fun findByIds(ownedMonsterIds: Collection<UUID>): List<OwnedMonster> =
+            ownedMonsterIds.mapNotNull { store[it] }
+
+        override fun save(monster: OwnedMonster): OwnedMonster {
+            val saved = monster.copy(version = monster.version + 1)
+            store[saved.id] = saved
+            return saved
+        }
+
+        override fun saveAll(monsters: Collection<OwnedMonster>): List<OwnedMonster> = monsters.map(::save)
+
+        override fun deleteByIds(ownedMonsterIds: Collection<UUID>) {
+            ownedMonsterIds.forEach { store.remove(it) }
+        }
+    }
+
+    private class InMemoryTeamRepository : TeamRepository {
+        private val store = linkedMapOf<UUID, Team>()
+
+        override fun findByPlayerId(playerId: UUID): Team? = store[playerId]
+
+        override fun findByPlayerIdForUpdate(playerId: UUID): Team? = store[playerId]
+
+        override fun save(team: Team): Team {
+            store[team.playerId] = team
+            return team
+        }
+    }
+
+    private class InMemoryOperationRepository : CollectionOperationRepository {
+        private val ops = linkedMapOf<Pair<CollectionOperationType, String>, CollectionOperationRecord>()
+
+        override fun acquireLock(lockKey: String) = Unit
+
+        override fun findByTypeAndKey(
+            operationType: CollectionOperationType,
+            operationKey: String,
+        ): CollectionOperationRecord? = ops[operationType to operationKey]
+
+        override fun findByPlayerAndIdempotencyKey(
+            playerId: UUID,
+            operationType: CollectionOperationType,
+            idempotencyKey: String,
+        ): CollectionOperationRecord? = ops.values.firstOrNull {
+            it.playerId == playerId && it.operationType == operationType && it.idempotencyKey == idempotencyKey
+        }
+
+        override fun existsStarterForPlayer(playerId: UUID): Boolean =
+            ops.values.any { it.playerId == playerId && it.operationType == CollectionOperationType.STARTER_INITIALIZATION }
+
+        override fun insert(record: CollectionOperationRecord): CollectionOperationRecord {
+            ops[record.operationType to record.operationKey] = record
+            return record
+        }
+    }
+
+    private class InMemoryPayloadCodec : OperationPayloadCodec {
+        private val serialized = linkedMapOf<String, Any>()
+
+        override fun fingerprint(payload: Any): String = payload.toString()
+
+        override fun <T> serialize(value: T): String {
+            val token = UUID.randomUUID().toString()
+            serialized[token] = value as Any
+            return token
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T> deserialize(json: String, targetType: Class<T>): T = serialized.getValue(json) as T
+    }
+}

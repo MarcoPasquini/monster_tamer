@@ -104,6 +104,31 @@ catalog_bad_status="$(curl -sS -o "$TEMP_DIR/catalog-bad.json" -w '%{http_code}'
     exit 1
 }
 
+roster_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/roster/monsters")"
+[[ "$roster_unauth_status" == "401" ]] || { echo "Unauthenticated roster route did not return 401" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/roster/monsters" > "$TEMP_DIR/roster.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["totalCount"]==0 and d["monsters"]==[]' < "$TEMP_DIR/roster.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/teams/current" > "$TEMP_DIR/team.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["valid"] is False and "TEAM_EMPTY" in d["validationErrors"]' < "$TEMP_DIR/team.json"
+
+team_empty_status="$(curl -sS -o "$TEMP_DIR/team-empty.json" -w '%{http_code}' --cacert "$CA_CERT" -X PUT -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' -d '{"monsterIds":[]}' "$BASE_URL/api/v1/teams/current")"
+[[ "$team_empty_status" == "422" && "$(json_field code < "$TEMP_DIR/team-empty.json")" == "TEAM_EMPTY" ]] || {
+    echo "Empty team PUT did not return 422 TEAM_EMPTY" >&2
+    exit 1
+}
+
+internal_public_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/collection/starters")"
+[[ "$internal_public_status" != "200" && "$internal_public_status" != "201" ]] || {
+    echo "Internal collection endpoint should not be routed publicly" >&2
+    exit 1
+}
+
 sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
 [[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }
 grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Catalog species image is not SVG" >&2; exit 1; }

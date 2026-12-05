@@ -1,0 +1,151 @@
+# Collection & Team Service
+
+## Overview
+
+The **Collection & Team** service (`backend/services/collection-team`, Maven artifact `collection-team-service`, Kotlin package `it.uni.monstertamer.collection`, PostgreSQL schema `collection_team`) is the authoritative owner of:
+
+1. **Player-owned monster instances (`OwnedMonster`)**: level, current HP, knockdown status, `knockdownUntil` rest deadline, and acquisition/update timestamps, with one instance per `(playerId, speciesId)`.
+2. **Active teams (`Team` and `TeamSlot`)**: ordered selections of 1–3 distinct, living, owned monsters with optimistic team `version` tracking.
+3. **Starter initialization, knockdown/rest recovery, and idempotent internal workflow commands**: starter grants, purchase prevalidation/healing/level upgrades, team validation for encounters, and atomic encounter consequences.
+
+`collection-team-service` imports `it.uni.monstertamer:monster-stats` (`MonsterStatScalingPolicy`) for deterministic integer level-scaling of `maxHp`, `attack`, and `speed`, and integrates with `monster-catalog-service` via a typed Quarkus REST client (`CatalogRestClient` / `RestCatalogGateway`) to validate species and retrieve base stats, metadata, and abilities.
+
+## Package Structure (Clean Architecture)
+
+```text
+it.uni.monstertamer.collection/
+├── domain/
+│   ├── exception/DomainExceptions.kt
+│   ├── model/
+│   │   ├── CatalogEnums.kt                  # ElementType, MonsterStatus
+│   │   ├── CollectionWorkflowModels.kt      # CollectionOperationType, EncounterOutcome, AcquisitionOutcome, CollectionOperationRecord
+│   │   ├── OwnedMonster.kt                  # Aggregate root: starter/capture factories, heal, upgradeLevel, applyBattleRemainingHp, knockDown, recoverIfElapsed
+│   │   ├── SpeciesCatalogEntry.kt           # SpeciesAbility, SpeciesCatalogEntry (using monster-stats BaseStats)
+│   │   └── Team.kt                          # Aggregate root + TeamSlot (contiguous 1..3 slots, distinct monsters)
+│   └── policy/
+│       ├── CollectionPolicies.kt            # TeamValidationPolicy, DefeatConsequencePolicy, AcquisitionPolicy
+│       └── MonsterStatCalculator.kt         # Wraps MonsterStatScalingPolicy + 25% capture HP policy
+├── application/
+│   ├── command/CollectionCommands.kt
+│   ├── exception/ApplicationExceptions.kt
+│   ├── port/outbound/OutboundPorts.kt       # OwnedMonsterRepository, TeamRepository, CollectionOperationRepository, CatalogGateway, ClockPort, CollectionPolicySettings, OperationPayloadCodec
+│   ├── query/CollectionQueries.kt
+│   ├── result/CollectionResults.kt
+│   └── usecase/
+│       ├── ApplicationSupport.kt            # MonsterViewAssembler, IdempotentOperationStore
+│       ├── ApplyEncounterConsequencesUseCase.kt
+│       ├── RosterAndTeamQueryUseCases.kt    # ListOwnedMonstersUseCase, GetOwnedMonsterUseCase, RecoverKnockedDownMonsterUseCase, GetCurrentTeamUseCase
+│       ├── TeamCommandUseCases.kt           # SaveTeamUseCase, ValidateTeamForEncounterUseCase
+│       └── WorkflowPurchaseAndStarterUseCases.kt # GrantStartersUseCase, PrevalidatePurchaseUseCase, ApplyHealPurchaseUseCase, ApplyLevelUpgradePurchaseUseCase
+├── adapter/
+│   ├── inbound/rest/
+│   │   ├── InternalCollectionResource.kt    # /internal/v1/collection/** (never routed via Traefik)
+│   │   ├── RosterResource.kt                # /api/v1/roster/**
+│   │   ├── TeamResource.kt                  # /api/v1/teams/**
+│   │   ├── dto/CollectionDtos.kt
+│   │   ├── error/
+│   │   │   ├── ApplicationExceptionMappers.kt
+│   │   │   ├── CollectionScopeFilter.kt
+│   │   │   ├── CorrelationIdFilter.kt
+│   │   │   └── ProblemResponses.kt
+│   │   └── mapper/CollectionRestMapper.kt
+│   └── outbound/
+│       ├── client/
+│       │   ├── CatalogClientDtos.kt
+│       │   ├── CatalogRestClient.kt
+│       │   └── RestCatalogGateway.kt
+│       ├── persistence/
+│       │   ├── entity/
+│       │   │   ├── CollectionOperationJpaEntity.kt
+│       │   │   ├── OwnedMonsterJpaEntity.kt
+│       │   │   └── TeamJpaEntity.kt       # TeamJpaEntity, TeamSlotId, TeamSlotJpaEntity
+│       │   ├── mapper/
+│       │   │   ├── CollectionPersistenceMapper.kt
+│       │   │   └── JacksonOperationPayloadCodec.kt
+│       │   └── repository/
+│       │       ├── JpaCollectionOperationRepository.kt
+│       │       ├── JpaOwnedMonsterRepository.kt
+│       │       └── JpaTeamRepository.kt
+│       └── time/SystemClockAdapter.kt
+└── config/CollectionConfiguration.kt
+```
+
+Dependencies strictly point inward:
+
+- `domain` imports only Kotlin/Java standard library types and `it.uni.monstertamer.stats` (zero Quarkus, Jakarta, Hibernate, Jackson, or MicroProfile imports).
+- `application` depends only on `domain`, outbound ports, CDI `@ApplicationScoped`, and JTA `@Transactional`.
+- `adapter/inbound/rest` invokes use cases and maps errors to RFC 9457 `application/problem+json`.
+- `adapter/outbound/persistence` implements repository ports against PostgreSQL schema `collection_team`.
+- `adapter/outbound/client` implements `CatalogGateway` via Quarkus REST Client (`quarkus-rest-client-jackson`).
+
+## Database Schema & Constraints
+
+Flyway owns schema creation in `src/main/resources/db/migration/V1__create_collection_team_tables.sql`:
+
+- **`owned_monsters`**:
+  - `uq_owned_monsters_player_species (player_id, species_id)` enforces at most one owned monster per species per player.
+  - `uq_owned_monsters_id_player (id, player_id)` supports the composite ownership foreign key from `team_slots`.
+  - `chk_owned_monsters_level (level BETWEEN 1 AND 100)` aligns with `MonsterStatScalingPolicy`.
+  - `chk_owned_monsters_knockdown_consistency` enforces `(status = 'KNOCKED_DOWN' AND current_hp = 0 AND knockdown_until IS NOT NULL) OR (status = 'AVAILABLE' AND current_hp > 0 AND knockdown_until IS NULL)`.
+- **`teams`** and **`team_slots`**:
+  - `uq_teams_player_id (player_id)` and `uq_teams_id_player (id, player_id)` ensure one current team per player.
+  - `chk_team_slots_position (slot_position BETWEEN 1 AND 3)` and `uq_team_slots_team_monster (team_id, owned_monster_id)` prevent teams above 3 slots or with duplicate monsters.
+  - Composite foreign keys `fk_team_slots_teams (team_id, player_id)` and `fk_team_slots_owned_monsters (owned_monster_id, player_id)` enforce cross-player team isolation at the PostgreSQL level.
+- **`collection_operations`**:
+  - `uq_collection_operations_type_key (operation_type, operation_key)` stores SHA-256 request fingerprints and `JSONB` response payloads for idempotent replay and conflict detection (`409 IDEMPOTENCY_KEY_REUSED`).
+  - Partial unique index `uq_collection_operations_player_starter` enforces at most one `STARTER_INITIALIZATION` per player.
+  - Partial unique index `uq_collection_operations_player_type_idempotency` prevents reusing the same `Idempotency-Key` across different encounters or purchase payloads.
+
+## Design Choices & Game Rules
+
+1. **Derived stats via `monster-stats` + `CatalogGateway`**: Only mutable progress (`level`, `currentHp`, `status`, `knockdownUntil`) is persisted in `collection_team.owned_monsters`; `maxHp`, `attack`, `speed`, and species metadata are derived from Monster Catalog base stats using `MonsterStatScalingPolicy`. `RestCatalogGateway` supports a configurable TTL read cache (`collection.catalog.cache-ttl`, default `PT5M` in runtime and `PT0S` in `%test`), explicit connect/read timeouts (`2000ms` / `3000ms`), and one bounded retry on transient `5xx` or transport failures.
+2. **Lazy knockdown recovery + explicit endpoint**: Knockdown recovery uses `knockdownUntil = now + collection.knockdown.rest-duration` (default `PT5M`). Whenever `now >= knockdownUntil`, expired knockdowns recover atomically to `AVAILABLE` and full `maxHp` on any roster/team read, team save, validation, purchase, or consequence command, as well as via `POST /api/v1/roster/monsters/{ownedMonsterId}/recover` (which returns `409 MONSTER_STILL_RESTING` if called early).
+3. **Healing vs. upgrades on knocked-down monsters**: Potion healing (`heal`) rejects knocked-down monsters (`422 MONSTER_KNOCKED_DOWN`) so potions cannot bypass the knockdown rest timer, caps healed HP at `maxHp`, and rejects monsters already at full HP (`422 MONSTER_ALREADY_FULL_HP`). Level upgrades preserve `currentHp` and rest status, optionally checking `expectedCurrentLevel` (`409 MONSTER_LEVEL_CONFLICT`).
+4. **Sequential evaluation of defeat/flight rules**: During `ApplyEncounterConsequencesUseCase`, each `0 HP` team monster and any `flightPenaltyMonsterId` is evaluated against the remaining collection count (`> 3` -> permanent deletion + team-slot compaction and version bump; `<= 3` -> `KNOCKED_DOWN` on defeat, protected from loss on flight) so a player with 3 or fewer monsters never loses their last monsters. Victory captures new species at `max(1, (maxHp * 25) / 100)`, upgrades lower-level owned species while keeping `currentHp`, or signals `DUPLICATE_BONUS_ELIGIBLE` when the owned species level is `>=` the defeated opponent's level.
+5. **Concurrency serialization**: Mutating use cases acquire transaction-scoped PostgreSQL advisory locks (`pg_advisory_xact_lock`) alongside `PESSIMISTIC_WRITE` row locks so concurrent starter initializations, team saves, or duplicate encounter settlements serialize cleanly without unique-constraint `500` errors.
+6. **Public vs. internal security separation**:
+   - Public endpoints (`/api/v1/roster/**`, `/api/v1/teams/**`) are routed through Traefik, validate RS256 IAM JWTs, enforce `game:read` (`GET`) or `game:write` (`PUT`/`POST`), derive `playerId` strictly from the verified JWT `sub` claim, and return `403 OWNERSHIP_VIOLATION` on cross-player access or `404 MONSTER_NOT_FOUND` when absent.
+   - Internal workflow endpoints (`/internal/v1/collection/**`) are **not** routed publicly by Traefik and additionally require `collection:read` (prevalidation and team validation) or `collection:write` (starters, heal, upgrade, encounter consequences) in `CollectionScopeFilter`, rejecting normal player JWTs (`game:read game:write`) with `403 INSUFFICIENT_SCOPE`.
+
+## REST & Internal Workflow Endpoints
+
+| Route | Scope | Purpose | Key Errors (`application/problem+json`) |
+|---|---|---|---|
+| `GET /api/v1/roster/monsters` | `game:read` | List authenticated player's roster (with optional `status`, `inTeam` filters) | `400 VALIDATION_FAILED`, `401`, `403 INSUFFICIENT_SCOPE`, `503 CATALOG_UNAVAILABLE` |
+| `GET /api/v1/roster/monsters/{ownedMonsterId}` | `game:read` | Inspect single owned monster with scaled stats and abilities | `400`, `401`, `403 OWNERSHIP_VIOLATION`, `404 MONSTER_NOT_FOUND` |
+| `POST /api/v1/roster/monsters/{ownedMonsterId}/recover` | `game:write` | Explicitly trigger recovery once rest period has elapsed | `401`, `403 OWNERSHIP_VIOLATION`, `404 MONSTER_NOT_FOUND`, `409 MONSTER_STILL_RESTING` |
+| `GET /api/v1/teams/current` | `game:read` | Read current team, slot order, version, and encounter validity | `401`, `403 INSUFFICIENT_SCOPE` |
+| `PUT /api/v1/teams/current` | `game:write` | Replace active team (1–3 distinct living owned monsters, optimistic `expectedVersion`) | `400`, `401`, `403 OWNERSHIP_VIOLATION`, `409 TEAM_VERSION_CONFLICT`, `422 TEAM_*` |
+| `POST /internal/v1/collection/starters` | `collection:write` | Idempotent starter initialization (`Idempotency-Key` required) | `400`, `401`, `403 INSUFFICIENT_SCOPE`, `409 IDEMPOTENCY_KEY_REUSED` / `STARTER_ALREADY_GRANTED`, `422 UNKNOWN_SPECIES` |
+| `POST /internal/v1/collection/purchases/prevalidate` | `collection:read` | Advisory check of ownership and heal/upgrade eligibility | `400`, `401`, `403`, `404 MONSTER_NOT_FOUND`, `409 MONSTER_LEVEL_CONFLICT`, `422` |
+| `POST /internal/v1/collection/purchases/heal` | `collection:write` | Idempotent potion heal (`Idempotency-Key` required) | `400`, `401`, `403`, `404`, `409 IDEMPOTENCY_KEY_REUSED`, `422 MONSTER_KNOCKED_DOWN` / `MONSTER_ALREADY_FULL_HP` |
+| `POST /internal/v1/collection/purchases/upgrade` | `collection:write` | Idempotent +1 level upgrade (`Idempotency-Key` required) | `400`, `401`, `403`, `404`, `409 IDEMPOTENCY_KEY_REUSED` / `MONSTER_LEVEL_CONFLICT`, `422 MAX_LEVEL_REACHED` |
+| `POST /internal/v1/collection/encounters/consequences` | `collection:write` | Natural `encounterId`-idempotent atomic battle outcome & capture/upgrade/loss/knockdown application | `400`, `401`, `403`, `409 IDEMPOTENCY_KEY_REUSED`, `422` |
+| `POST /internal/v1/collection/teams/validate` | `collection:read` | Authoritative active team validation & stat snapshot for Encounter | `400`, `401`, `403`, `409 TEAM_VERSION_CONFLICT`, `422 TEAM_*` |
+
+The generated OpenAPI 3.1 contract snapshot is stored in [collection-team-openapi.yaml](../../openapi/collection-team-openapi.yaml).
+
+## Running the Tests
+
+Prerequisites: JDK 25+ and Docker (for disposable PostgreSQL integration tests via Quarkus DevServices / Testcontainers).
+
+Run unit, ArchUnit architecture, PostgreSQL persistence, REST/security/Catalog integration tests, packaged JAR integration test (`CollectionPackagedIT`), and Detekt static analysis for `monster-stats` and `collection-team-service`:
+
+```bash
+./mvnw -B -ntp -pl backend/services/collection-team -am verify
+```
+
+Run only fast unit + architecture tests (no Docker/Quarkus startup):
+
+```bash
+./mvnw -B -ntp -pl backend/services/collection-team -am test \
+  -Dtest="OwnedMonsterTest,TeamAndPoliciesTest,CollectionUseCasesTest,CollectionArchitectureTest"
+```
+
+Run the full multi-module backend build and verification suite:
+
+```bash
+./mvnw -B -ntp clean verify
+```
+
+> **Note for existing local PostgreSQL volumes**: When starting the full Compose stack with an already-initialized `postgres-data` volume (where `/docker-entrypoint-initdb.d/` ran earlier), regenerate secrets (`./infra/scripts/generate-local-secrets.sh`) and create the `collection_team` role/schema once before starting `collection-team`, or recreate the disposable local volume if existing local data does not need to be preserved.

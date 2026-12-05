@@ -1,0 +1,803 @@
+---
+openapi: 3.1.0
+components:
+  schemas:
+    ApplyEncounterConsequencesRequest:
+      type: object
+      required:
+      - playerId
+      - encounterId
+      - outcome
+      - teamMonsters
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        encounterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        outcome:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        teamMonsters:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/BattleMonsterOutcomeDto"
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - "null"
+        defeatedOpponent:
+          anyOf:
+          - $ref: "#/components/schemas/DefeatedOpponentDto"
+          - type: "null"
+    ApplyHealPurchaseRequest:
+      type: object
+      required:
+      - playerId
+      - ownedMonsterId
+      - healAmount
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        healAmount:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 1
+    ApplyLevelUpgradeRequest:
+      type: object
+      required:
+      - playerId
+      - ownedMonsterId
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        expectedCurrentLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+    BattleMonsterOutcomeDto:
+      type: object
+      required:
+      - ownedMonsterId
+      - remainingHp
+      properties:
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        remainingHp:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 0
+    DefeatedOpponentDto:
+      type: object
+      required:
+      - speciesId
+      - level
+      properties:
+        speciesId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        level:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 1
+    EncounterConsequencesResponse:
+      type: object
+      required:
+      - operationId
+      - encounterId
+      - playerId
+      - outcome
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsterIds
+      - knockedDownMonsters
+      - updatedTeamMonsters
+      properties:
+        operationId:
+          type: string
+        encounterId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: "#/components/schemas/OwnedMonsterResponse"
+          - type: "null"
+        upgradedMonster:
+          anyOf:
+          - $ref: "#/components/schemas/OwnedMonsterResponse"
+          - type: "null"
+        duplicateSpeciesId:
+          type:
+          - string
+          - "null"
+        lostMonsterIds:
+          type: array
+          items:
+            type: string
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMonsterResponse"
+        updatedTeamMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMonsterResponse"
+    GrantStartersRequest:
+      type: object
+      required:
+      - playerId
+      - speciesIds
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        speciesIds:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    MonsterAbilityResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    OwnedMonsterResponse:
+      type: object
+      required:
+      - id
+      - playerId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imagePath
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      - knockdownUntil
+      - inTeam
+      - teamSlotPosition
+      - abilities
+      - acquiredAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        playerId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imagePath:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+        knockdownUntil:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        inTeam:
+          type: boolean
+        teamSlotPosition:
+          type:
+          - integer
+          - "null"
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityResponse"
+        acquiredAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+    PrevalidatePurchaseRequest:
+      type: object
+      required:
+      - playerId
+      - ownedMonsterId
+      - operationType
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        operationType:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        healAmount:
+          type:
+          - integer
+          - "null"
+          format: int32
+        expectedCurrentLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+    PurchaseHealResponse:
+      type: object
+      required:
+      - operationId
+      - playerId
+      - healedAmount
+      - monster
+      properties:
+        operationId:
+          type: string
+        playerId:
+          type: string
+        healedAmount:
+          type: integer
+          format: int32
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterResponse"
+    PurchaseLevelUpgradeResponse:
+      type: object
+      required:
+      - operationId
+      - playerId
+      - previousLevel
+      - monster
+      properties:
+        operationId:
+          type: string
+        playerId:
+          type: string
+        previousLevel:
+          type: integer
+          format: int32
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterResponse"
+    PurchasePrevalidationResponse:
+      type: object
+      required:
+      - eligible
+      - ownedMonsterId
+      - currentLevel
+      - currentHp
+      - maxHp
+      properties:
+        eligible:
+          type: boolean
+        ownedMonsterId:
+          type: string
+        currentLevel:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+    RosterResponse:
+      type: object
+      required:
+      - monsters
+      - totalCount
+      - availableCount
+      - knockedDownCount
+      properties:
+        monsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMonsterResponse"
+        totalCount:
+          type: integer
+          format: int32
+        availableCount:
+          type: integer
+          format: int32
+        knockedDownCount:
+          type: integer
+          format: int32
+    SaveTeamRequest:
+      type: object
+      required:
+      - monsterIds
+      properties:
+        monsterIds:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
+        expectedVersion:
+          type:
+          - integer
+          - "null"
+          format: int64
+    TeamResponse:
+      type: object
+      required:
+      - teamId
+      - playerId
+      - version
+      - valid
+      - validationErrors
+      - slots
+      - updatedAt
+      properties:
+        teamId:
+          type:
+          - string
+          - "null"
+        playerId:
+          type: string
+        version:
+          type: integer
+          format: int64
+        valid:
+          type: boolean
+        validationErrors:
+          type: array
+          items:
+            type: string
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSlotResponse"
+        updatedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    TeamSlotResponse:
+      type: object
+      required:
+      - slotPosition
+      - monster
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterResponse"
+    ValidateTeamRequest:
+      type: object
+      required:
+      - playerId
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        expectedVersion:
+          type:
+          - integer
+          - "null"
+          format: int64
+  securitySchemes:
+    SecurityScheme:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Authentication
+paths:
+  /api/v1/roster/monsters:
+    get:
+      parameters:
+      - description: Optional filter for team membership
+        required: false
+        name: inTeam
+        in: query
+        schema:
+          type:
+          - boolean
+          - "null"
+      - description: Optional status filter (AVAILABLE or KNOCKED_DOWN)
+        required: false
+        name: status
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RosterResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List Monsters
+      tags:
+      - Roster Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/roster/monsters/{ownedMonsterId}:
+    get:
+      parameters:
+      - name: ownedMonsterId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnedMonsterResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Monster
+      tags:
+      - Roster Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/roster/monsters/{ownedMonsterId}/recover:
+    post:
+      parameters:
+      - name: ownedMonsterId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnedMonsterResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Recover Monster
+      tags:
+      - Roster Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/teams/current:
+    put:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveTeamRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Save Current Team
+      tags:
+      - Team Resource
+      security:
+      - SecurityScheme: []
+    get:
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Current Team
+      tags:
+      - Team Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/collection/encounters/consequences:
+    post:
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type:
+          - string
+          - "null"
+        required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyEncounterConsequencesRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterConsequencesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Apply Encounter Consequences
+      tags:
+      - Internal Collection Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/collection/purchases/heal:
+    post:
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type:
+          - string
+          - "null"
+        required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyHealPurchaseRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseHealResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Apply Heal
+      tags:
+      - Internal Collection Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/collection/purchases/prevalidate:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrevalidatePurchaseRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchasePrevalidationResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Prevalidate Purchase
+      tags:
+      - Internal Collection Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/collection/purchases/upgrade:
+    post:
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type:
+          - string
+          - "null"
+        required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyLevelUpgradeRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseLevelUpgradeResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Apply Level Upgrade
+      tags:
+      - Internal Collection Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/collection/starters:
+    post:
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type:
+          - string
+          - "null"
+        required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantStartersRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Grant Starters
+      tags:
+      - Internal Collection Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/collection/teams/validate:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ValidateTeamRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Validate Team
+      tags:
+      - Internal Collection Resource
+      security:
+      - SecurityScheme: []
+info:
+  title: collection-team-service API
+  version: 1.0.0-SNAPSHOT
+servers:
+- url: http://localhost:8080
+  description: Auto generated value
+- url: http://0.0.0.0:8080
+  description: Auto generated value

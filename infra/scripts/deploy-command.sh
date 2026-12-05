@@ -50,6 +50,12 @@ case "$action" in
             catalog-tls-cert.pem
             catalog-truststore.p12
             catalog-truststore-password
+            collection-db-password
+            collection-tls-keystore.p12
+            collection-tls-keystore-password
+            collection-tls-cert.pem
+            collection-truststore.p12
+            collection-truststore-password
             bff-tls-keystore.p12
             bff-tls-keystore-password
             bff-tls-cert.pem
@@ -80,10 +86,11 @@ case "$action" in
         export IMAGE_TAG="$revision"
         export IAM_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-iam-service"
         export MONSTER_CATALOG_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-monster-catalog-service"
+        export COLLECTION_TEAM_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-collection-team-service"
         export GAME_BFF_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-game-bff"
         export FRONTEND_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-frontend"
         docker login ghcr.io --username "$registry_actor" --password-stdin
-        docker compose pull iam monster-catalog game-bff frontend
+        docker compose pull iam monster-catalog collection-team game-bff frontend
         docker compose up --detach --wait --remove-orphans
         docker compose ps
         ;;

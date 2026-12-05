@@ -1,0 +1,203 @@
+package it.uni.monstertamer.collection.adapter.inbound.rest.dto
+
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
+import java.time.Instant
+
+// Public request DTOs
+
+class SaveTeamRequest {
+    @NotNull
+    var monsterIds: List<String>? = null
+    var expectedVersion: Long? = null
+}
+
+// Internal request DTOs
+
+class GrantStartersRequest {
+    @NotBlank
+    var playerId: String? = null
+
+    @NotNull
+    var speciesIds: List<String>? = null
+}
+
+class PrevalidatePurchaseRequest {
+    @NotBlank
+    var playerId: String? = null
+
+    @NotBlank
+    var ownedMonsterId: String? = null
+
+    @NotBlank
+    var operationType: String? = null
+
+    var healAmount: Int? = null
+    var expectedCurrentLevel: Int? = null
+}
+
+class ApplyHealPurchaseRequest {
+    @NotBlank
+    var playerId: String? = null
+
+    @NotBlank
+    var ownedMonsterId: String? = null
+
+    @NotNull
+    @Min(1)
+    var healAmount: Int? = null
+}
+
+class ApplyLevelUpgradeRequest {
+    @NotBlank
+    var playerId: String? = null
+
+    @NotBlank
+    var ownedMonsterId: String? = null
+
+    var expectedCurrentLevel: Int? = null
+}
+
+class BattleMonsterOutcomeDto {
+    @NotBlank
+    var ownedMonsterId: String? = null
+
+    @NotNull
+    @Min(0)
+    var remainingHp: Int? = null
+}
+
+class DefeatedOpponentDto {
+    @NotBlank
+    var speciesId: String? = null
+
+    @NotNull
+    @Min(1)
+    var level: Int? = null
+}
+
+class ApplyEncounterConsequencesRequest {
+    @NotBlank
+    var playerId: String? = null
+
+    @NotBlank
+    var encounterId: String? = null
+
+    @NotBlank
+    var outcome: String? = null
+
+    @NotNull
+    @Valid
+    var teamMonsters: List<BattleMonsterOutcomeDto>? = null
+
+    var flightPenaltyMonsterId: String? = null
+
+    @Valid
+    var defeatedOpponent: DefeatedOpponentDto? = null
+}
+
+class ValidateTeamRequest {
+    @NotBlank
+    var playerId: String? = null
+    var expectedVersion: Long? = null
+}
+
+// Response DTOs
+
+data class MonsterAbilityResponse(
+    val id: String,
+    val code: String,
+    val name: String,
+    val type: String,
+    val power: Int,
+    val accuracy: Int,
+    val description: String,
+)
+
+data class OwnedMonsterResponse(
+    val id: String,
+    val playerId: String,
+    val speciesId: String,
+    val speciesCode: String,
+    val speciesName: String,
+    val elementType: String,
+    val imagePath: String,
+    val level: Int,
+    val currentHp: Int,
+    val maxHp: Int,
+    val attack: Int,
+    val speed: Int,
+    val status: String,
+    val knockdownUntil: Instant?,
+    val inTeam: Boolean,
+    val teamSlotPosition: Int?,
+    val abilities: List<MonsterAbilityResponse>,
+    val acquiredAt: Instant,
+    val updatedAt: Instant,
+)
+
+data class RosterResponse(
+    val monsters: List<OwnedMonsterResponse>,
+    val totalCount: Int,
+    val availableCount: Int,
+    val knockedDownCount: Int,
+)
+
+data class TeamSlotResponse(
+    val slotPosition: Int,
+    val monster: OwnedMonsterResponse,
+)
+
+data class TeamResponse(
+    val teamId: String?,
+    val playerId: String,
+    val version: Long,
+    val valid: Boolean,
+    val validationErrors: List<String>,
+    val slots: List<TeamSlotResponse>,
+    val updatedAt: Instant?,
+)
+
+data class GrantStartersResponse(
+    val operationId: String,
+    val playerId: String,
+    val monsters: List<OwnedMonsterResponse>,
+)
+
+data class PurchasePrevalidationResponse(
+    val eligible: Boolean,
+    val ownedMonsterId: String,
+    val currentLevel: Int,
+    val currentHp: Int,
+    val maxHp: Int,
+)
+
+data class PurchaseHealResponse(
+    val operationId: String,
+    val playerId: String,
+    val healedAmount: Int,
+    val monster: OwnedMonsterResponse,
+)
+
+data class PurchaseLevelUpgradeResponse(
+    val operationId: String,
+    val playerId: String,
+    val previousLevel: Int,
+    val monster: OwnedMonsterResponse,
+)
+
+data class EncounterConsequencesResponse(
+    val operationId: String,
+    val encounterId: String,
+    val playerId: String,
+    val outcome: String,
+    val acquisitionOutcome: String,
+    val acquiredMonster: OwnedMonsterResponse?,
+    val upgradedMonster: OwnedMonsterResponse?,
+    val duplicateSpeciesId: String?,
+    val lostMonsterIds: List<String>,
+    val knockedDownMonsters: List<OwnedMonsterResponse>,
+    val updatedTeamMonsters: List<OwnedMonsterResponse>,
+)

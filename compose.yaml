@@ -12,10 +12,12 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./infra/postgres/01-create-iam.sh:/docker-entrypoint-initdb.d/01-create-iam.sh:ro
       - ./infra/postgres/02-create-monster-catalog.sh:/docker-entrypoint-initdb.d/02-create-monster-catalog.sh:ro
+      - ./infra/postgres/03-create-collection-team.sh:/docker-entrypoint-initdb.d/03-create-collection-team.sh:ro
     secrets:
       - postgres_admin_password
       - iam_db_password
       - catalog_db_password
+      - collection_db_password
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d monster_tamer"]
       interval: 5s
@@ -110,6 +112,53 @@ services:
       start_period: 20s
     networks: [backend]
 
+  collection-team:
+    build:
+      context: .
+      dockerfile: backend/services/collection-team/Dockerfile
+    image: ${COLLECTION_TEAM_IMAGE:-monster-tamer/collection-team-service}:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      iam:
+        condition: service_healthy
+      monster-catalog:
+        condition: service_healthy
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=collection_team
+      QUARKUS_DATASOURCE_USERNAME: collection_team
+      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
+      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
+      IAM_JWT_AUDIENCE: monster-tamer-api
+      MONSTER_CATALOG_URL: https://monster-catalog:8443
+      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
+      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
+    secrets:
+      - source: collection_db_password
+        target: db_password
+      - source: collection_tls_keystore
+        target: tls_keystore.p12
+      - source: collection_tls_keystore_password
+        target: tls_keystore_password
+      - source: collection_truststore
+        target: truststore.p12
+      - source: collection_truststore_password
+        target: truststore_password
+      - source: collection_tls_cert
+        target: public_cert.pem
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    networks: [backend]
+
   game-bff:
     build:
       context: .
@@ -180,6 +229,8 @@ services:
         condition: service_healthy
       monster-catalog:
         condition: service_healthy
+      collection-team:
+        condition: service_healthy
       game-bff:
         condition: service_healthy
       frontend:
@@ -197,6 +248,8 @@ services:
         target: iam_public_cert
       - source: catalog_tls_cert
         target: catalog_public_cert
+      - source: collection_tls_cert
+        target: collection_public_cert
       - source: bff_tls_cert
         target: bff_public_cert
     healthcheck:
@@ -241,6 +294,18 @@ secrets:
     file: .local/secrets/catalog-truststore.p12
   catalog_truststore_password:
     file: .local/secrets/catalog-truststore-password
+  collection_db_password:
+    file: .local/secrets/collection-db-password
+  collection_tls_keystore:
+    file: .local/secrets/collection-tls-keystore.p12
+  collection_tls_keystore_password:
+    file: .local/secrets/collection-tls-keystore-password
+  collection_tls_cert:
+    file: .local/secrets/collection-tls-cert.pem
+  collection_truststore:
+    file: .local/secrets/collection-truststore.p12
+  collection_truststore_password:
+    file: .local/secrets/collection-truststore-password
   bff_tls_keystore:
     file: .local/secrets/bff-tls-keystore.p12
   bff_tls_keystore_password:

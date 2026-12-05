@@ -1,0 +1,766 @@
+package it.uni.monstertamer.collection
+
+import io.quarkus.test.junit.QuarkusTest
+import io.quarkus.test.junit.TestProfile
+import io.restassured.RestAssured.given
+import io.restassured.http.ContentType
+import it.uni.monstertamer.stats.BaseStats
+import it.uni.monstertamer.stats.MonsterStatScalingPolicy
+import jakarta.inject.Inject
+import org.hamcrest.CoreMatchers.containsString
+import org.hamcrest.CoreMatchers.equalTo
+import org.hamcrest.CoreMatchers.notNullValue
+import org.hamcrest.CoreMatchers.nullValue
+import org.hamcrest.Matchers.hasItem
+import org.hamcrest.Matchers.hasSize
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+@QuarkusTest
+@TestProfile(CollectionTestProfile::class)
+class CollectionApiTest {
+    @Inject
+    lateinit var testClock: ControllableTestClock
+
+    private val pyrokitId = "51111111-1111-4111-8111-000000000001"
+    private val aquafinId = "51111111-1111-4111-8111-000000000003"
+    private val sproutlingId = "51111111-1111-4111-8111-000000000005"
+    private val voltclawId = "51111111-1111-4111-8111-000000000007"
+    private val puffpawId = "51111111-1111-4111-8111-000000000012"
+
+    @BeforeEach
+    fun resetEnvironment() {
+        testClock.reset()
+        setStubCatalogMode("NORMAL")
+    }
+
+    @Test
+    fun `starter initialization roster queries team validation and ownership checks work end to end`() {
+        val playerA = UUID.randomUUID().toString()
+        val playerB = UUID.randomUUID().toString()
+        val userTokenA = TestJwtTokens.sign(subject = playerA, scope = "game:read game:write")
+        val userTokenB = TestJwtTokens.sign(subject = playerB, scope = "game:read game:write")
+        val internalToken = TestJwtTokens.sign(
+            subject = "player-profile-service",
+            scope = "collection:read collection:write game:read",
+        )
+
+        // Unknown species rejected with 422
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "bad-species")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerA","speciesIds":["${UUID.randomUUID()}"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(422)
+            .contentType("application/problem+json")
+            .body("code", equalTo("UNKNOWN_SPECIES"))
+
+        // Requesting more than default starter max-count (1) is rejected with 400 VALIDATION_FAILED
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "too-many-starters")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerA","speciesIds":["$pyrokitId","$aquafinId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .body("code", equalTo("VALIDATION_FAILED"))
+            .body("fieldErrors.speciesIds", notNullValue())
+
+        // Grant single starter monster idempotently
+        val starterPayload = """{"playerId":"$playerA","speciesIds":["$pyrokitId"]}"""
+        val init1 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "init-a-1")
+            .header("X-Correlation-ID", "corr-starter-init")
+            .contentType(ContentType.JSON)
+            .body(starterPayload)
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(201)
+            .header("X-Correlation-ID", "corr-starter-init")
+            .body("playerId", equalTo(playerA))
+            .body("monsters", hasSize<Any>(1))
+            .body("monsters[0].level", equalTo(1))
+            .body("monsters[0].currentHp", equalTo(95))
+            .body("monsters[0].maxHp", equalTo(95))
+            .body("monsters[0].imagePath", equalTo("/species/pyrokit.svg"))
+            .extract().response()
+
+        val monsterA1 = init1.jsonPath().getString("monsters[0].id")
+        val monsterA2 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerA",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$monsterA1","remainingHp":95}],
+                  "defeatedOpponent":{"speciesId":"$aquafinId","level":1}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .extract().jsonPath().getString("acquiredMonster.id")
+
+        // Verify Authorization and X-Correlation-ID propagated to Monster Catalog
+        val catalogHeaders = stubCatalogRequests()
+        assertTrue(catalogHeaders.any { it.contains("auth=true|corr=corr-starter-init") })
+
+        // Replay with same key returns identical result
+        val initReplay = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "init-a-1")
+            .contentType(ContentType.JSON)
+            .body(starterPayload)
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(201)
+            .extract().response()
+        assertEquals(init1.jsonPath().getString("operationId"), initReplay.jsonPath().getString("operationId"))
+
+        // Reusing same key with different payload -> 409 IDEMPOTENCY_KEY_REUSED
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "init-a-1")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerA","speciesIds":["$sproutlingId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(409)
+            .contentType("application/problem+json")
+            .body("code", equalTo("IDEMPOTENCY_KEY_REUSED"))
+
+        // Second initialization attempt with new key -> 409 STARTER_ALREADY_GRANTED
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "init-a-2")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerA","speciesIds":["$sproutlingId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(409)
+            .contentType("application/problem+json")
+            .body("code", equalTo("STARTER_ALREADY_GRANTED"))
+
+        // Initialize player B with one starter
+        val monsterB1 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "init-b-1")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerB","speciesIds":["$sproutlingId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(201)
+            .extract().jsonPath().getString("monsters[0].id")
+
+        // Player A views roster and single monster
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(200)
+            .body("totalCount", equalTo(2))
+            .body("availableCount", equalTo(2))
+            .body("knockedDownCount", equalTo(0))
+            .body("monsters", hasSize<Any>(2))
+
+        // Invalid status filter -> 400 VALIDATION_FAILED
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .queryParam("status", "SLEEPING")
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .body("code", equalTo("VALIDATION_FAILED"))
+
+        // Ownership enforcement: player B cannot view player A's monster -> 403 OWNERSHIP_VIOLATION
+        given()
+            .header("Authorization", "Bearer $userTokenB")
+            .`when`().get("/api/v1/roster/monsters/$monsterA1")
+            .then()
+            .statusCode(403)
+            .contentType("application/problem+json")
+            .body("code", equalTo("OWNERSHIP_VIOLATION"))
+
+        // Nonexistent monster -> 404 MONSTER_NOT_FOUND
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .`when`().get("/api/v1/roster/monsters/${UUID.randomUUID()}")
+            .then()
+            .statusCode(404)
+            .contentType("application/problem+json")
+            .body("code", equalTo("MONSTER_NOT_FOUND"))
+
+        // Initial current team is empty & invalid
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .`when`().get("/api/v1/teams/current")
+            .then()
+            .statusCode(200)
+            .body("valid", equalTo(false))
+            .body("version", equalTo(0))
+            .body("validationErrors", hasItem("TEAM_EMPTY"))
+
+        // Team validation errors: empty, >3, duplicate, foreign monster
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":[]}""")
+            .`when`().put("/api/v1/teams/current")
+            .then().statusCode(422).body("code", equalTo("TEAM_EMPTY"))
+
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["$monsterA1","$monsterA2","$monsterA1","$monsterA2"]}""")
+            .`when`().put("/api/v1/teams/current")
+            .then().statusCode(422).body("code", equalTo("TEAM_TOO_LARGE"))
+
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["$monsterA1","$monsterA1"]}""")
+            .`when`().put("/api/v1/teams/current")
+            .then().statusCode(422).body("code", equalTo("TEAM_DUPLICATE_MONSTER"))
+
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["$monsterA1","$monsterB1"]}""")
+            .`when`().put("/api/v1/teams/current")
+            .then().statusCode(403).body("code", equalTo("OWNERSHIP_VIOLATION"))
+
+        // Save valid team (version 0 -> 1)
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["$monsterA1","$monsterA2"],"expectedVersion":0}""")
+            .`when`().put("/api/v1/teams/current")
+            .then()
+            .statusCode(200)
+            .body("valid", equalTo(true))
+            .body("version", equalTo(1))
+            .body("slots", hasSize<Any>(2))
+            .body("slots[0].slotPosition", equalTo(1))
+            .body("slots[0].monster.id", equalTo(monsterA1))
+
+        // Stale version conflict -> 409 TEAM_VERSION_CONFLICT
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["$monsterA1"],"expectedVersion":0}""")
+            .`when`().put("/api/v1/teams/current")
+            .then()
+            .statusCode(409)
+            .contentType("application/problem+json")
+            .body("code", equalTo("TEAM_VERSION_CONFLICT"))
+
+        // Roster filter by inTeam
+        given()
+            .header("Authorization", "Bearer $userTokenA")
+            .queryParam("inTeam", true)
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(200)
+            .body("monsters", hasSize<Any>(2))
+            .body("monsters[0].inTeam", equalTo(true))
+
+        // Internal team validation for Encounter succeeds
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerA","expectedVersion":1}""")
+            .`when`().post("/internal/v1/collection/teams/validate")
+            .then()
+            .statusCode(200)
+            .body("valid", equalTo(true))
+            .body("slots", hasSize<Any>(2))
+            .body("slots[0].monster.abilities", hasSize<Any>(2))
+    }
+
+    @Test
+    fun `purchases encounter consequences knockdown recovery and monster-stats scaling work end to end`() {
+        val playerId = UUID.randomUUID().toString()
+        val userToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
+        val internalToken = TestJwtTokens.sign(
+            subject = "economy-service",
+            scope = "collection:read collection:write game:read",
+        )
+
+        val m1 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "init-flow")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then().statusCode(201).extract().jsonPath().getString("monsters[0].id")
+
+        val m2 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],
+                  "defeatedOpponent":{"speciesId":"$aquafinId","level":1}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
+
+        val m3 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],
+                  "defeatedOpponent":{"speciesId":"$sproutlingId","level":1}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
+
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["$m1","$m2","$m3"],"expectedVersion":0}""")
+            .`when`().put("/api/v1/teams/current")
+            .then().statusCode(200)
+
+        // 1. Victory against new species (voltclaw lvl 5) -> captures at 25% maxHp, persists battle HP
+        val voltclawLvl5 = MonsterStatScalingPolicy.scale(BaseStats(88, 25, 30), 5)
+        val expectedCaptureHp = (voltclawLvl5.maxHp * 25) / 100
+        val encounter1 = UUID.randomUUID().toString()
+
+        val win1 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "settle-$encounter1")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"$encounter1",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[
+                    {"ownedMonsterId":"$m1","remainingHp":40},
+                    {"ownedMonsterId":"$m2","remainingHp":20},
+                    {"ownedMonsterId":"$m3","remainingHp":25}
+                  ],
+                  "defeatedOpponent":{"speciesId":"$voltclawId","level":5}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("acquisitionOutcome", equalTo("ACQUIRED"))
+            .body("acquiredMonster.level", equalTo(5))
+            .body("acquiredMonster.maxHp", equalTo(voltclawLvl5.maxHp))
+            .body("acquiredMonster.attack", equalTo(voltclawLvl5.attack))
+            .body("acquiredMonster.speed", equalTo(voltclawLvl5.speed))
+            .body("acquiredMonster.currentHp", equalTo(expectedCaptureHp))
+            .extract().response()
+        val m4 = win1.jsonPath().getString("acquiredMonster.id")
+
+        // 2. Prevalidate & apply heal purchase on m1 (HP 40 -> 70), verify idempotent replay
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","operationType":"HEAL","healAmount":30}""")
+            .`when`().post("/internal/v1/collection/purchases/prevalidate")
+            .then().statusCode(200).body("eligible", equalTo(true)).body("currentHp", equalTo(40))
+
+        val healBody = """{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":30}"""
+        val heal1 = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "heal-op-1")
+            .contentType(ContentType.JSON)
+            .body(healBody)
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then()
+            .statusCode(200)
+            .body("healedAmount", equalTo(30))
+            .body("monster.currentHp", equalTo(70))
+            .extract().response()
+
+        val healReplay = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "heal-op-1")
+            .contentType(ContentType.JSON)
+            .body(healBody)
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then().statusCode(200).extract().response()
+        assertEquals(heal1.jsonPath().getString("operationId"), healReplay.jsonPath().getString("operationId"))
+
+        // Heal remaining + cap, then reject full HP
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "heal-op-2")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":100}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then().statusCode(200).body("healedAmount", equalTo(25)).body("monster.currentHp", equalTo(95))
+
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "heal-op-3")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":10}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then().statusCode(422).body("code", equalTo("MONSTER_ALREADY_FULL_HP"))
+
+        // 3. Level upgrade on m1 (1 -> 2), verify scaled stats match MonsterStatScalingPolicy
+        val pyrokitLvl2 = MonsterStatScalingPolicy.scale(BaseStats(95, 26, 24), 2)
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "upg-op-1")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","expectedCurrentLevel":1}""")
+            .`when`().post("/internal/v1/collection/purchases/upgrade")
+            .then()
+            .statusCode(200)
+            .body("previousLevel", equalTo(1))
+            .body("monster.level", equalTo(2))
+            .body("monster.maxHp", equalTo(pyrokitLvl2.maxHp))
+            .body("monster.attack", equalTo(pyrokitLvl2.attack))
+            .body("monster.speed", equalTo(pyrokitLvl2.speed))
+
+        // 4. Defeat with 4 monsters where m1 & m2 hit 0 HP -> m1 deleted (4->3), m2 knocked down (<=3)!
+        val encounter2 = UUID.randomUUID().toString()
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"$encounter2",
+                  "outcome":"DEFEAT",
+                  "teamMonsters":[
+                    {"ownedMonsterId":"$m1","remainingHp":0},
+                    {"ownedMonsterId":"$m2","remainingHp":0},
+                    {"ownedMonsterId":"$m3","remainingHp":15}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("lostMonsterIds", hasItem(m1))
+            .body("knockedDownMonsters", hasSize<Any>(1))
+            .body("knockedDownMonsters[0].id", equalTo(m2))
+            .body("knockedDownMonsters[0].status", equalTo("KNOCKED_DOWN"))
+            .body("knockedDownMonsters[0].knockdownUntil", notNullValue())
+
+        // Team now has m2 (knocked down) & m3 -> invalid for encounter & potion heal rejected on m2
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId"}""")
+            .`when`().post("/internal/v1/collection/teams/validate")
+            .then().statusCode(422).body("code", equalTo("TEAM_MONSTER_INELIGIBLE"))
+
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "heal-kd")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m2","healAmount":20}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then().statusCode(422).body("code", equalTo("MONSTER_KNOCKED_DOWN"))
+
+        // Explicit recovery before rest period fails with 409 MONSTER_STILL_RESTING
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().post("/api/v1/roster/monsters/$m2/recover")
+            .then().statusCode(409).body("code", equalTo("MONSTER_STILL_RESTING"))
+
+        // Advance controllable test clock by 5 minutes -> recovery restores full HP and makes team valid again
+        testClock.advance(Duration.ofMinutes(5))
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().post("/api/v1/roster/monsters/$m2/recover")
+            .then()
+            .statusCode(200)
+            .body("status", equalTo("AVAILABLE"))
+            .body("currentHp", equalTo(105))
+            .body("knockdownUntil", nullValue())
+
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId"}""")
+            .`when`().post("/internal/v1/collection/teams/validate")
+            .then().statusCode(200).body("valid", equalTo(true))
+
+        // 5. Victory vs existing owned species (voltclaw) at >= level -> duplicate bonus eligible
+        val encounter3 = UUID.randomUUID().toString()
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"$encounter3",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80}],
+                  "defeatedOpponent":{"speciesId":"$voltclawId","level":4}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("acquisitionOutcome", equalTo("DUPLICATE_BONUS_ELIGIBLE"))
+            .body("duplicateSpeciesId", equalTo(voltclawId))
+
+        // 6. Victory vs existing owned species (aquafin) at higher level -> upgrades keeping current HP (80)
+        val encounter4 = UUID.randomUUID().toString()
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"$encounter4",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80}],
+                  "defeatedOpponent":{"speciesId":"$aquafinId","level":6}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("acquisitionOutcome", equalTo("UPGRADED"))
+            .body("upgradedMonster.level", equalTo(6))
+            .body("upgradedMonster.currentHp", equalTo(80))
+
+        // Verify m4 still exists in roster
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/roster/monsters/$m4")
+            .then().statusCode(200).body("speciesCode", equalTo("voltclaw"))
+    }
+
+    @Test
+    fun `jwt authentication scopes malformed payloads and catalog resilience are enforced`() {
+        val playerId = UUID.randomUUID().toString()
+        val readOnlyToken = TestJwtTokens.sign(subject = playerId, scope = "game:read")
+        val writeOnlyToken = TestJwtTokens.sign(subject = playerId, scope = "game:write")
+        val fullUserToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
+        val internalReadOnlyToken = TestJwtTokens.sign(subject = "svc", scope = "collection:read game:read")
+        val internalWriteOnlyToken = TestJwtTokens.sign(subject = "svc", scope = "collection:write game:read")
+        val internalFullToken = TestJwtTokens.sign(subject = "svc", scope = "collection:read collection:write game:read")
+
+        val invalidTokens = listOf(
+            TestJwtTokens.sign(expiresAt = Instant.now().minusSeconds(60)),
+            TestJwtTokens.sign(issuer = "https://attacker.test"),
+            TestJwtTokens.sign(audience = "wrong-audience"),
+            TestJwtTokens.tamper(fullUserToken),
+        )
+
+        // Unauthenticated and invalid JWTs return 401 on public & internal routes
+        val protectedGetPaths = listOf("/api/v1/roster/monsters", "/api/v1/teams/current")
+        protectedGetPaths.forEach { path ->
+            given().`when`().get(path).then().statusCode(401)
+            given().header("Authorization", "Bearer not-a-jwt").`when`().get(path).then().statusCode(401)
+            invalidTokens.forEach { bad ->
+                given().header("Authorization", "Bearer $bad").`when`().get(path).then().statusCode(401)
+            }
+            given()
+                .header("Authorization", "Bearer $writeOnlyToken")
+                .`when`().get(path)
+                .then()
+                .statusCode(403)
+                .contentType("application/problem+json")
+                .body("code", equalTo("INSUFFICIENT_SCOPE"))
+                .header("WWW-Authenticate", containsString("game:read"))
+        }
+
+        // Non-UUID subject in valid token rejected with 401
+        val nonUuidSubToken = TestJwtTokens.sign(subject = "not-a-uuid", scope = "game:read game:write")
+        given()
+            .header("Authorization", "Bearer $nonUuidSubToken")
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(401)
+            .contentType("application/problem+json")
+            .body("code", equalTo("AUTHENTICATION_REQUIRED"))
+
+        // Public write requires game:write
+        given()
+            .header("Authorization", "Bearer $readOnlyToken")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["${UUID.randomUUID()}"]}""")
+            .`when`().put("/api/v1/teams/current")
+            .then()
+            .statusCode(403)
+            .body("code", equalTo("INSUFFICIENT_SCOPE"))
+            .header("WWW-Authenticate", containsString("game:write"))
+
+        // Malformed JSON -> 400 MALFORMED_REQUEST
+        given()
+            .header("Authorization", "Bearer $fullUserToken")
+            .contentType(ContentType.JSON)
+            .body("{bad-json")
+            .`when`().put("/api/v1/teams/current")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
+        // Normal user JWT (even with game:read game:write) MUST be rejected on ALL internal routes -> 403 INSUFFICIENT_SCOPE
+        val internalWritePaths = listOf(
+            "/internal/v1/collection/starters" to """{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""",
+            "/internal/v1/collection/purchases/heal" to """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","healAmount":10}""",
+            "/internal/v1/collection/purchases/upgrade" to """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}"}""",
+            "/internal/v1/collection/encounters/consequences" to """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"${UUID.randomUUID()}","remainingHp":0}]}""",
+        )
+        internalWritePaths.forEach { (path, body) ->
+            given()
+                .contentType(ContentType.JSON)
+                .body(body)
+                .`when`().post(path)
+                .then().statusCode(401)
+            given()
+                .header("Authorization", "Bearer $fullUserToken")
+                .header("Idempotency-Key", "k")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .`when`().post(path)
+                .then()
+                .statusCode(403)
+                .body("code", equalTo("INSUFFICIENT_SCOPE"))
+                .header("WWW-Authenticate", containsString("collection:write"))
+            given()
+                .header("Authorization", "Bearer $internalReadOnlyToken")
+                .header("Idempotency-Key", "k")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .`when`().post(path)
+                .then()
+                .statusCode(403)
+                .body("code", equalTo("INSUFFICIENT_SCOPE"))
+        }
+
+        val internalReadPaths = listOf(
+            "/internal/v1/collection/purchases/prevalidate" to """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","operationType":"LEVEL_UPGRADE"}""",
+            "/internal/v1/collection/teams/validate" to """{"playerId":"$playerId"}""",
+        )
+        internalReadPaths.forEach { (path, body) ->
+            given()
+                .header("Authorization", "Bearer $fullUserToken")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .`when`().post(path)
+                .then()
+                .statusCode(403)
+                .body("code", equalTo("INSUFFICIENT_SCOPE"))
+                .header("WWW-Authenticate", containsString("collection:read"))
+            given()
+                .header("Authorization", "Bearer $internalWriteOnlyToken")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .`when`().post(path)
+                .then()
+                .statusCode(403)
+                .body("code", equalTo("INSUFFICIENT_SCOPE"))
+        }
+
+        // Transient catalog 503 recovers via bounded retry
+        setStubCatalogMode("TRANSIENT_FAIL:1")
+        given()
+            .header("Authorization", "Bearer $internalFullToken")
+            .header("Idempotency-Key", "retry-ok")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$puffpawId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(201)
+            .body("monsters[0].speciesCode", equalTo("puffpaw"))
+
+        // Persistent catalog outage -> 503 CATALOG_UNAVAILABLE without partial commit
+        val playerOutage = UUID.randomUUID().toString()
+        setStubCatalogMode("PERSISTENT_FAIL")
+        given()
+            .header("Authorization", "Bearer $internalFullToken")
+            .header("Idempotency-Key", "outage-init")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerOutage","speciesIds":["$pyrokitId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(503)
+            .contentType("application/problem+json")
+            .body("code", equalTo("CATALOG_UNAVAILABLE"))
+
+        setStubCatalogMode("NORMAL")
+        given()
+            .header("Authorization", "Bearer ${TestJwtTokens.sign(subject = playerOutage, scope = "game:read")}")
+            .`when`().get("/api/v1/roster/monsters")
+            .then().statusCode(200).body("totalCount", equalTo(0))
+    }
+
+    @Test
+    fun `openapi health and metrics endpoints are exposed`() {
+        given()
+            .header("Accept", "application/json")
+            .`when`().get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .body(containsString("/api/v1/roster/monsters"))
+            .body(containsString("/api/v1/teams/current"))
+            .body(containsString("/internal/v1/collection/starters"))
+
+        given().`when`().get("/q/health/ready").then().statusCode(200)
+        given().`when`().get("/q/health/live").then().statusCode(200)
+        given().`when`().get("/q/metrics").then().statusCode(200)
+    }
+
+    private fun setStubCatalogMode(mode: String) {
+        val baseUrl = System.getProperty(StubCatalogServerResource.CATALOG_URL_PROPERTY)
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/mode"))
+            .POST(HttpRequest.BodyPublishers.ofString(mode))
+            .build()
+        val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, response.statusCode())
+    }
+
+    private fun stubCatalogRequests(): List<String> {
+        val baseUrl = System.getProperty(StubCatalogServerResource.CATALOG_URL_PROPERTY)
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/mode")).GET().build()
+        val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, response.statusCode())
+        return response.body().split(",").map { it.trim() }
+    }
+}

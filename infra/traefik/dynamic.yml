@@ -4,6 +4,7 @@ http:
       rootCAs:
         - /run/secrets/iam_public_cert
         - /run/secrets/catalog_public_cert
+        - /run/secrets/collection_public_cert
         - /run/secrets/bff_public_cert
 
   routers:
@@ -34,6 +35,13 @@ http:
       priority: 90
       middlewares: [api-rate-limit, api-limits, security-headers]
       service: monster-catalog
+      tls: {}
+    collection-team:
+      rule: "PathPrefix(`/api/v1/roster`) || PathPrefix(`/api/v1/teams`)"
+      entryPoints: [websecure]
+      priority: 90
+      middlewares: [api-rate-limit, api-limits, security-headers]
+      service: collection-team
       tls: {}
     game-bff:
       rule: "PathPrefix(`/api/v1/game`)"
@@ -72,6 +80,15 @@ http:
         serversTransport: internal-tls
         servers:
           - url: "https://monster-catalog:8443"
+        healthCheck:
+          path: /q/health/ready
+          interval: 10s
+          timeout: 3s
+    collection-team:
+      loadBalancer:
+        serversTransport: internal-tls
+        servers:
+          - url: "https://collection-team:8443"
         healthCheck:
           path: /q/health/ready
           interval: 10s

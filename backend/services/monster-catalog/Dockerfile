@@ -6,6 +6,7 @@ COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
 COPY backend/libs/service-auth/pom.xml backend/libs/service-auth/pom.xml
 COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
 COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
+COPY backend/services/collection-team/pom.xml backend/services/collection-team/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/libs/monster-stats/src backend/libs/monster-stats/src
 COPY backend/services/monster-catalog/src backend/services/monster-catalog/src
