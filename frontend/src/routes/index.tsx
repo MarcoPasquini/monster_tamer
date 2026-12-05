@@ -1,5 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	redirect,
+	useNavigate,
+} from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { getAuthErrorMessage } from "@/features/auth/adapter/inbound/react/auth-error-message";
 import { useAuth } from "@/features/auth/adapter/inbound/react/auth-provider";
@@ -95,6 +100,9 @@ function Home() {
 						Identity confirmed. Game initialization and your collection will
 						connect to this protected space.
 					</p>
+					<Button className="mt-8 self-start" render={<Link to="/catalog" />}>
+						Explore field catalog
+					</Button>
 				</section>
 				<aside className="flex flex-col justify-end px-5 py-12 sm:px-10 lg:px-12">
 					<p className="mb-5 text-[0.625rem] tracking-[0.16em] text-muted-foreground uppercase">
