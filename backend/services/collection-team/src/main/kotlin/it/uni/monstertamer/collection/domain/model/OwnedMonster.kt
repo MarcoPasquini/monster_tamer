@@ -109,7 +109,14 @@ data class OwnedMonster(
         )
     }
 
-    fun upgradeLevel(now: Instant): OwnedMonster {
+    fun upgradeLevel(baseStats: BaseStats, now: Instant): OwnedMonster {
+        if (status == MonsterStatus.KNOCKED_DOWN) {
+            throw DomainRuleException(
+                code = "MONSTER_KNOCKED_DOWN",
+                title = "Monster cannot be upgraded while knocked down",
+                message = "Monster '$id' is knocked down until '$knockdownUntil' and must complete its rest period before upgrading",
+            )
+        }
         if (level >= MonsterStatCalculator.MAX_LEVEL) {
             throw DomainRuleException(
                 code = "MAX_LEVEL_REACHED",
@@ -117,13 +124,18 @@ data class OwnedMonster(
                 message = "Monster '$id' is already at maximum level ${MonsterStatCalculator.MAX_LEVEL}",
             )
         }
+        val oldMaxHp = scaledStats(baseStats).maxHp
+        val newLevel = level + 1
+        val newMaxHp = MonsterStatCalculator.scale(baseStats, newLevel).maxHp
+        val scaledHp = MonsterStatCalculator.scaleHpProportionally(currentHp, oldMaxHp, newMaxHp)
         return copy(
-            level = level + 1,
+            level = newLevel,
+            currentHp = scaledHp,
             updatedAt = now,
         )
     }
 
-    fun upgradeToEncounterLevel(defeatedOpponentLevel: Int, now: Instant): OwnedMonster {
+    fun upgradeToEncounterLevel(defeatedOpponentLevel: Int, baseStats: BaseStats, now: Instant): OwnedMonster {
         if (defeatedOpponentLevel !in (level + 1)..MonsterStatCalculator.MAX_LEVEL) {
             throw DomainRuleException(
                 code = "INVALID_MONSTER_LEVEL",
@@ -131,8 +143,18 @@ data class OwnedMonster(
                 message = "Target level $defeatedOpponentLevel must be greater than current level $level and at most ${MonsterStatCalculator.MAX_LEVEL}",
             )
         }
+        if (status == MonsterStatus.KNOCKED_DOWN) {
+            return copy(
+                level = defeatedOpponentLevel,
+                updatedAt = now,
+            )
+        }
+        val oldMaxHp = scaledStats(baseStats).maxHp
+        val newMaxHp = MonsterStatCalculator.scale(baseStats, defeatedOpponentLevel).maxHp
+        val scaledHp = MonsterStatCalculator.scaleHpProportionally(currentHp, oldMaxHp, newMaxHp)
         return copy(
             level = defeatedOpponentLevel,
+            currentHp = scaledHp,
             updatedAt = now,
         )
     }

@@ -95,22 +95,45 @@ class OwnedMonsterTest {
     }
 
     @Test
-    fun `level upgrades respect bounds and encounter upgrades preserve HP`() {
+    fun `level upgrades scale HP proportionally avoid zero HP and reject knocked down`() {
         val starter = OwnedMonster.createStarter(UUID.randomUUID(), playerId, pyrokit, t0)
-            .applyBattleRemainingHp(50, pyrokit.baseStats, t0)
+        val damaged = starter.applyBattleRemainingHp(50, pyrokit.baseStats, t0)
 
-        val upgraded = starter.upgradeLevel(t0.plusSeconds(5))
+        val upgraded = damaged.upgradeLevel(pyrokit.baseStats, t0.plusSeconds(5))
         assertEquals(2, upgraded.level)
-        assertEquals(50, upgraded.currentHp)
+        assertEquals(59, upgraded.currentHp)
         assertEquals(MonsterStatScalingPolicy.scale(pyrokit.baseStats, 2), upgraded.scaledStats(pyrokit.baseStats))
 
-        val encounterUpgraded = upgraded.upgradeToEncounterLevel(7, t0.plusSeconds(10))
+        val fullHpUpgraded = starter.upgradeLevel(pyrokit.baseStats, t0.plusSeconds(5))
+        assertEquals(MonsterStatScalingPolicy.scale(pyrokit.baseStats, 2).maxHp, fullHpUpgraded.currentHp)
+
+        val oneHpUpgraded = starter.applyBattleRemainingHp(1, pyrokit.baseStats, t0)
+            .upgradeLevel(pyrokit.baseStats, t0.plusSeconds(5))
+        assertEquals(1, oneHpUpgraded.currentHp)
+
+        val knockedDown = starter.copy(
+            status = MonsterStatus.KNOCKED_DOWN,
+            currentHp = 0,
+            knockdownUntil = t0.plusSeconds(60),
+        )
+        val kdError = assertThrows(DomainRuleException::class.java) {
+            knockedDown.upgradeLevel(pyrokit.baseStats, t0.plusSeconds(5))
+        }
+        assertEquals("MONSTER_KNOCKED_DOWN", kdError.code)
+
+        val encounterUpgraded = upgraded.upgradeToEncounterLevel(7, pyrokit.baseStats, t0.plusSeconds(10))
         assertEquals(7, encounterUpgraded.level)
-        assertEquals(50, encounterUpgraded.currentHp)
+        assertEquals(107, encounterUpgraded.currentHp)
+
+        val kdEncounterUpgraded = knockedDown.upgradeToEncounterLevel(7, pyrokit.baseStats, t0.plusSeconds(10))
+        assertEquals(7, kdEncounterUpgraded.level)
+        assertEquals(MonsterStatus.KNOCKED_DOWN, kdEncounterUpgraded.status)
+        assertEquals(0, kdEncounterUpgraded.currentHp)
+        assertEquals(t0.plusSeconds(60), kdEncounterUpgraded.knockdownUntil)
 
         val maxLevelMonster = starter.copy(level = MonsterStatCalculator.MAX_LEVEL)
         val maxError = assertThrows(DomainRuleException::class.java) {
-            maxLevelMonster.upgradeLevel(t0)
+            maxLevelMonster.upgradeLevel(pyrokit.baseStats, t0)
         }
         assertEquals("MAX_LEVEL_REACHED", maxError.code)
     }

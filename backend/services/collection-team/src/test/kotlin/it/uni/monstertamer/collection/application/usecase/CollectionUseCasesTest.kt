@@ -219,6 +219,76 @@ class CollectionUseCasesTest {
     }
 
     @Test
+    fun `level upgrades scale HP proportionally prevent zero HP and reject knocked down`() {
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "init-prop", listOf(pyrokitId))).monsters.first()
+
+        // Drop starter to 1 HP and capture a lvl-1 aquafin (25% of 105 = 26 HP)
+        val afterWin = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 1)),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+            ),
+        )
+        val capturedAqua = afterWin.acquiredMonster!!
+        assertEquals(26, capturedAqua.currentHp)
+
+        // Upgrading 1 HP monster must never drop HP to 0
+        val oneHpUpgrade = applyUpgrade.execute(
+            ApplyLevelUpgradePurchaseCommand(playerA, "upg-1hp", starter.id, expectedCurrentLevel = 1),
+        )
+        assertEquals(2, oneHpUpgrade.monster.level)
+        assertEquals(1, oneHpUpgrade.monster.currentHp)
+
+        // Upgrading injured aquafin (26/105 lvl 1 -> maxHp 124 lvl 2) scales proportionally to 31 HP
+        val aquaUpgrade = applyUpgrade.execute(
+            ApplyLevelUpgradePurchaseCommand(playerA, "upg-aqua", capturedAqua.id, expectedCurrentLevel = 1),
+        )
+        assertEquals(2, aquaUpgrade.monster.level)
+        assertEquals(124, aquaUpgrade.monster.maxHp)
+        assertEquals(31, aquaUpgrade.monster.currentHp)
+
+        // Knock down starter (collection size = 2 <= 3) -> shop prevalidate & upgrade reject
+        applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.DEFEAT,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 0)),
+            ),
+        )
+        val preErr = assertThrows(DomainRuleException::class.java) {
+            prevalidatePurchase.execute(
+                PrevalidatePurchaseCommand(playerA, starter.id, PurchaseKind.LEVEL_UPGRADE),
+            )
+        }
+        assertEquals("MONSTER_KNOCKED_DOWN", preErr.code)
+
+        val upgErr = assertThrows(DomainRuleException::class.java) {
+            applyUpgrade.execute(ApplyLevelUpgradePurchaseCommand(playerA, "upg-kd", starter.id))
+        }
+        assertEquals("MONSTER_KNOCKED_DOWN", upgErr.code)
+
+        // Defeating a higher-level pyrokit while starter is knocked down upgrades level without breaking knockdown state
+        val kdUpgradeWin = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(capturedAqua.id, 25)),
+                defeatedOpponent = DefeatedOpponentInput(pyrokitId, 5),
+            ),
+        )
+        assertEquals(AcquisitionOutcome.UPGRADED, kdUpgradeWin.acquisitionOutcome)
+        assertEquals(5, kdUpgradeWin.upgradedMonster!!.level)
+        assertEquals(MonsterStatus.KNOCKED_DOWN, kdUpgradeWin.upgradedMonster.status)
+        assertEquals(0, kdUpgradeWin.upgradedMonster.currentHp)
+        assertNotNull(kdUpgradeWin.upgradedMonster.knockdownUntil)
+    }
+
+    @Test
     fun `purchases heal and upgrade idempotently and enforce eligibility`() {
         val starter = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters.first()
         val encounterId = UUID.randomUUID()
@@ -263,13 +333,14 @@ class CollectionUseCasesTest {
         }
         assertEquals("MONSTER_ALREADY_FULL_HP", fullError.code)
 
-        // Upgrade level
+        // Upgrade level (full HP 95/95 scales proportionally to 113/113)
         val upgrade = applyUpgrade.execute(
             ApplyLevelUpgradePurchaseCommand(playerA, "upg-1", starter.id, expectedCurrentLevel = 1),
         )
         assertEquals(1, upgrade.previousLevel)
         assertEquals(2, upgrade.monster.level)
         assertTrue(upgrade.monster.maxHp > 95)
+        assertEquals(upgrade.monster.maxHp, upgrade.monster.currentHp)
 
         val upgradeReplay = applyUpgrade.execute(
             ApplyLevelUpgradePurchaseCommand(playerA, "upg-1", starter.id, expectedCurrentLevel = 1),
@@ -413,7 +484,8 @@ class CollectionUseCasesTest {
         )
         assertEquals(AcquisitionOutcome.UPGRADED, upgradeWin.acquisitionOutcome)
         assertEquals(4, upgradeWin.upgradedMonster!!.level)
-        assertEquals(42, upgradeWin.upgradedMonster.currentHp)
+        assertEquals(66, upgradeWin.upgradedMonster.currentHp)
+        assertTrue(upgradeWin.upgradedMonster.currentHp >= 1)
 
         // 4. Victory against owned species (aquafin) at <= level -> duplicate bonus eligible
         val enc5 = UUID.randomUUID()

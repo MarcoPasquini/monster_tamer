@@ -37,10 +37,10 @@ Se il mostro nemico finisce la vita lo scontro termina con esito "vittoria".
 
 ## Result (Esito)
 
-In caso di vittoria si ha un premio in monete (in base a quanto più forte il mostro nemico, cioè la threshold) e il mostro entra a far parte della collezione del giocatore con il 25% di vita, nel caso in cui il mostro è già nella collezione, aumenta al livello in cui è stato sconfitto, se già presente a un livello >= si ha una ricompensa bonus di monete.
+In caso di vittoria si ha un premio in monete (in base a quanto più forte il mostro nemico, cioè la threshold) e il mostro entra a far parte della collezione del giocatore con il 25% di vita; nel caso in cui il mostro è già nella collezione a livello inferiore, aumenta al livello in cui è stato sconfitto mantenendo in percentuale la vita attuale (scalata proporzionalmente con la nuova vita massima, almeno 1 HP se attivo, oppure restando esausto a 0 HP fino al termine del riposo); se già presente a un livello >= si ha una ricompensa bonus di monete.
 In caso di sconfitta non si ottengono ricompense.
 In ogni caso a fine scontro i mostri non rigenerano la vita.
 
 ## Progress (Progresso)
 
-Possibilità di acquisto di potenziamento di un livello in cambio di monete.
+Possibilità di acquisto di potenziamento di un livello in cambio di monete (per mostri non esausti): la vita attuale scala proporzionalmente in percentuale rispetto alla nuova vita massima, garantendo sempre almeno 1 HP.

@@ -228,11 +228,15 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Acquisto di un potenziamento di livello con successo.
 >
-> **Dato che** il giocatore visualizza un mostro nella propria collezione e possiede un saldo monete pari o superiore al costo di potenziamento previsto per il livello attuale del mostro, **quando** acquista il potenziamento, **allora** il sistema scala le monete dal saldo, aumenta di 1 il livello del mostro, incrementa le sue statistiche (vita massima, attacco, velocità) e aggiorna il prezzo incrementale per il livello successivo.
+> **Dato che** il giocatore visualizza un mostro non esausto (`HP > 0`) nella propria collezione e possiede un saldo monete pari o superiore al costo di potenziamento previsto per il livello attuale del mostro, **quando** acquista il potenziamento, **allora** il sistema scala le monete dal saldo, aumenta di 1 il livello del mostro, incrementa le sue statistiche (vita massima, attacco, velocità), scala proporzionalmente la salute attuale mantenendo la percentuale di vita precedente rispetto alla nuova vita massima (garantendo sempre almeno `1 HP`, mai `0 HP`) e aggiorna il prezzo incrementale per il livello successivo.
 >
 > **Caso 2**: Monete insufficienti per il potenziamento.
 >
 > **Dato che** il giocatore ha un saldo monete inferiore al costo richiesto per potenziare il mostro selezionato, **quando** tenta di acquistare il potenziamento, **allora** il sistema rifiuta l'operazione, mantiene invariati livello e saldo monete e mostra un messaggio di errore.
+>
+> **Caso 3**: Potenziamento non consentito su mostro esausto (`0 HP`).
+>
+> **Dato che** il mostro selezionato è in stato esausto (`KNOCKED_DOWN`, `0 HP`), **quando** il giocatore tenta di acquistarne il potenziamento di livello, **allora** il sistema rifiuta l'operazione, mantiene invariati saldo monete, livello e timer di recupero del mostro e mostra un messaggio di errore.
 >
 > **Dipendenze**: US-09, US-11, US-21
 
@@ -423,7 +427,7 @@
 >
 > **Caso 3**: Mostro già posseduto di livello inferiore.
 > 
-> **Dato che** il giocatore possiede già quel mostro ma a un livello inferiore rispetto all'avversario sconfitto, **quando** vince lo scontro, **allora** il mostro in collezione sale automaticamente al livello dell'avversario sconfitto, mantenendo la quantità di salute.
+> **Dato che** il giocatore possiede già quel mostro ma a un livello inferiore rispetto all'avversario sconfitto, **quando** vince lo scontro, **allora** il mostro in collezione sale automaticamente al livello dell'avversario sconfitto, aggiornando le statistiche massime e scalando proporzionalmente la sua vita attuale in percentuale rispetto alla nuova vita massima (garantendo sempre almeno `1 HP` per i mostri attivi; se era esausto/`0 HP`, mantiene stato e timer di recupero fino al termine del riposo).
 >
 > **Caso 4**: Mostro già posseduto di livello uguale o superiore.
 > 

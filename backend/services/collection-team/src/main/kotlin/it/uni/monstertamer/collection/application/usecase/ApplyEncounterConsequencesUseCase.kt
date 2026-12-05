@@ -273,7 +273,11 @@ class ApplyEncounterConsequencesUseCase(
                     acquiredMonster = captured
                 }
                 VictoryAcquisitionDecision.UPGRADE_EXISTING -> {
-                    val upgraded = existingOfSpecies!!.upgradeToEncounterLevel(opponent.level, now)
+                    val upgraded = existingOfSpecies!!.upgradeToEncounterLevel(
+                        opponent.level,
+                        opponentSpecies.baseStats,
+                        now,
+                    )
                     collection[upgraded.id] = upgraded
                     modified[upgraded.id] = upgraded
                     upgradedMonsterId = upgraded.id

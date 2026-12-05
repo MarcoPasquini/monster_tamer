@@ -182,6 +182,13 @@ class PrevalidatePurchaseUseCase(
                 }
             }
             PurchaseKind.LEVEL_UPGRADE -> {
+                if (current.status == MonsterStatus.KNOCKED_DOWN) {
+                    throw DomainRuleException(
+                        code = "MONSTER_KNOCKED_DOWN",
+                        title = "Monster cannot be upgraded while knocked down",
+                        message = "Monster '${current.id}' is knocked down until '${current.knockdownUntil}'",
+                    )
+                }
                 if (command.expectedCurrentLevel != null && current.level != command.expectedCurrentLevel) {
                     throw MonsterLevelConflictException(current.id, command.expectedCurrentLevel, current.level)
                 }
@@ -321,7 +328,7 @@ class ApplyLevelUpgradePurchaseUseCase(
         }
 
         val previousLevel = current.level
-        val upgraded = current.upgradeLevel(now)
+        val upgraded = current.upgradeLevel(species.baseStats, now)
         val savedMonster = ownedMonsterRepository.save(upgraded)
         val team = teamRepository.findByPlayerId(command.playerId)
 

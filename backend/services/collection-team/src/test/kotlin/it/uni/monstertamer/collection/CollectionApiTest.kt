@@ -437,7 +437,7 @@ class CollectionApiTest {
             .`when`().post("/internal/v1/collection/purchases/heal")
             .then().statusCode(422).body("code", equalTo("MONSTER_ALREADY_FULL_HP"))
 
-        // 3. Level upgrade on m1 (1 -> 2), verify scaled stats match MonsterStatScalingPolicy
+        // 3. Level upgrade on m1 (1 -> 2), verify scaled stats and proportional HP match MonsterStatScalingPolicy
         val pyrokitLvl2 = MonsterStatScalingPolicy.scale(BaseStats(95, 26, 24), 2)
         given()
             .header("Authorization", "Bearer $internalToken")
@@ -450,6 +450,7 @@ class CollectionApiTest {
             .body("previousLevel", equalTo(1))
             .body("monster.level", equalTo(2))
             .body("monster.maxHp", equalTo(pyrokitLvl2.maxHp))
+            .body("monster.currentHp", equalTo(pyrokitLvl2.maxHp))
             .body("monster.attack", equalTo(pyrokitLvl2.attack))
             .body("monster.speed", equalTo(pyrokitLvl2.speed))
 
@@ -543,7 +544,8 @@ class CollectionApiTest {
             .body("acquisitionOutcome", equalTo("DUPLICATE_BONUS_ELIGIBLE"))
             .body("duplicateSpeciesId", equalTo(voltclawId))
 
-        // 6. Victory vs existing owned species (aquafin) at higher level -> upgrades keeping current HP (80)
+        // 6. Victory vs existing owned species (aquafin) at higher level -> scales HP proportionally (80/105 -> 155/203)
+        val aquafinLvl6 = MonsterStatScalingPolicy.scale(BaseStats(105, 22, 23), 6)
         val encounter4 = UUID.randomUUID().toString()
         given()
             .header("Authorization", "Bearer $internalToken")
@@ -564,7 +566,8 @@ class CollectionApiTest {
             .statusCode(200)
             .body("acquisitionOutcome", equalTo("UPGRADED"))
             .body("upgradedMonster.level", equalTo(6))
-            .body("upgradedMonster.currentHp", equalTo(80))
+            .body("upgradedMonster.maxHp", equalTo(aquafinLvl6.maxHp))
+            .body("upgradedMonster.currentHp", equalTo(155))
 
         // Verify m4 still exists in roster
         given()
@@ -729,6 +732,139 @@ class CollectionApiTest {
             .header("Authorization", "Bearer ${TestJwtTokens.sign(subject = playerOutage, scope = "game:read")}")
             .`when`().get("/api/v1/roster/monsters")
             .then().statusCode(200).body("totalCount", equalTo(0))
+    }
+
+    @Test
+    fun `proportional upgrade scaling preserves non-zero HP and blocks knocked-down purchases`() {
+        val playerId = UUID.randomUUID().toString()
+        val internalToken = TestJwtTokens.sign(
+            subject = UUID.randomUUID().toString(),
+            scope = "collection:read collection:write",
+            clientId = "combat-service",
+        )
+
+        val starterResp = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "prop-init-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then().statusCode(201).extract().response()
+        val pyroId = starterResp.jsonPath().getString("monsters[0].id")
+
+        // Leave pyroId at 1 HP and capture lvl-1 aquafin (25% of 105 = 26 HP)
+        val captureResp = given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":1}],
+                  "defeatedOpponent":{"speciesId":"$aquafinId","level":1}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("acquisitionOutcome", equalTo("ACQUIRED"))
+            .body("acquiredMonster.currentHp", equalTo(26))
+            .extract().response()
+        val aquaId = captureResp.jsonPath().getString("acquiredMonster.id")
+
+        // Upgrade 1 HP starter -> must keep at least 1 HP (never 0 HP)
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "prop-upg-1hp-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","expectedCurrentLevel":1}""")
+            .`when`().post("/internal/v1/collection/purchases/upgrade")
+            .then()
+            .statusCode(200)
+            .body("monster.level", equalTo(2))
+            .body("monster.currentHp", equalTo(1))
+
+        // Upgrade injured aquafin (26/105 lvl 1 -> 31/124 lvl 2)
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "prop-upg-aqua-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$aquaId","expectedCurrentLevel":1}""")
+            .`when`().post("/internal/v1/collection/purchases/upgrade")
+            .then()
+            .statusCode(200)
+            .body("monster.level", equalTo(2))
+            .body("monster.maxHp", equalTo(124))
+            .body("monster.currentHp", equalTo(31))
+
+        // Knock down pyroId (total monsters = 2 <= 3 -> KNOCKED_DOWN, 0 HP)
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"DEFEAT",
+                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":0}]
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("knockedDownMonsters.id", hasItem(pyroId))
+
+        // Prevalidate & upgrade purchase reject KNOCKED_DOWN with 422
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","operationType":"LEVEL_UPGRADE"}""")
+            .`when`().post("/internal/v1/collection/purchases/prevalidate")
+            .then()
+            .statusCode(422)
+            .contentType("application/problem+json")
+            .body("code", equalTo("MONSTER_KNOCKED_DOWN"))
+
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "prop-upg-kd-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId"}""")
+            .`when`().post("/internal/v1/collection/purchases/upgrade")
+            .then()
+            .statusCode(422)
+            .contentType("application/problem+json")
+            .body("code", equalTo("MONSTER_KNOCKED_DOWN"))
+
+        // Duplicate species victory vs higher-level pyrokit raises knocked-down monster level while preserving 0 HP & rest timer
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$aquaId","remainingHp":25}],
+                  "defeatedOpponent":{"speciesId":"$pyrokitId","level":5}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("acquisitionOutcome", equalTo("UPGRADED"))
+            .body("upgradedMonster.id", equalTo(pyroId))
+            .body("upgradedMonster.level", equalTo(5))
+            .body("upgradedMonster.status", equalTo("KNOCKED_DOWN"))
+            .body("upgradedMonster.currentHp", equalTo(0))
+            .body("upgradedMonster.knockdownUntil", notNullValue())
     }
 
     @Test

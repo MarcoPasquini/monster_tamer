@@ -35,4 +35,20 @@ object MonsterStatCalculator {
         }
         return maxOf(1, (maxHp * CAPTURE_HP_PERCENT) / PERCENT_DENOMINATOR)
     }
+
+    /**
+     * Scales a living monster's current HP proportionally when its max HP changes across levels,
+     * preserving the current HP percentage (rounded half-up) and guaranteeing at least 1 HP.
+     */
+    fun scaleHpProportionally(currentHp: Int, oldMaxHp: Int, newMaxHp: Int): Int {
+        if (currentHp <= 0 || oldMaxHp <= 0 || newMaxHp <= 0) {
+            throw DomainRuleException(
+                code = "INVALID_HP_SCALING",
+                title = "Invalid HP scaling input",
+                message = "Proportional HP scaling requires positive currentHp ($currentHp), oldMaxHp ($oldMaxHp), and newMaxHp ($newMaxHp)",
+            )
+        }
+        val scaled = ((currentHp.toLong() * newMaxHp.toLong()) + (oldMaxHp.toLong() / 2L)) / oldMaxHp.toLong()
+        return scaled.coerceIn(1L, newMaxHp.toLong()).toInt()
+    }
 }
