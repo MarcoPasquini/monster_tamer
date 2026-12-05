@@ -86,6 +86,7 @@ services:
       IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
       IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
+      CATALOG_ASSETS_BASE_URL: ${CATALOG_ASSETS_BASE_URL:-${IAM_JWT_ISSUER:-https://localhost:8443}/api/v1/catalog/assets}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     secrets:

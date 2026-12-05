@@ -23,12 +23,21 @@ class CatalogPackagedIT {
         given().`when`().get("/api/v1/catalog/species").then().statusCode(401)
 
         val token = signedToken()
-        given()
+        val speciesResponse = given()
             .header("Authorization", "Bearer $token")
             .`when`().get("/api/v1/catalog/species")
             .then()
             .statusCode(200)
             .body("species", hasSize<Any>(12))
+            .extract().response()
+
+        val firstImageUrl = speciesResponse.jsonPath().getString("species[0].imageUrl")
+        given()
+            .`when`().get(firstImageUrl)
+            .then()
+            .statusCode(200)
+            .contentType(containsString("image/svg+xml"))
+            .body(containsString("<svg"))
 
         given()
             .header("Authorization", "Bearer $token")

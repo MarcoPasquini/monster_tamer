@@ -55,7 +55,7 @@ components:
       - name
       - type
       - description
-      - imagePath
+      - imageUrl
       - baseStats
       - abilities
       properties:
@@ -69,7 +69,7 @@ components:
           type: string
         description:
           type: string
-        imagePath:
+        imageUrl:
           type: string
         baseStats:
           $ref: "#/components/schemas/SpeciesStatsResponse"
@@ -179,6 +179,21 @@ paths:
       - Catalog Resource
       security:
       - SecurityScheme: []
+  /api/v1/catalog/assets/species/{fileName}:
+    get:
+      parameters:
+      - description: Static species asset file name
+        name: fileName
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+      summary: Get Species Asset
+      tags:
+      - Catalog Asset Resource
   /api/v1/catalog/species:
     get:
       parameters:

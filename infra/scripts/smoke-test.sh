@@ -75,7 +75,17 @@ catalog_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_C
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/catalog/species" > "$TEMP_DIR/species.json"
-python3 -c 'import json,sys; d=json.load(sys.stdin)["species"]; assert len(d)==12 and any(s["code"]=="pyrokit" and s["imagePath"]=="/species/pyrokit.svg" for s in d)' < "$TEMP_DIR/species.json"
+pyrokit_image_url="$(python3 -c '
+import json, sys
+base_url = sys.argv[1].rstrip("/")
+species = json.load(sys.stdin)["species"]
+assert len(species) == 12
+pyrokit = next((s for s in species if s["code"] == "pyrokit"), None)
+assert pyrokit is not None
+expected_url = f"{base_url}/api/v1/catalog/assets/species/pyrokit.svg"
+assert pyrokit["imageUrl"] == expected_url, f"Expected {expected_url}, got {pyrokit[\"imageUrl\"]}"
+print(pyrokit["imageUrl"])
+' "$BASE_URL" < "$TEMP_DIR/species.json")"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
@@ -93,9 +103,9 @@ catalog_bad_status="$(curl -sS -o "$TEMP_DIR/catalog-bad.json" -w '%{http_code}'
     exit 1
 }
 
-sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/species/pyrokit.svg")"
-[[ "$sprite_status" == "200" ]] || { echo "Static species image failed with status $sprite_status" >&2; exit 1; }
-grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Static species image is not SVG" >&2; exit 1; }
+sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
+[[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }
+grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Catalog species image is not SVG" >&2; exit 1; }
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \

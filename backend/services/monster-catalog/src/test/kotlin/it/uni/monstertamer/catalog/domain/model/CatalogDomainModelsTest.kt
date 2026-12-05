@@ -52,27 +52,30 @@ class CatalogDomainModelsTest {
     }
 
     @Test
-    fun `species enforces static image path and distinct non-empty abilities`() {
+    fun `species enforces logical image key and distinct non-empty abilities`() {
         val validSpecies = MonsterSpecies(
             id = UUID.fromString("51111111-1111-4111-8111-000000000001"),
             code = "pyrokit",
             name = "Pyrokit",
             type = ElementType.FIRE,
             description = "An agile ember fox.",
-            imagePath = "/species/pyrokit.svg",
+            imageKey = "species/pyrokit.svg",
             baseStats = SpeciesStats(hp = 95, attack = 26, speed = 24),
             abilities = listOf(sampleAbility),
         )
-        assertEquals("/species/pyrokit.svg", validSpecies.imagePath)
+        assertEquals("species/pyrokit.svg", validSpecies.imageKey)
 
         assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(imagePath = "https://cdn.example.com/pyrokit.png")
+            validSpecies.copy(imageKey = "https://cdn.example.com/pyrokit.png")
         }
         assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(imagePath = "data:image/png;base64,AAAA")
+            validSpecies.copy(imageKey = "/species/pyrokit.svg")
         }
         assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(imagePath = "/species/../secret.svg")
+            validSpecies.copy(imageKey = "data:image/png;base64,AAAA")
+        }
+        assertThrows(DomainValidationException::class.java) {
+            validSpecies.copy(imageKey = "species/../secret.svg")
         }
         assertThrows(DomainValidationException::class.java) {
             validSpecies.copy(abilities = emptyList())

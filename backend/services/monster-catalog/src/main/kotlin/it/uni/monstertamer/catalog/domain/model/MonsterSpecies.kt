@@ -9,7 +9,7 @@ data class MonsterSpecies(
     val name: String,
     val type: ElementType,
     val description: String,
-    val imagePath: String,
+    val imageKey: String,
     val baseStats: SpeciesStats,
     val abilities: List<Ability>,
 ) {
@@ -26,10 +26,10 @@ data class MonsterSpecies(
                 "description",
             )
         }
-        if (!IMAGE_PATH_PATTERN.matches(imagePath)) {
+        if (!IMAGE_KEY_PATTERN.matches(imageKey)) {
             throw DomainValidationException(
-                "Species imagePath must be a static asset path under /species/<slug>.(svg|png|webp)",
-                "imagePath",
+                "Species imageKey must be a logical asset key matching species/<slug>.(svg|png|webp)",
+                "imageKey",
             )
         }
         if (abilities.isEmpty()) {
@@ -42,7 +42,7 @@ data class MonsterSpecies(
 
     companion object {
         private val CODE_PATTERN = Regex("^[a-z0-9-]{2,64}$")
-        private val IMAGE_PATH_PATTERN = Regex("^/species/[a-z0-9-]+\\.(svg|png|webp)$")
+        private val IMAGE_KEY_PATTERN = Regex("^species/[a-z0-9-]+\\.(svg|png|webp)$")
         private const val MAX_NAME_LENGTH = 100
         private const val MAX_DESCRIPTION_LENGTH = 500
     }

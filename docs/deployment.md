@@ -72,6 +72,8 @@ Create `/srv/public-apps/monster-tamer/.env` with the externally visible HTTPS U
 ```dotenv
 IAM_JWT_ISSUER=https://monsters.example.com
 IAM_OAUTH_REDIRECT_URIS=https://monsters.example.com/auth/callback
+# Optional override when hosting catalog assets on a separate CDN/bucket (defaults to ${IAM_JWT_ISSUER}/api/v1/catalog/assets):
+# CATALOG_ASSETS_BASE_URL=https://cdn.monsters.example.com
 HTTP_PORT=80
 HTTPS_PORT=8443
 ```

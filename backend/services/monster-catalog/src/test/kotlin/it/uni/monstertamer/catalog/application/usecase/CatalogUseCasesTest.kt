@@ -47,7 +47,7 @@ class CatalogUseCasesTest {
         name = "Pyrokit",
         type = ElementType.FIRE,
         description = "Ember fox.",
-        imagePath = "/species/pyrokit.svg",
+        imageKey = "species/pyrokit.svg",
         baseStats = SpeciesStats(hp = 95, attack = 26, speed = 24),
         abilities = listOf(emberClaw),
     )
@@ -57,7 +57,7 @@ class CatalogUseCasesTest {
         name = "Aquafin",
         type = ElementType.WATER,
         description = "Tide otter.",
-        imagePath = "/species/aquafin.svg",
+        imageKey = "species/aquafin.svg",
         baseStats = SpeciesStats(hp = 105, attack = 22, speed = 23),
         abilities = listOf(aquaJet),
     )
@@ -116,6 +116,7 @@ class CatalogUseCasesTest {
         val getAbility = GetAbilityByIdUseCase(fakeAbilityRepo)
 
         assertEquals("pyrokit", getSpecies.execute(GetSpeciesByIdQuery(pyrokit.id)).code)
+        assertEquals("species/pyrokit.svg", getSpecies.execute(GetSpeciesByIdQuery(pyrokit.id)).imageKey)
         assertEquals("ember-claw", getAbility.execute(GetAbilityByIdQuery(emberClaw.id)).code)
 
         assertThrows(SpeciesNotFoundException::class.java) {

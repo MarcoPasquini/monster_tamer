@@ -3,14 +3,15 @@ package it.uni.monstertamer.catalog
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
+import it.uni.monstertamer.catalog.adapter.inbound.rest.mapper.CatalogRestMapper
 import org.hamcrest.CoreMatchers.containsString
+import org.hamcrest.CoreMatchers.endsWith
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.CoreMatchers.hasItems
 import org.hamcrest.Matchers.hasSize
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.nio.file.Files
-import java.nio.file.Path
 import java.security.KeyFactory
 import java.security.PrivateKey
 import java.security.Signature
@@ -37,12 +38,19 @@ class CatalogApiTest {
             .body("species.code", hasItems("pyrokit", "aquafin", "sproutling", "voltclaw", "terragolem", "frostlynx", "puffpaw"))
             .extract().response()
 
-        val imagePaths = allResponse.jsonPath().getList<String>("species.imagePath")
-        val frontendPublic = locateFrontendPublic()
-        imagePaths.forEach { imagePath ->
-            assertTrue(imagePath.startsWith("/species/"), "Expected /species/ path, got $imagePath")
-            val asset = frontendPublic.resolve(imagePath.removePrefix("/"))
-            assertTrue(Files.isRegularFile(asset), "Missing static asset $asset for $imagePath")
+        val imageUrls = allResponse.jsonPath().getList<String>("species.imageUrl")
+        imageUrls.forEach { imageUrl ->
+            assertTrue(
+                IMAGE_URL_PATTERN.matches(imageUrl),
+                "Expected full species asset link, got $imageUrl",
+            )
+            given()
+                .`when`().get(imageUrl)
+                .then()
+                .statusCode(200)
+                .contentType(containsString("image/svg+xml"))
+                .header("Cache-Control", containsString("immutable"))
+                .body(containsString("<svg"))
         }
 
         given()
@@ -80,7 +88,37 @@ class CatalogApiTest {
             .statusCode(200)
             .body("code", equalTo("pyrokit"))
             .body("type", equalTo("FIRE"))
-            .body("imagePath", equalTo("/species/pyrokit.svg"))
+            .body("imageUrl", endsWith("/api/v1/catalog/assets/species/pyrokit.svg"))
+    }
+
+    @Test
+    fun `public species assets endpoint serves immutable sprites and rejects invalid or unknown files`() {
+        given()
+            .`when`().get("/api/v1/catalog/assets/species/pyrokit.svg")
+            .then()
+            .statusCode(200)
+            .contentType(containsString("image/svg+xml"))
+            .header("Cache-Control", equalTo("public, max-age=31536000, immutable"))
+            .body(containsString("<svg"))
+
+        given()
+            .`when`().get("/api/v1/catalog/assets/species/INVALID_NAME.txt")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .body("code", equalTo("VALIDATION_FAILED"))
+
+        given()
+            .`when`().get("/api/v1/catalog/assets/species/unknown-monster.svg")
+            .then()
+            .statusCode(404)
+            .contentType("application/problem+json")
+            .body("code", equalTo("RESOURCE_NOT_FOUND"))
+
+        assertEquals(
+            "https://cdn.monsters.example.com/species/pyrokit.svg",
+            CatalogRestMapper.resolveAssetUrl("https://cdn.monsters.example.com/", "species/pyrokit.svg"),
+        )
     }
 
     @Test
@@ -250,6 +288,7 @@ class CatalogApiTest {
             .then()
             .statusCode(200)
             .body(containsString("/api/v1/catalog/species"))
+            .body(containsString("/api/v1/catalog/assets/species/{fileName}"))
             .body(containsString("/api/v1/catalog/abilities"))
             .body(containsString("/api/v1/catalog/type-effectiveness"))
             .extract().jsonPath()
@@ -259,18 +298,6 @@ class CatalogApiTest {
 
         given().`when`().get("/q/health/ready").then().statusCode(200)
         given().`when`().get("/q/metrics").then().statusCode(200)
-    }
-
-    private fun locateFrontendPublic(): Path {
-        var current: Path? = Path.of("").toAbsolutePath()
-        while (current != null) {
-            val candidate = current.resolve("frontend/public")
-            if (Files.isDirectory(candidate)) {
-                return candidate
-            }
-            current = current.parent
-        }
-        error("Could not locate frontend/public directory from ${Path.of("").toAbsolutePath()}")
     }
 
     private fun token(
@@ -307,4 +334,8 @@ class CatalogApiTest {
 
     private fun base64(value: String): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+
+    companion object {
+        private val IMAGE_URL_PATTERN = Regex("^https?://[^/]+/api/v1/catalog/assets/species/[a-z0-9-]+\\.svg$")
+    }
 }

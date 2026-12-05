@@ -7,10 +7,12 @@ import java.util.Base64
 class CatalogTestProfile : QuarkusTestProfile {
     override fun getConfigOverrides(): Map<String, String> {
         ensureTestKeys()
+        val testPort = System.getProperty("quarkus.http.test-port", "8081")
         return mapOf(
             "mp.jwt.verify.publickey" to System.getProperty(PUBLIC_KEY_PROPERTY),
             "mp.jwt.verify.issuer" to "https://iam.test",
             "mp.jwt.verify.audiences" to "monster-tamer-api",
+            "catalog.assets.base-url" to "http://localhost:$testPort/api/v1/catalog/assets",
         )
     }
 

@@ -16,7 +16,10 @@ class CatalogScopeFilter(
     private val jsonWebToken: JsonWebToken,
 ) : ContainerRequestFilter {
     override fun filter(requestContext: ContainerRequestContext) {
-        if (!requestContext.uriInfo.path.startsWith("/api/v1/catalog")) {
+        val normalizedPath = "/" + requestContext.uriInfo.path.trimStart('/')
+        val isPublicAssetRoute = !normalizedPath.contains("..") &&
+            (normalizedPath == "/api/v1/catalog/assets" || normalizedPath.startsWith("/api/v1/catalog/assets/"))
+        if (!normalizedPath.startsWith("/api/v1/catalog") || isPublicAssetRoute) {
             return
         }
         val scopes = jsonWebToken.getClaim<String>("scope")?.split(' ')?.toSet().orEmpty()
