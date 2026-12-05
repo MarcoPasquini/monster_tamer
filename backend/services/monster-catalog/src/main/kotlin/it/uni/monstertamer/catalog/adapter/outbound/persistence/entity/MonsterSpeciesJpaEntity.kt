@@ -31,8 +31,8 @@ class MonsterSpeciesJpaEntity {
     @Column(name = "description", nullable = false, length = 500)
     lateinit var description: String
 
-    @Column(name = "image_path", nullable = false, length = 255)
-    lateinit var imagePath: String
+    @Column(name = "image_key", nullable = false, length = 255)
+    lateinit var imageKey: String
 
     @Column(name = "base_hp", nullable = false)
     var baseHp: Int = 0

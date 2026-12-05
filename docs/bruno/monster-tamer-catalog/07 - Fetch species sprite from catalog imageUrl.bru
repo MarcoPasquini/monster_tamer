@@ -1,17 +1,17 @@
 meta {
-  name: 07 - Fetch static species sprite from NGINX
+  name: 07 - Fetch species sprite from catalog imageUrl
   type: http
   seq: 7
 }
 
 get {
-  url: {{baseUrl}}{{firstImagePath}}
+  url: {{firstImageUrl}}
   body: none
   auth: none
 }
 
 tests {
-  test("species sprite is served by NGINX through Traefik", function () {
+  test("species sprite is served via the catalog imageUrl link through Traefik", function () {
     expect(res.getStatus()).to.equal(200);
     expect(String(res.getHeader("content-type"))).to.include("image/svg+xml");
     expect(String(res.getHeader("cache-control"))).to.include("immutable");

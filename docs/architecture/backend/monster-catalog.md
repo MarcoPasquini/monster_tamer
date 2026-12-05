@@ -4,18 +4,18 @@
 
 The **Monster Catalog** service (`backend/services/monster-catalog`, Maven artifact `monster-catalog-service`) is the authoritative source of global, immutable game definitions for:
 
-1. **Monster species**: stable identifiers, codes, names, elemental types, descriptions, static image asset paths, base statistics (`baseHp`, `baseAttack`, `baseSpeed`), and assigned abilities.
+1. **Monster species**: stable identifiers, codes, names, elemental types, descriptions, logical asset keys resolved to public `imageUrl` links at the REST boundary, base statistics (`baseHp`, `baseAttack`, `baseSpeed`), and assigned abilities.
 2. **Abilities**: the full set of monster abilities, each carrying its own elemental type (`ElementType`), base `power`, `accuracy`, and description.
 3. **Type effectiveness matrix**: the complete matrix of `(attackingType, defendingType) -> multiplier` matchups used during encounters.
 
 Following the domain vocabulary, **species** denote global catalog templates served via `/api/v1/catalog/species`, whereas **monsters** denote player-owned or battle-active instances managed by `collection-team-service` and `encounter-service`.
 
-## Static image storage design
+## Static image ownership & URL resolution design
 
-Images are **not** stored as PostgreSQL BLOBs or embedded data URIs.
-Instead they are stored under `frontend/public/species/<slug>.svg` and bundled by Vite into NGINX's static document root (`/usr/share/nginx/html/species/<slug>.svg`).
+Images are **not** stored as PostgreSQL BLOBs, embedded data URIs, or coupled to the React `frontend/` bundle.
+Instead they are owned directly by `monster-catalog-service` under `src/main/resources/catalog-assets/species/<slug>.svg` and served read-only via `GET /api/v1/catalog/assets/species/{fileName}` with `Cache-Control: public, max-age=31536000, immutable` behind Traefik.
 
-NGINX serves `.svg` files directly with `Cache-Control: public, immutable` (`expires 1y`) behind Traefik and PostgreSQL (`monster_catalog.monster_species.image_path`) stores only the verified relative asset path (such as `/species/pyrokit.svg`), guarded by both a domain invariant and a PostgreSQL `CHECK` constraint (`^/species/[a-z0-9-]+\.(svg|png|webp)$`).
+PostgreSQL (`monster_catalog.monster_species.image_key`) and the domain/application layers store only the environment-independent logical asset key (such as `species/pyrokit.svg`), guarded by both a domain invariant and a PostgreSQL `CHECK` constraint (`^species/[a-z0-9-]+\.(svg|png|webp)$`). At the inbound REST adapter boundary, `CatalogRestMapper` combines `catalog.assets.base-url` (`CATALOG_ASSETS_BASE_URL`, defaulting in Compose to `${IAM_JWT_ISSUER}/api/v1/catalog/assets`) with `imageKey` to emit a complete `imageUrl` link (e.g. `https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg`). Changing the public domain or migrating sprites to an external CDN / object store requires only updating `CATALOG_ASSETS_BASE_URL`.
 
 ## Package structure (Clean Architecture)
 
@@ -47,6 +47,7 @@ it.uni.monstertamer.catalog/
 │       └── ListSpeciesUseCase.kt
 └── adapter/
     ├── inbound/rest/
+    │   ├── CatalogAssetResource.kt
     │   ├── CatalogResource.kt
     │   ├── dto/CatalogDtos.kt
     │   ├── error/
@@ -55,17 +56,18 @@ it.uni.monstertamer.catalog/
     │   │   ├── CorrelationIdFilter.kt
     │   │   └── ProblemResponses.kt
     │   └── mapper/CatalogRestMapper.kt
-    └── outbound/persistence/
-        ├── entity/
-        │   ├── AbilityJpaEntity.kt
-        │   ├── MonsterSpeciesJpaEntity.kt
-        │   ├── SpeciesAbilityJpaEntity.kt
-        │   └── TypeEffectivenessJpaEntity.kt
-        ├── mapper/CatalogPersistenceMapper.kt
-        └── repository/
-            ├── JpaAbilityRepository.kt
-            ├── JpaSpeciesRepository.kt
-            └── JpaTypeEffectivenessRepository.kt
+    ├── outbound/persistence/
+    │   ├── entity/
+    │   │   ├── AbilityJpaEntity.kt
+    │   │   ├── MonsterSpeciesJpaEntity.kt
+    │   │   ├── SpeciesAbilityJpaEntity.kt
+    │   │   └── TypeEffectivenessJpaEntity.kt
+    │   ├── mapper/CatalogPersistenceMapper.kt
+    │   └── repository/
+    │       ├── JpaAbilityRepository.kt
+    │       ├── JpaSpeciesRepository.kt
+    │       └── JpaTypeEffectivenessRepository.kt
+    └── (wired with config/CatalogAssetsConfiguration.kt)
 ```
 
 Dependencies strictly point inward:
@@ -85,6 +87,7 @@ Flyway owns schema creation and seeding under `src/main/resources/db/migration/`
   - **21 abilities** (3 per type) with power (`40..85`) and accuracy (`85..100`).
   - **12 species** (`pyrokit`, `ignisaur`, `aquafin`, `abysshell`, `sproutling`, `bramblehorn`, `voltclaw`, `sparkwing`, `terragolem`, `pebblor`, `frostlynx`, `puffpaw`), each linked to 4 ordered abilities (primary-type moves + cross-type coverage).
   - **49 type-effectiveness entries** (`7 x 7`) with multipliers `0.50` (not very effective), `1.00` (neutral), and `2.00` (super effective).
+- `V3__migrate_species_image_path_to_image_key.sql` migrates `monster_species.image_path` (`/species/<slug>.svg`) to `image_key` (`species/<slug>.svg`) and enforces `chk_monster_species_image_key`.
 
 The schema is as follow:
 
@@ -97,7 +100,7 @@ The schema is as follow:
 | UQ  name         VARCHAR(100) NOT NULL      |
 | IDX element_type VARCHAR(16)  NOT NULL      |  chk: ElementType enum
 |     description  VARCHAR(500) NOT NULL      |
-|     image_path   VARCHAR(255) NOT NULL      |  chk: ^/species/[a-z0-9-]+\.(svg|png|webp)$
+|     image_key    VARCHAR(255) NOT NULL      |  chk: ^species/[a-z0-9-]+\.(svg|png|webp)$
 |     base_hp      INTEGER      NOT NULL      |  chk: > 0
 |     base_attack  INTEGER      NOT NULL      |  chk: > 0
 |     base_speed   INTEGER      NOT NULL      |  chk: > 0
@@ -153,15 +156,16 @@ Using `NUMERIC(4, 2)` in PostgreSQL mapped to `BigDecimal` in JPA and validated 
 
 ## REST endpoints & security
 
-All routes are mounted under `/api/v1/catalog`, forwarded unchanged by Traefik, and protected by RS256 JWT validation (via IAM's JWKS endpoint) plus `CatalogScopeFilter` requiring the `game:read` scope:
+All routes are mounted under `/api/v1/catalog` and forwarded unchanged by Traefik. Catalog data endpoints require RS256 JWT validation (via IAM's JWKS endpoint) plus `CatalogScopeFilter` enforcing the `game:read` scope, while static species sprites under `/api/v1/catalog/assets/species/{fileName}` are publicly readable (`GET`) so browser `<img>` tags and external caches can fetch immutable sprites without bearer headers:
 
-| Method & Path | Query / Path Parameters | Success Response | Error Cases (`application/problem+json`) |
-|---|---|---|---|
-| `GET /api/v1/catalog/species` | `type` (optional `ElementType`), `name` (optional substring) | `200` `SpeciesCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403 INSUFFICIENT_SCOPE` |
-| `GET /api/v1/catalog/species/{speciesId}` | `speciesId` (UUID) | `200` `SpeciesResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 SPECIES_NOT_FOUND` |
-| `GET /api/v1/catalog/abilities` | `type` (optional `ElementType`) | `200` `AbilityCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
-| `GET /api/v1/catalog/abilities/{abilityId}` | `abilityId` (UUID) | `200` `AbilityResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 ABILITY_NOT_FOUND` |
-| `GET /api/v1/catalog/type-effectiveness` | `attackingType`, `defendingType` (both optional) | `200` `TypeEffectivenessResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
+| Method & Path | Query / Path Parameters | Auth | Success Response | Error Cases (`application/problem+json`) |
+|---|---|---|---|---|
+| `GET /api/v1/catalog/species` | `type` (optional `ElementType`), `name` (optional substring) | Bearer JWT (`game:read`) | `200` `SpeciesCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403 INSUFFICIENT_SCOPE` |
+| `GET /api/v1/catalog/species/{speciesId}` | `speciesId` (UUID) | Bearer JWT (`game:read`) | `200` `SpeciesResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 SPECIES_NOT_FOUND` |
+| `GET /api/v1/catalog/assets/species/{fileName}` | `fileName` (`<slug>.(svg\|png\|webp)`) | Public (`GET`) | `200` binary sprite (`image/svg+xml`, `immutable`) | `400 VALIDATION_FAILED`, `404 RESOURCE_NOT_FOUND` |
+| `GET /api/v1/catalog/abilities` | `type` (optional `ElementType`) | Bearer JWT (`game:read`) | `200` `AbilityCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
+| `GET /api/v1/catalog/abilities/{abilityId}` | `abilityId` (UUID) | Bearer JWT (`game:read`) | `200` `AbilityResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 ABILITY_NOT_FOUND` |
+| `GET /api/v1/catalog/type-effectiveness` | `attackingType`, `defendingType` (both optional) | Bearer JWT (`game:read`) | `200` `TypeEffectivenessResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
 
 Observability & contract endpoints exposed internally on HTTPS port `8443`:
 
@@ -202,18 +206,18 @@ Design properties:
   - `MonsterStatScalingPolicyTest`: verifies level-1 identity, deterministic reference scaling across levels 1–100, strict monotonicity across archetypes, repeatability, and invalid-bound rejection.
   - `MonsterStatsArchitectureTest`: ArchUnit rule proving zero Quarkus, Jakarta, Hibernate, Jackson, or JDBC dependencies.
 - **Catalog domain & application unit tests** (`backend/services/monster-catalog`):
-  - `CatalogDomainModelsTest` & `TypeEffectivenessMatrixTest`: fast framework-free unit tests validating domain invariants (image path restrictions, non-empty distinct abilities, positive stats, accuracy bounds, complete 7×7 matrix).
+  - `CatalogDomainModelsTest` & `TypeEffectivenessMatrixTest`: fast framework-free unit tests validating domain invariants (logical `imageKey` restrictions, non-empty distinct abilities, positive stats, accuracy bounds, complete 7×7 matrix).
   - `CatalogUseCasesTest`: verifies filtering, normalization, not-found exceptions, and validation errors against in-memory fake repositories.
 - **Clean Architecture enforcement** (`CatalogArchitectureTest`):
   - ArchUnit checks verifying domain purity, application isolation from adapters/JPA/REST/Jackson, and no cross-calls between REST and persistence packages.
 - **PostgreSQL & Flyway integration tests** (`CatalogPersistenceTest`, `@QuarkusTest`):
-  - Boots a real disposable PostgreSQL 18 container via Testcontainers, applies `V1` and `V2` Flyway migrations, verifies Hibernate schema validation, verifies all 12 species / 21 abilities / 49 effectiveness entries, checks cross-module `MonsterStatScalingPolicy` compatibility across all seeded species, and asserts PostgreSQL `CHECK`/`UNIQUE` constraint rejections.
+  - Boots a real disposable PostgreSQL 18 container via Testcontainers, applies `V1`, `V2`, and `V3` Flyway migrations, verifies Hibernate schema validation, verifies all 12 species / 21 abilities / 49 effectiveness entries, checks cross-module `MonsterStatScalingPolicy` compatibility across all seeded species, and asserts PostgreSQL `CHECK`/`UNIQUE` constraint rejections.
 - **REST, JWT Security, OpenAPI & Static Asset integration tests** (`CatalogApiTest`, `@QuarkusTest`):
-  - Exercises every REST endpoint with RestAssured for valid queries, filters, `LIKE` wildcard escaping, `400 VALIDATION_FAILED`, `404 SPECIES_NOT_FOUND` / `ABILITY_NOT_FOUND`, `401` (missing, malformed, expired, wrong-issuer, wrong-audience, tampered RS256 JWTs), `403 INSUFFICIENT_SCOPE` (`game:read` required), OpenAPI/health/metrics exposure, and verifies every species `imagePath` corresponds to an existing file in `frontend/public/species/`.
+  - Exercises every REST endpoint with RestAssured for valid queries, filters, `LIKE` wildcard escaping, `400 VALIDATION_FAILED`, `404 SPECIES_NOT_FOUND` / `ABILITY_NOT_FOUND` / `RESOURCE_NOT_FOUND`, `401` (missing, malformed, expired, wrong-issuer, wrong-audience, tampered RS256 JWTs), `403 INSUFFICIENT_SCOPE` (`game:read` required), OpenAPI/health/metrics exposure, and fetches every species `imageUrl` over HTTP to verify self-contained SVG delivery and immutable caching headers.
 - **Packaged artifact integration test** (`CatalogPackagedIT`, `@QuarkusIntegrationTest`):
-  - Runs via Maven Failsafe against the built `quarkus-run.jar` and disposable PostgreSQL container.
+  - Runs via Maven Failsafe against the built `quarkus-run.jar` and disposable PostgreSQL container, including HTTP retrieval of the packaged species `imageUrl`.
 - **Full-stack Gateway + NGINX + PostgreSQL + IAM smoke & Bruno tests**:
-  - `infra/scripts/smoke-test.sh` and `docs/bruno/monster-tamer-catalog/` verify OAuth PKCE token retrieval, Traefik HTTPS routing (`/api/v1/catalog/*`), Problem Details error payloads, and NGINX static delivery of `/species/*.svg`.
+  - `infra/scripts/smoke-test.sh` and `docs/bruno/monster-tamer-catalog/` verify OAuth PKCE token retrieval, Traefik HTTPS routing (`/api/v1/catalog/*`), Problem Details error payloads, and species sprite delivery via the `imageUrl` links returned by Monster Catalog.
 
 ### Running the tests
 

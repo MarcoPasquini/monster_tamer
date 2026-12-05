@@ -22,5 +22,5 @@ docs {
 
   ## Flow
 
-  Requests 01–04 obtain an authenticated IAM JWT with `game:read`. Requests 05–16 verify valid and invalid inputs across `/api/v1/catalog/species`, `/api/v1/catalog/species/{speciesId}`, `/api/v1/catalog/abilities`, `/api/v1/catalog/abilities/{abilityId}`, `/api/v1/catalog/type-effectiveness`, and static NGINX image delivery under `/species/*.svg`.
+  Requests 01–04 obtain an authenticated IAM JWT with `game:read`. Requests 05–16 verify valid and invalid inputs across `/api/v1/catalog/species`, `/api/v1/catalog/species/{speciesId}`, `/api/v1/catalog/abilities`, `/api/v1/catalog/abilities/{abilityId}`, `/api/v1/catalog/type-effectiveness`, and public species sprite delivery via the `imageUrl` link returned by Monster Catalog (`/api/v1/catalog/assets/species/*.svg`).
 }

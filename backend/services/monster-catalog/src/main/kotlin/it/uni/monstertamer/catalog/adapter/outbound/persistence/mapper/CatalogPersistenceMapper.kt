@@ -25,7 +25,7 @@ object CatalogPersistenceMapper {
         name = entity.name,
         type = entity.elementType,
         description = entity.description,
-        imagePath = entity.imagePath,
+        imageKey = entity.imageKey,
         baseStats = SpeciesStats(
             hp = entity.baseHp,
             attack = entity.baseAttack,

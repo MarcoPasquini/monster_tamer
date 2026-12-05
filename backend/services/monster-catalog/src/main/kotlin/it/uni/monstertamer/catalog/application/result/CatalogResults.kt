@@ -49,7 +49,7 @@ data class SpeciesResult(
     val name: String,
     val type: ElementType,
     val description: String,
-    val imagePath: String,
+    val imageKey: String,
     val baseStats: SpeciesStatsResult,
     val abilities: List<AbilityResult>,
 ) {
@@ -60,7 +60,7 @@ data class SpeciesResult(
             name = species.name,
             type = species.type,
             description = species.description,
-            imagePath = species.imagePath,
+            imageKey = species.imageKey,
             baseStats = SpeciesStatsResult.from(species.baseStats),
             abilities = species.abilities.map(AbilityResult::from),
         )

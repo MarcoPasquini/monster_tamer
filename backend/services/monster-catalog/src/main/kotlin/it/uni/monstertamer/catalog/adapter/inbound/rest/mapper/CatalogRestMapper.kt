@@ -14,16 +14,16 @@ import it.uni.monstertamer.catalog.application.result.SpeciesResult
 import it.uni.monstertamer.catalog.application.result.TypeEffectivenessResult
 
 object CatalogRestMapper {
-    fun toResponse(result: SpeciesCatalogResult): SpeciesCatalogResponse =
-        SpeciesCatalogResponse(species = result.species.map(::toResponse))
+    fun toResponse(result: SpeciesCatalogResult, assetsBaseUrl: String): SpeciesCatalogResponse =
+        SpeciesCatalogResponse(species = result.species.map { toResponse(it, assetsBaseUrl) })
 
-    fun toResponse(result: SpeciesResult): SpeciesResponse = SpeciesResponse(
+    fun toResponse(result: SpeciesResult, assetsBaseUrl: String): SpeciesResponse = SpeciesResponse(
         id = result.id.toString(),
         code = result.code,
         name = result.name,
         type = result.type.name,
         description = result.description,
-        imagePath = result.imagePath,
+        imageUrl = resolveAssetUrl(assetsBaseUrl, result.imageKey),
         baseStats = SpeciesStatsResponse(
             hp = result.baseStats.hp,
             attack = result.baseStats.attack,
@@ -31,6 +31,12 @@ object CatalogRestMapper {
         ),
         abilities = result.abilities.map(::toResponse),
     )
+
+    fun resolveAssetUrl(assetsBaseUrl: String, assetKey: String): String {
+        val normalizedBase = assetsBaseUrl.trim().trimEnd('/')
+        val normalizedKey = assetKey.trim().trimStart('/')
+        return "$normalizedBase/$normalizedKey"
+    }
 
     fun toResponse(result: AbilityCatalogResult): AbilityCatalogResponse =
         AbilityCatalogResponse(abilities = result.abilities.map(::toResponse))

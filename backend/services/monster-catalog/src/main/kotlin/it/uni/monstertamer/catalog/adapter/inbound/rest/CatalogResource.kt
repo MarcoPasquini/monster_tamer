@@ -17,6 +17,7 @@ import it.uni.monstertamer.catalog.application.usecase.GetSpeciesByIdUseCase
 import it.uni.monstertamer.catalog.application.usecase.GetTypeEffectivenessUseCase
 import it.uni.monstertamer.catalog.application.usecase.ListAbilitiesUseCase
 import it.uni.monstertamer.catalog.application.usecase.ListSpeciesUseCase
+import it.uni.monstertamer.catalog.config.CatalogAssetsConfiguration
 import it.uni.monstertamer.catalog.domain.exception.DomainValidationException
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
@@ -36,6 +37,7 @@ class CatalogResource(
     private val listAbilities: ListAbilitiesUseCase,
     private val getAbilityById: GetAbilityByIdUseCase,
     private val getTypeEffectiveness: GetTypeEffectivenessUseCase,
+    private val assetsConfig: CatalogAssetsConfiguration,
 ) {
     @GET
     @Path("/species")
@@ -44,13 +46,17 @@ class CatalogResource(
         @QueryParam("type") type: String? = null,
         @Parameter(description = "Optional case-insensitive name or code filter", required = false)
         @QueryParam("name") name: String? = null,
-    ): SpeciesCatalogResponse =
-        CatalogRestMapper.toResponse(listSpecies.execute(ListSpeciesQuery(type = type, name = name)))
+    ): SpeciesCatalogResponse = CatalogRestMapper.toResponse(
+        listSpecies.execute(ListSpeciesQuery(type = type, name = name)),
+        assetsConfig.baseUrl(),
+    )
 
     @GET
     @Path("/species/{speciesId}")
-    fun getSpecies(@PathParam("speciesId") speciesId: String): SpeciesResponse =
-        CatalogRestMapper.toResponse(getSpeciesById.execute(GetSpeciesByIdQuery(parseUuid(speciesId, "speciesId"))))
+    fun getSpecies(@PathParam("speciesId") speciesId: String): SpeciesResponse = CatalogRestMapper.toResponse(
+        getSpeciesById.execute(GetSpeciesByIdQuery(parseUuid(speciesId, "speciesId"))),
+        assetsConfig.baseUrl(),
+    )
 
     @GET
     @Path("/abilities")

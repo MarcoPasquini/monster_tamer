@@ -40,7 +40,7 @@ class CatalogPersistenceTest {
         assertEquals(ElementType.entries.toSet(), species.map { it.type }.toSet())
         species.forEach { entry ->
             assertTrue(entry.abilities.size == 4, "Expected 4 abilities for ${entry.code}")
-            assertTrue(entry.imagePath.startsWith("/species/"))
+            assertEquals("species/${entry.code}.svg", entry.imageKey)
         }
 
         val abilities = abilityRepository.findAll()
@@ -77,11 +77,11 @@ class CatalogPersistenceTest {
     }
 
     @Test
-    fun `postgresql constraints enforce image paths positive stats unique codes and multipliers`() {
+    fun `postgresql constraints enforce image keys positive stats unique codes and multipliers`() {
         assertConstraintFailure(
             """
             INSERT INTO monster_catalog.monster_species
-                (id, code, name, element_type, description, image_path, base_hp, base_attack, base_speed)
+                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
             VALUES
                 ('${UUID.randomUUID()}', 'bad-image', 'Bad Image', 'FIRE', 'Desc', 'https://evil.test/a.png', 50, 10, 10)
             """.trimIndent(),
@@ -89,17 +89,25 @@ class CatalogPersistenceTest {
         assertConstraintFailure(
             """
             INSERT INTO monster_catalog.monster_species
-                (id, code, name, element_type, description, image_path, base_hp, base_attack, base_speed)
+                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
             VALUES
-                ('${UUID.randomUUID()}', 'zero-hp', 'Zero HP', 'FIRE', 'Desc', '/species/pyrokit.svg', 0, 10, 10)
+                ('${UUID.randomUUID()}', 'leading-slash', 'Leading Slash', 'FIRE', 'Desc', '/species/pyrokit.svg', 50, 10, 10)
             """.trimIndent(),
         )
         assertConstraintFailure(
             """
             INSERT INTO monster_catalog.monster_species
-                (id, code, name, element_type, description, image_path, base_hp, base_attack, base_speed)
+                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
             VALUES
-                ('${UUID.randomUUID()}', 'pyrokit', 'Duplicate Code', 'FIRE', 'Desc', '/species/pyrokit.svg', 80, 10, 10)
+                ('${UUID.randomUUID()}', 'zero-hp', 'Zero HP', 'FIRE', 'Desc', 'species/pyrokit.svg', 0, 10, 10)
+            """.trimIndent(),
+        )
+        assertConstraintFailure(
+            """
+            INSERT INTO monster_catalog.monster_species
+                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
+            VALUES
+                ('${UUID.randomUUID()}', 'pyrokit', 'Duplicate Code', 'FIRE', 'Desc', 'species/pyrokit.svg', 80, 10, 10)
             """.trimIndent(),
         )
         assertConstraintFailure(
