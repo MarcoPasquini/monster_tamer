@@ -1,0 +1,120 @@
+# Monster Tamers agent guide
+
+These instructions apply to the whole repository. Check for a more specific `AGENTS.md` before editing a subdirectory. Keep this file and the skills under `.agents/skills` current when the conventions they describe change.
+
+## Start with the right context
+
+Load the relevant project skill before implementing or reviewing:
+
+| Skill | Use it for |
+| --- | --- |
+| `project-context` | Product scope, story IDs, implemented versus planned behavior, documentation ownership |
+| `backend-architecture` | Service boundaries, DDD, BFF/gateway behavior, persistence, security, workflows, events |
+| `kotlin-quarkus-conventions` | Backend files, packages, Kotlin style, REST contracts, migrations, backend tests |
+| `frontend-react-ui` | React/TypeScript structure, state, routing, API access, visual design, accessibility, Three.js |
+| `pr-review` | Reviewing a diff, preparing a PR, reporting findings, deciding whether a change is ready |
+
+Read the referenced architecture document before a non-trivial change. Do not treat a summary in a skill as permission to ignore the detailed contract.
+
+## Know what exists
+
+Currently implemented deployables/libraries are:
+
+- `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE, JWT/JWKS, refresh rotation and logout.
+- `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
+- `backend/libs/monster-stats`: pure-Kotlin deterministic stat scaling.
+- `backend/game-bff`: stateless JWT/API baseline; game aggregation is not implemented yet.
+- `frontend`: React SPA with the authentication flow.
+- `infra`, `compose.yaml`: PostgreSQL, Traefik, NGINX/frontend and the current backend stack.
+
+Player Profile, Collection & Team, Encounter, Economy & Progression and Encounter History are target services, not existing implementations. RabbitMQ workflows, Redis, social sign-on and BFF game aggregation are also planned, not current behavior. Update this section when implementation status changes.
+
+Do not scaffold the entire roadmap, add a service, or expose a planned endpoint merely because it appears in the architecture docs. Implement the requested slice and make unimplemented behavior explicit.
+
+## Non-negotiable boundaries
+
+- The backend is authoritative for identity, ownership, HP, levels, coins, teams, encounter actions, outcomes and rewards. Frontend validation and animation only improve feedback.
+- Each domain service owns its model, schema, migrations and business rules. Never query or write another service's tables, share JPA entities, or create cross-schema foreign keys.
+- Dependencies point inward: `adapter`/`config` -> `application` -> `domain`. Domain code is framework-free. Application code may use CDI and `@Transactional`, but not concrete adapters, REST DTOs or JPA entities.
+- The Game BFF composes screen queries only. It owns no business state, publishes no domain events, and never hides mutations behind `GET`.
+- Traefik is the only public entry point. NGINX serves static assets and SPA fallback. Neither contains game rules.
+- Every resource server validates JWT signature, issuer, audience, time claims and required scope, then enforces ownership using verified claims. Route guards and network location are not authorization.
+- Access and refresh tokens stay in browser memory. Never put bearer credentials in `localStorage`, URLs, logs, analytics or committed configuration.
+- PostgreSQL is authoritative. Redis, if introduced, is disposable and reconstructible. RabbitMQ delivery is at least once; use outboxes and idempotent consumers rather than claiming exactly-once delivery.
+- Retried mutations require an idempotency key, command ID or natural operation key. A timeout has an unknown outcome; never compensate as though it proved a remote failure.
+- Keep secrets, private keys, generated certificates, local data and build output out of Git. Never print secret values while debugging or testing.
+
+## How to make a change
+
+1. Restate the requested behavior and identify the user story, owning service/feature and affected contracts.
+2. Inspect the nearest existing implementation and tests. Follow its established patterns instead of importing a generic template.
+3. Make the smallest coherent change. Preserve unrelated user edits and do not fix unrelated failures.
+4. Confirm dependencies in the manifest and lockfile before using them. Do not add a library just because an architecture document recommends it or it is commonly available.
+5. Keep web DTOs, application models, domain objects, persistence entities and UI/scene models separate where those layers exist.
+6. Add or update tests at the level that proves the behavior: pure unit tests for rules, real infrastructure tests for constraints/transactions, and end-to-end checks for cross-service behavior.
+7. Update affected documentation, OpenAPI snapshots, Bruno requests and generated files in the same change. Remove comments and instructions that describe old behavior.
+8. Run the relevant checks, inspect the final diff and report any unverified behavior plainly.
+
+Prefer a few meaningful files over preemptive empty packages, one-use interfaces, generic `common` modules, catch-all utilities or speculative configuration. An exception to an established convention needs a documented reason in the affected area.
+
+## Repository and naming quick reference
+
+- Maven modules live under `backend/services`, `backend/game-bff` and `backend/libs`; use the canonical artifact/package/schema names in `docs/architecture/backend/conventions.md`.
+- Backend source uses `src/main/kotlin` and `src/test/kotlin`. Migrations belong to the owning service under `src/main/resources/db/migration`.
+- Frontend routes live in `frontend/src/routes`; business features live in `frontend/src/features/<feature>`; reusable primitives live in `frontend/src/components/ui`.
+- Frontend TypeScript/TSX filenames use `kebab-case`; React components and types use `PascalCase`; functions and variables use `camelCase`.
+- Kotlin files normally match their primary class (`StartEncounterUseCase.kt`); closely related small DTO/result groups may retain the existing grouped-file pattern.
+- Architecture docs and SQL migrations use the established `kebab-case` and `V<n>__snake_case.sql` conventions respectively.
+- Do not hand-edit `frontend/src/routeTree.gen.ts`. After route changes, regenerate it with `cd frontend && bun run generate-routes` and include the tracked result.
+
+## Documentation impact map
+
+Use `docs/architecture/README.md` for the complete ownership matrix. At minimum:
+
+- Service/model ownership: update `overview/services.md`, `backend/domain-model.md` and affected workflows.
+- Packages/dependencies: update `backend/clean-architecture.md`, `backend/conventions.md` and architecture tests.
+- Public routes/aggregation: update `edge/edge.md`, `overview/technical.md`, `backend/conventions.md`, OpenAPI and affected client code.
+- Workflow/event/idempotency changes: update `workflows/workflows.md`, `backend/persistence.md` and relevant service/verification docs.
+- Product scope or acceptance criteria: update `docs/User_Stories.md` and any architecture status that references it.
+- Implemented status or startup/test commands: update `README.md` and the current-state section above.
+
+`docs/User_Stories.md` contains a later “Backlog di prodotto realistico” section that reuses story IDs for different titles. Use the detailed first backlog for acceptance criteria and always pair a story ID with its title when ambiguity matters.
+
+## Verification
+
+Run from the repository root unless noted otherwise. Select the checks that cover the actual change; do not claim unrun checks passed.
+
+```bash
+# Complete backend gate
+./mvnw -B -ntp clean verify
+
+# Focused backend examples
+./mvnw -B -ntp -pl backend/services/iam test
+./mvnw -B -ntp -pl backend/services/monster-catalog verify
+./mvnw -B -ntp -pl backend/libs/monster-stats verify
+./mvnw -B -ntp -pl backend/game-bff test
+
+# Frontend gate
+cd frontend
+bun install --frozen-lockfile
+bun run check
+bun run typecheck
+bun test
+bun run build
+
+# Infrastructure and production-like smoke path
+cd ..
+docker compose config --quiet
+./infra/scripts/smoke-test.sh
+```
+
+The smoke test requires the generated local secrets and running Compose stack; see `README.md`. Use the CI commands in `.github/workflows/ci.yml` for ShellCheck/Hadolint when shell scripts or Dockerfiles change. Changes to initialization, encounters or settlement require the critical end-to-end path in `docs/architecture/verification/verification.md`, not compilation alone.
+
+For documentation/skill-only changes, validate Markdown links and skill frontmatter, run `git diff --check`, and inspect the rendered structure. A full application build is not evidence that documentation is correct.
+
+## Review and delivery
+
+- Keep branches and PRs focused. Use concise imperative commits with the repository's conventional prefixes (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`) where applicable.
+- Follow `pr-review` for reviews and complete `.github/pull_request_template.md` when authoring a PR. Include story IDs/titles, architecture impact, exact verification and UI evidence where relevant.
+- Do not open a PR, merge, deploy, rotate secrets or delete data unless the user asked for that action. Never use `docker compose down -v` for ordinary cleanup.
+- A PR must not conceal known failures or partial implementation. State blockers and residual risk instead of calling the work complete.
