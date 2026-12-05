@@ -83,8 +83,9 @@ assert len(species) == 12
 pyrokit = next((s for s in species if s["code"] == "pyrokit"), None)
 assert pyrokit is not None
 expected_url = f"{base_url}/api/v1/catalog/assets/species/pyrokit.svg"
-assert pyrokit["imageUrl"] == expected_url, f"Expected {expected_url}, got {pyrokit[\"imageUrl\"]}"
-print(pyrokit["imageUrl"])
+actual_url = pyrokit["imageUrl"]
+assert actual_url == expected_url, f"Expected {expected_url}, got {actual_url}"
+print(actual_url)
 ' "$BASE_URL" < "$TEMP_DIR/species.json")"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
