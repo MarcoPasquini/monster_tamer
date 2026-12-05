@@ -264,6 +264,26 @@ body {
 	animation: signal-pulse 2.8s steps(2, end) infinite;
 }
 
+@keyframes catalog-scan {
+	from {
+		top: 0;
+	}
+	to {
+		top: 100%;
+	}
+}
+
+.catalog-card-scan {
+	animation: catalog-scan 1.8s steps(12, end) infinite;
+}
+
+.catalog-detail-grid {
+	background-image:
+		linear-gradient(to right, var(--species-accent) 1px, transparent 1px),
+		linear-gradient(to bottom, var(--species-accent) 1px, transparent 1px);
+	background-size: 32px 32px;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.auth-enter,
 	.instrument-contours,
@@ -274,7 +294,8 @@ body {
 		animation: none;
 	}
 
-	.instrument-scan {
+	.instrument-scan,
+	.catalog-card-scan {
 		display: none;
 	}
 
