@@ -7,7 +7,7 @@ COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
 COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/game-bff/src backend/game-bff/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl backend/game-bff -am -Dmaven.test.skip=true package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/game-bff -am -Dmaven.test.skip=true package
 
 FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
 USER root

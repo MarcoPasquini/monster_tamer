@@ -8,7 +8,7 @@ COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/p
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/libs/monster-stats/src backend/libs/monster-stats/src
 COPY backend/services/monster-catalog/src backend/services/monster-catalog/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl backend/services/monster-catalog -am -Dmaven.test.skip=true package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/monster-catalog -am -Dmaven.test.skip=true package
 
 FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
 USER root
