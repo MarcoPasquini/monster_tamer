@@ -18,7 +18,7 @@ Prima di uno scontro puoi:
 - Fare acquisti per i mostri di pozioni di tre livelli (con quantità di vita fissa, non percentuale), quindi curarli, e di potenziamenti (ovvero far salire di un livello un mostro), con un prezzo incrementale in base al livello. No inventario, acquisti funzionano subito e non si ha interfaccia di negozio, ma effettuati su inventario mostri posseduti.
 - Scegliere la squadra, ovvero 3 mostri da tutti quelli che un giocatore possiede.
 
-Si sceglie un mostro da affrontare. Il mostro può essere scelto tra 3 possibili (generati casualmente), sulla base del tipo/statistiche del mostro avversario, ma livello rimane uguale e livello è 1-armonica dei livelli della tua squadra + un threshold in un range.
+Si consulta il mostro selvaggio da affrontare: viene generato casualmente 1 mostro avversario (con specie e threshold bloccate fino all'avvio dello scontro per evitare reroll gratuiti), mostrando tipo, abilità e statistiche scalate; il livello è pari alla media 1-armonica arrotondata dei livelli della tua squadra + una threshold nel range configurato (`[0..+2]`).
 
 ## Encounter (Scontro)
 

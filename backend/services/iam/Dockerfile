@@ -6,6 +6,7 @@ COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
 COPY backend/libs/service-auth/pom.xml backend/libs/service-auth/pom.xml
 COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
 COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
+COPY backend/services/encounter/pom.xml backend/services/encounter/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/services/iam/src backend/services/iam/src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/iam -am -Dmaven.test.skip=true package

@@ -252,18 +252,18 @@ Encounter owns option generation.
 1. Authenticate the player and obtain the active team through the Collection gateway.
 2. Collection validates ownership, team size, uniqueness and monster health.
 3. Encounter snapshots or versions the team data needed to calculate opponent levels.
-4. `OpponentLevelPolicy` calculates the harmonic-mean team level plus the configured threshold according to game rules.
-5. Encounter obtains valid Catalog reference data and generates exactly three distinct opponent options using injected randomness.
-6. Encounter persists the options under one stable option-generation ID, player ID and associated team validation/version information.
-7. Encounter returns the generation ID and exactly three options.
+4. `OpponentLevelPolicy` calculates the rounded (`HALF_UP`) harmonic-mean team level plus the configured threshold (`[0..+2]`, clamped to `1..100`) according to game rules.
+5. Encounter obtains valid Catalog reference data and generates exactly one opponent option using injected randomness. To prevent free-reroll exploits that would bypass flight penalties, an unconsumed pending option locks the drawn species and threshold for that player until an encounter starts; if the player changes team monster levels during preparation, repeating option generation recomputes only the opponent's level and scaled stats against the new team levels.
+6. Encounter persists the option under one stable option-generation ID, player ID and associated team-level fingerprint.
+7. Encounter returns the generation ID and the single opponent option.
 
 Random values from Three.js or browser code are never accepted as authoritative opponent levels or outcomes.
 
 ## Starting an encounter
 
-1. The client sends the option-generation ID and selected opponent, plus an idempotency key.
-2. Encounter verifies ownership of the options, their validity and the selected opponent.
-3. Encounter revalidates the current active team with Collection. If relevant team state changed after option generation, return `409` and require refreshed/new options according to the contract.
+1. The client sends the option-generation ID (and optional selected opponent species ID), plus an idempotency key.
+2. Encounter verifies ownership of the option set, that no active encounter already exists for the player, and that the option set has not been consumed by a different start request.
+3. Encounter revalidates the current active team with Collection. If team monster levels changed after option generation, return `409` (`TEAM_CHANGED_SINCE_PREVIEW`) and require refreshing the preview option; healing HP or reordering slots with unchanged levels snapshots the latest HP and slot order.
 4. Encounter creates immutable team and opponent snapshots and initial battle state.
 5. Encounter persists the active encounter and start-operation result in one local transaction.
 6. Repeating the start request returns the same encounter rather than creating another one.

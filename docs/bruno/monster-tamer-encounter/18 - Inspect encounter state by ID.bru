@@ -1,0 +1,27 @@
+meta {
+  name: 18 - Inspect encounter state by ID
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/api/v1/encounters/{{encounterId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("authoritative encounter state is returned by ID", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().encounterId).to.equal(bru.getVar("encounterId"));
+    expect(res.getBody().teamMonsters).to.be.an("array").and.not.empty;
+  });
+}
+
+settings {
+  encodeUrl: true
+}

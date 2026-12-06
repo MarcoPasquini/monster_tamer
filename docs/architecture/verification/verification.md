@@ -55,7 +55,7 @@ Cover at least:
 
 Cover at least:
 
-- Exactly three opponent options are generated.
+- Exactly one locked opponent option is generated per pending preview, preventing free species/threshold rerolls while recomputing level if team levels change.
 - Harmonic-mean opponent-level calculation and threshold boundaries.
 - Deterministic damage and turn-order rules.
 - Legal and illegal attack/switch/flight transitions.
@@ -244,7 +244,7 @@ The essential browser/API journey is:
 3. Initialize the game with starter content.
 4. Claim the daily bonus.
 5. Save a valid team.
-6. Generate exactly three encounter options.
+6. Generate the single locked encounter option preview.
 7. Start an encounter.
 8. Execute an action.
 9. Simulate reconnect and recover the same authoritative encounter.
@@ -274,7 +274,7 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 | Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, `imageUrl` asset delivery & immutable caching, packaged JAR IT |
 | Monster Stats (shared library) | Deterministic level-scaling invariants (level-1 identity, strict monotonicity, bounds) and ArchUnit zero-framework isolation |
 | Collection & Team | Team invariants, ownership, monster progress, idempotent operation results |
-| Encounter | Battle rules, exactly three options, action versions, reconnection, outbox atomicity |
+| Encounter | Battle rules, locked single-opponent preview, action versions, reconnection, outbox atomicity |
 | Economy & Progression | Wallet/ledger atomicity, streaks, purchase compensation, settlement orchestration |
 | Encounter History | Final-event consumption, immutability, unique encounter ID, ownership queries |
 | Game BFF | Parallel query composition, partial failure, no business state or mutations |

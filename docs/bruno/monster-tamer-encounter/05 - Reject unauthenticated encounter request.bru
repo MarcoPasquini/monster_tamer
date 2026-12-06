@@ -1,0 +1,21 @@
+meta {
+  name: 05 - Reject unauthenticated encounter request
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/encounters/active
+  body: none
+  auth: none
+}
+
+tests {
+  test("unauthenticated encounter request returns 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

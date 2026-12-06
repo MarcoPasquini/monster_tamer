@@ -1,0 +1,26 @@
+meta {
+  name: 06 - Get active encounter when idle
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/encounters/active
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("returns 200 with active=false when no encounter is running", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().active).to.equal(false);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

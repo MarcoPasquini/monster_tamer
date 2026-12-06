@@ -1,0 +1,57 @@
+meta {
+  name: 12 - Start encounter from preview
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/encounters
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+  Idempotency-Key: {{startIdempotencyKey}}
+}
+
+body:json {
+  {
+    "optionGenerationId": "{{optionGenerationId}}"
+  }
+}
+
+script:pre-request {
+  const crypto = require("crypto");
+  bru.setVar("startIdempotencyKey", "start-" + crypto.randomUUID());
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    const body = res.getBody();
+    bru.setVar("encounterId", body.encounterId);
+    bru.setVar("encounterVersion", body.version);
+    const active = body.teamMonsters.find((m) => m.active);
+    if (active && active.abilities.length > 0) {
+      bru.setVar("activeAbilityId", active.abilities[0].id);
+    }
+  }
+}
+
+tests {
+  test("encounter starts in ACTIVE state at version 1", function () {
+    expect(res.getStatus()).to.equal(201);
+    const body = res.getBody();
+    expect(body.status).to.equal("ACTIVE");
+    expect(body.phase).to.equal("AWAITING_ACTION");
+    expect(body.version).to.equal(1);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

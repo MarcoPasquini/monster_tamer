@@ -32,7 +32,7 @@ The following terms have one intended meaning in backend documentation and code.
 | Ability | Global definition of an action available to one or more species. Owned by Monster Catalog. |
 | Owned monster | Progress-bearing monster instance belonging to a player. Owned by Collection & Team. |
 | Team | Ordered selection of one to three owned monsters eligible for gameplay. Owned by Collection & Team. |
-| Encounter option | One of exactly three opponent choices generated for a player and stable option-generation ID. |
+| Encounter option | The single locked opponent preview generated for a player and stable option-generation ID before battle start. |
 | Encounter | Authoritative battle lifecycle, participant snapshots, turn state and outcome. Owned by Encounter. |
 | Battle monster | Encounter-local combat state derived from an owned monster or opponent snapshot. It is not the roster entity. |
 | Encounter action | One accepted player command and its resulting state or state reference. |
@@ -193,7 +193,7 @@ Pure domain policies encapsulate complicated rules:
 - `DamageCalculator` calculates damage from authoritative snapshots and ability rules.
 - `TurnOrderPolicy` determines action order.
 - `OpponentLevelPolicy` applies the harmonic-mean rule and configured threshold.
-- Opponent selection logic chooses exactly three valid opponents.
+- Opponent selection logic chooses one valid opponent species and locks its species and threshold until an encounter starts so players cannot free-reroll matchups.
 
 Randomness is injected through an application/outbound port or policy parameter so domain tests can use deterministic values. Browser or Three.js randomness is never authoritative.
 

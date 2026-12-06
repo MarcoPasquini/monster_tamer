@@ -1,0 +1,722 @@
+---
+openapi: 3.1.0
+components:
+  schemas:
+    AbilitySnapshotResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    ActiveEncounterResponse:
+      type: object
+      required:
+      - active
+      - encounter
+      properties:
+        active:
+          type: boolean
+        encounter:
+          anyOf:
+          - $ref: "#/components/schemas/EncounterResponse"
+          - type: "null"
+    BattleMonsterResponse:
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - active
+      - abilities
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        active:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbilitySnapshotResponse"
+    EncounterActionLogResponse:
+      type: object
+      required:
+      - encounterId
+      - actions
+      properties:
+        encounterId:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordedActionItemResponse"
+    EncounterActionResponse:
+      type: object
+      required:
+      - commandId
+      - sequenceNumber
+      - actionAppliedAt
+      - turnSummary
+      - encounter
+      properties:
+        commandId:
+          type: string
+        sequenceNumber:
+          type: integer
+          format: int32
+        actionAppliedAt:
+          $ref: "#/components/schemas/Instant"
+        turnSummary:
+          $ref: "#/components/schemas/TurnSummaryResponse"
+        encounter:
+          $ref: "#/components/schemas/EncounterResponse"
+    EncounterOptionsResponse:
+      type: object
+      required:
+      - optionGenerationId
+      - playerId
+      - teamVersion
+      - teamHarmonicLevel
+      - options
+      - createdAt
+      - updatedAt
+      properties:
+        optionGenerationId:
+          type: string
+        playerId:
+          type: string
+        teamVersion:
+          type: integer
+          format: int64
+        teamHarmonicLevel:
+          type: integer
+          format: int32
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpponentOptionResponse"
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+    EncounterResponse:
+      type: object
+      required:
+      - encounterId
+      - playerId
+      - optionGenerationId
+      - status
+      - phase
+      - version
+      - turnNumber
+      - threshold
+      - activeMonsterId
+      - flightPenaltyMonsterId
+      - teamMonsters
+      - opponent
+      - lastTurnSummary
+      - immediateResult
+      - startedAt
+      - updatedAt
+      - completedAt
+      properties:
+        encounterId:
+          type: string
+        playerId:
+          type: string
+        optionGenerationId:
+          type: string
+        status:
+          type: string
+        phase:
+          type: string
+        version:
+          type: integer
+          format: int64
+        turnNumber:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        activeMonsterId:
+          type: string
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - "null"
+        teamMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/BattleMonsterResponse"
+        opponent:
+          $ref: "#/components/schemas/OpponentBattleResponse"
+        lastTurnSummary:
+          anyOf:
+          - $ref: "#/components/schemas/TurnSummaryResponse"
+          - type: "null"
+        immediateResult:
+          anyOf:
+          - $ref: "#/components/schemas/ImmediateOutcomeResponse"
+          - type: "null"
+        startedAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+        completedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    ExecuteActionRequest:
+      type: object
+      required:
+      - commandId
+      - expectedVersion
+      - type
+      properties:
+        commandId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+          maxLength: 64
+        expectedVersion:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 1
+        type:
+          type:
+          - string
+          - "null"
+          pattern: \S
+          maxLength: 32
+        abilityId:
+          type:
+          - string
+          - "null"
+          maxLength: 64
+        targetOwnedMonsterId:
+          type:
+          - string
+          - "null"
+          maxLength: 64
+    ImmediateOutcomeResponse:
+      type: object
+      required:
+      - outcome
+      - completedAt
+      - totalTurns
+      - threshold
+      - flightPenaltyMonsterId
+      - settlementQueued
+      properties:
+        outcome:
+          type: string
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - "null"
+        settlementQueued:
+          type: boolean
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    OpponentBattleResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbilitySnapshotResponse"
+    OpponentOptionResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbilitySnapshotResponse"
+    RecordedActionItemResponse:
+      type: object
+      required:
+      - sequenceNumber
+      - commandId
+      - actionType
+      - abilityId
+      - targetOwnedMonsterId
+      - turnSummary
+      - createdAt
+      properties:
+        sequenceNumber:
+          type: integer
+          format: int32
+        commandId:
+          type: string
+        actionType:
+          type: string
+        abilityId:
+          type:
+          - string
+          - "null"
+        targetOwnedMonsterId:
+          type:
+          - string
+          - "null"
+        turnSummary:
+          $ref: "#/components/schemas/TurnSummaryResponse"
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+    StartEncounterRequest:
+      type: object
+      required:
+      - optionGenerationId
+      properties:
+        optionGenerationId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+          maxLength: 64
+        selectedSpeciesId:
+          type:
+          - string
+          - "null"
+          maxLength: 64
+    TurnStepEventResponse:
+      type: object
+      required:
+      - stepType
+      properties:
+        stepType:
+          type: string
+        previousMonsterId:
+          type:
+          - string
+          - "null"
+        newActiveMonsterId:
+          type:
+          - string
+          - "null"
+        forced:
+          type:
+          - boolean
+          - "null"
+        actor:
+          type:
+          - string
+          - "null"
+        attackerMonsterId:
+          type:
+          - string
+          - "null"
+        attackerSpeciesId:
+          type:
+          - string
+          - "null"
+        abilityId:
+          type:
+          - string
+          - "null"
+        abilityName:
+          type:
+          - string
+          - "null"
+        abilityType:
+          type:
+          - string
+          - "null"
+        hit:
+          type:
+          - boolean
+          - "null"
+        damageDealt:
+          type:
+          - integer
+          - "null"
+          format: int32
+        effectivenessMultiplier:
+          type:
+          - number
+          - "null"
+          format: double
+        stabApplied:
+          type:
+          - boolean
+          - "null"
+        defenderRemainingHp:
+          type:
+          - integer
+          - "null"
+          format: int32
+        defenderKnockedOut:
+          type:
+          - boolean
+          - "null"
+        penaltyTriggered:
+          type:
+          - boolean
+          - "null"
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - "null"
+    TurnSummaryResponse:
+      type: object
+      required:
+      - sequenceNumber
+      - turnNumber
+      - actionType
+      - events
+      - resultingStatus
+      - resultingPhase
+      properties:
+        sequenceNumber:
+          type: integer
+          format: int32
+        turnNumber:
+          type: integer
+          format: int32
+        actionType:
+          type: string
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/TurnStepEventResponse"
+        resultingStatus:
+          type: string
+        resultingPhase:
+          type: string
+  securitySchemes:
+    SecurityScheme:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Authentication
+paths:
+  /api/v1/encounters:
+    post:
+      parameters:
+      - description: Required idempotency key preventing duplicate encounter starts
+        required: true
+        name: Idempotency-Key
+        in: header
+        schema:
+          type:
+          - string
+          - "null"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartEncounterRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Start
+      tags:
+      - Encounter Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/encounters/active:
+    get:
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActiveEncounterResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Active
+      tags:
+      - Encounter Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/encounters/options:
+    post:
+      parameters:
+      - description: Optional idempotency key for safe retries
+        required: false
+        name: Idempotency-Key
+        in: header
+        schema:
+          type:
+          - string
+          - "null"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterOptionsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Generate Options
+      tags:
+      - Encounter Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/encounters/{encounterId}:
+    get:
+      parameters:
+      - name: encounterId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get By Id
+      tags:
+      - Encounter Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/encounters/{encounterId}/actions:
+    get:
+      parameters:
+      - name: encounterId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterActionLogResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List Actions
+      tags:
+      - Encounter Resource
+      security:
+      - SecurityScheme: []
+    post:
+      parameters:
+      - name: encounterId
+        in: path
+        required: true
+        schema:
+          type: string
+      - description: Optional idempotency key paired with commandId
+        required: false
+        name: Idempotency-Key
+        in: header
+        schema:
+          type:
+          - string
+          - "null"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecuteActionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterActionResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Execute Action
+      tags:
+      - Encounter Resource
+      security:
+      - SecurityScheme: []
+info:
+  title: encounter-service API
+  version: 1.0.0-SNAPSHOT
