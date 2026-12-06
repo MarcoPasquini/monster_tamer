@@ -1,0 +1,46 @@
+meta {
+  name: 10 - Generate single locked opponent preview
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/encounters/options
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Idempotency-Key: {{optionsIdempotencyKey}}
+}
+
+script:pre-request {
+  const crypto = require("crypto");
+  bru.setVar("optionsIdempotencyKey", "opt-" + crypto.randomUUID());
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    const body = res.getBody();
+    bru.setVar("optionGenerationId", body.optionGenerationId);
+    bru.setVar("lockedSpeciesId", body.options[0].speciesId);
+  }
+}
+
+tests {
+  test("single locked opponent preview is generated", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.options).to.be.an("array").with.lengthOf(1);
+    expect(body.options[0].level).to.be.greaterThan(0);
+    expect(body.options[0].abilities).to.be.an("array").and.not.empty;
+  });
+}
+
+settings {
+  encodeUrl: true
+}

@@ -102,7 +102,7 @@ Merging Collection and Team allows operations such as replacing a monster or val
 
 **Responsibilities**
 
-- Generate exactly three random opponents for a valid team.
+- Generate exactly one random opponent for a valid team.
 - Calculate opponent levels from the team's harmonic-mean level plus the configured threshold.
 - Start encounters and snapshot the selected opponent and team.
 - Process attacks, monster switches and flight according to turn rules.

@@ -1,0 +1,28 @@
+meta {
+  name: 11 - Verify anti-reroll lock on repeated preview
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/encounters/options
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("repeating options without starting an encounter keeps locked opponent", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.optionGenerationId).to.equal(bru.getVar("optionGenerationId"));
+    expect(body.options[0].speciesId).to.equal(bru.getVar("lockedSpeciesId"));
+  });
+}
+
+settings {
+  encodeUrl: true
+}

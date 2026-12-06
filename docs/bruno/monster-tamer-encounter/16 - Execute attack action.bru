@@ -1,0 +1,54 @@
+meta {
+  name: 16 - Execute attack action
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/encounters/{{encounterId}}/actions
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+  Idempotency-Key: {{attackIdemKey}}
+}
+
+body:json {
+  {
+    "commandId": "{{attackCommandId}}",
+    "expectedVersion": {{encounterVersion}},
+    "type": "ATTACK",
+    "abilityId": "{{activeAbilityId}}"
+  }
+}
+
+script:pre-request {
+  const crypto = require("crypto");
+  bru.setVar("attackCommandId", crypto.randomUUID());
+  bru.setVar("attackIdemKey", "atk-" + crypto.randomUUID());
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setVar("encounterVersion", res.getBody().encounter.version);
+    bru.setVar("encounterStatus", res.getBody().encounter.status);
+  }
+}
+
+tests {
+  test("attack action resolves turn and advances version", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().sequenceNumber).to.equal(1);
+    expect(res.getBody().turnSummary.events).to.be.an("array").and.not.empty;
+  });
+}
+
+settings {
+  encodeUrl: true
+}

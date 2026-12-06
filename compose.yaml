@@ -12,15 +12,43 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./infra/postgres/01-create-iam.sh:/docker-entrypoint-initdb.d/01-create-iam.sh:ro
       - ./infra/postgres/02-create-monster-catalog.sh:/docker-entrypoint-initdb.d/02-create-monster-catalog.sh:ro
+      - ./infra/postgres/05-create-encounter.sh:/docker-entrypoint-initdb.d/05-create-encounter.sh:ro
     secrets:
       - postgres_admin_password
       - iam_db_password
       - catalog_db_password
+      - encounter_db_password
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d monster_tamer"]
       interval: 5s
       timeout: 3s
       retries: 20
+    networks: [backend]
+
+  rabbitmq:
+    image: rabbitmq:4.2.9-alpine
+    restart: unless-stopped
+    user: "100:101"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    entrypoint: ["/usr/local/bin/rabbitmq-entrypoint.sh"]
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./infra/rabbitmq/rabbitmq-entrypoint.sh:/usr/local/bin/rabbitmq-entrypoint.sh:ro
+    secrets:
+      - rabbitmq_password
+      - source: rabbitmq_tls_cert
+        target: rabbitmq_tls_cert.pem
+      - source: rabbitmq_tls_key
+        target: rabbitmq_tls_key.pem
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
     networks: [backend]
 
   iam:
@@ -110,6 +138,63 @@ services:
       start_period: 20s
     networks: [backend]
 
+  encounter:
+    build:
+      context: .
+      dockerfile: backend/services/encounter/Dockerfile
+    image: ${ENCOUNTER_IMAGE:-monster-tamer/encounter-service}:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      iam:
+        condition: service_healthy
+      monster-catalog:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=encounter
+      QUARKUS_DATASOURCE_USERNAME: encounter
+      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
+      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
+      IAM_JWT_AUDIENCE: monster-tamer-api
+      MONSTER_CATALOG_URL: https://monster-catalog:8443
+      COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5671"
+      RABBITMQ_TLS_ENABLED: "true"
+      RABBITMQ_USERNAME: monster_tamer
+      RABBITMQ_EXCHANGE: monster-tamer.events
+      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
+      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
+    secrets:
+      - source: encounter_db_password
+        target: db_password
+      - source: rabbitmq_password
+        target: rabbitmq_password
+      - source: encounter_tls_keystore
+        target: tls_keystore.p12
+      - source: encounter_tls_keystore_password
+        target: tls_keystore_password
+      - source: encounter_truststore
+        target: truststore.p12
+      - source: encounter_truststore_password
+        target: truststore_password
+      - source: encounter_tls_cert
+        target: public_cert.pem
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    networks: [backend]
+
   game-bff:
     build:
       context: .
@@ -180,6 +265,8 @@ services:
         condition: service_healthy
       monster-catalog:
         condition: service_healthy
+      encounter:
+        condition: service_healthy
       game-bff:
         condition: service_healthy
       frontend:
@@ -197,6 +284,8 @@ services:
         target: iam_public_cert
       - source: catalog_tls_cert
         target: catalog_public_cert
+      - source: encounter_tls_cert
+        target: encounter_public_cert
       - source: bff_tls_cert
         target: bff_public_cert
     healthcheck:
@@ -208,6 +297,7 @@ services:
 
 volumes:
   postgres-data:
+  rabbitmq-data:
 
 networks:
   backend:
@@ -241,6 +331,24 @@ secrets:
     file: .local/secrets/catalog-truststore.p12
   catalog_truststore_password:
     file: .local/secrets/catalog-truststore-password
+  encounter_db_password:
+    file: .local/secrets/encounter-db-password
+  encounter_tls_keystore:
+    file: .local/secrets/encounter-tls-keystore.p12
+  encounter_tls_keystore_password:
+    file: .local/secrets/encounter-tls-keystore-password
+  encounter_tls_cert:
+    file: .local/secrets/encounter-tls-cert.pem
+  encounter_truststore:
+    file: .local/secrets/encounter-truststore.p12
+  encounter_truststore_password:
+    file: .local/secrets/encounter-truststore-password
+  rabbitmq_password:
+    file: .local/secrets/rabbitmq-password
+  rabbitmq_tls_cert:
+    file: .local/secrets/rabbitmq-tls-cert.pem
+  rabbitmq_tls_key:
+    file: .local/secrets/rabbitmq-tls-key.pem
   bff_tls_keystore:
     file: .local/secrets/bff-tls-keystore.p12
   bff_tls_keystore_password:

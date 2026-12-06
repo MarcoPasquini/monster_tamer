@@ -1,16 +1,21 @@
 # Monster Tamers
 
-Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, Traefik, and Docker Compose.
+Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, RabbitMQ, Traefik, and Docker Compose.
 
 ## Current services
 
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, and rotating user refresh tokens.
 - **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema) and JWT verification.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
+<<<<<<< HEAD
 - **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
+=======
+- **Encounter** (`backend/services/encounter`): authoritative 1v1 turn-based battle engine, anti-reroll single-opponent preview, harmonic-mean opponent level scaling, persistent action log for safe reconnection, and transactional outbox publishing `encounter.completed.v1` over RabbitMQ AMQPS/TLS.
+>>>>>>> 77b39b2 (feat(encounter): add encounter service)
 - **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
 - **Frontend** (`frontend`): React single-page application served by unprivileged Nginx.
-- **PostgreSQL**: persistent service-owned `iam` and `monster_catalog` schemas.
+- **PostgreSQL**: persistent service-owned `iam`, `monster_catalog`, and `encounter` schemas.
+- **RabbitMQ**: durable topic event broker (`monster-tamer.events`) running in user mode with self-signed AMQPS TLS (`5671`).
 - **Traefik**: the only public entry point, with HTTPS, unchanged paths, rate/body limits, security headers, and internal health-aware routing.
 
 ## Prerequisites
@@ -103,6 +108,7 @@ Run one module:
 ./mvnw -pl backend/libs/service-auth verify
 ./mvnw -pl backend/services/iam test
 ./mvnw -pl backend/services/monster-catalog verify
+./mvnw -pl backend/services/encounter verify
 ./mvnw -pl backend/game-bff test
 ```
 
@@ -136,9 +142,11 @@ backend/
 ├── libs/service-auth/           # Internal service JWT authorization policy
 ├── services/iam/                # Domain, application, adapters, migrations, tests
 ├── services/monster-catalog/    # Species, abilities, type effectiveness, migrations, tests
+├── services/encounter/          # Opponent preview, battle state machine, action log, outbox
 └── game-bff/                    # Stateless edge security and API baseline
 infra/
 ├── postgres/              # First-start role/schema initialization
+├── rabbitmq/              # AMQPS TLS broker configuration
 ├── scripts/               # Local secrets and HTTPS smoke test
 └── traefik/               # Static and dynamic gateway configuration
 compose.yaml               # Full production-like local stack

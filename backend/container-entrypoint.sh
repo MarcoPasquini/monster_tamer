@@ -6,6 +6,11 @@ if [ -f /run/secrets/db_password ]; then
     export QUARKUS_DATASOURCE_PASSWORD
 fi
 
+if [ -f /run/secrets/rabbitmq_password ]; then
+    RABBITMQ_PASSWORD="$(cat /run/secrets/rabbitmq_password)"
+    export RABBITMQ_PASSWORD
+fi
+
 if [ -f /run/secrets/tls_keystore_password ]; then
     QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD="$(cat /run/secrets/tls_keystore_password)"
     export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD
