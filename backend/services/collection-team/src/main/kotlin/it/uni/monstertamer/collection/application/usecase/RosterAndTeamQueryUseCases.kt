@@ -24,12 +24,11 @@ class ListOwnedMonstersUseCase(
     private val assembler: MonsterViewAssembler,
     private val clockPort: ClockPort,
 ) {
-    @Transactional
     fun execute(query: ListOwnedMonstersQuery): RosterResult {
         val rawMonsters = ownedMonsterRepository.findByPlayerId(query.playerId)
         val team = teamRepository.findByPlayerId(query.playerId)
         val speciesById = assembler.resolveSpecies(rawMonsters.map { it.speciesId }.toSet())
-        val recovered = assembler.recoverDueMonsters(rawMonsters, speciesById, clockPort.now())
+        val recovered = assembler.effectiveRecovered(rawMonsters, speciesById, clockPort.now())
         val views = recovered.map { monster ->
             assembler.toResult(monster, speciesById.getValue(monster.speciesId), team)
         }
@@ -53,7 +52,6 @@ class GetOwnedMonsterUseCase(
     private val assembler: MonsterViewAssembler,
     private val clockPort: ClockPort,
 ) {
-    @Transactional
     fun execute(query: GetOwnedMonsterQuery): OwnedMonsterResult {
         val monster = ownedMonsterRepository.findById(query.ownedMonsterId)
             ?: throw MonsterNotFoundException(query.ownedMonsterId)
@@ -61,7 +59,7 @@ class GetOwnedMonsterUseCase(
             throw OwnershipViolationException("Player '${query.playerId}' does not own monster '${query.ownedMonsterId}'")
         }
         val speciesById = assembler.resolveSpecies(setOf(monster.speciesId))
-        val recovered = assembler.recoverDueMonsters(listOf(monster), speciesById, clockPort.now()).first()
+        val recovered = assembler.effectiveRecovered(listOf(monster), speciesById, clockPort.now()).first()
         val team = teamRepository.findByPlayerId(query.playerId)
         return assembler.toResult(recovered, speciesById.getValue(recovered.speciesId), team)
     }
@@ -99,12 +97,11 @@ class GetCurrentTeamUseCase(
     private val assembler: MonsterViewAssembler,
     private val clockPort: ClockPort,
 ) {
-    @Transactional
     fun execute(query: GetCurrentTeamQuery): TeamResult {
         val team = teamRepository.findByPlayerId(query.playerId)
         val rawMonsters = ownedMonsterRepository.findByPlayerId(query.playerId)
         val speciesById = assembler.resolveSpecies(rawMonsters.map { it.speciesId }.toSet())
-        val recovered = assembler.recoverDueMonsters(rawMonsters, speciesById, clockPort.now())
+        val recovered = assembler.effectiveRecovered(rawMonsters, speciesById, clockPort.now())
         return assembler.toTeamResult(
             playerId = query.playerId,
             team = team,

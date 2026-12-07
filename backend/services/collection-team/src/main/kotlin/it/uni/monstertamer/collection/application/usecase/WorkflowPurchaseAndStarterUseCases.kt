@@ -147,7 +147,6 @@ class PrevalidatePurchaseUseCase(
     private val assembler: MonsterViewAssembler,
     private val clockPort: ClockPort,
 ) {
-    @Transactional
     fun execute(command: PrevalidatePurchaseCommand): PurchasePrevalidationResult {
         val monster = ownedMonsterRepository.findById(command.ownedMonsterId)
             ?: throw MonsterNotFoundException(command.ownedMonsterId)
@@ -156,7 +155,7 @@ class PrevalidatePurchaseUseCase(
         }
         val speciesById = assembler.resolveSpecies(setOf(monster.speciesId))
         val species = speciesById.getValue(monster.speciesId)
-        val current = assembler.recoverDueMonsters(listOf(monster), speciesById, clockPort.now()).first()
+        val current = assembler.effectiveRecovered(listOf(monster), speciesById, clockPort.now()).first()
         val maxHp = current.scaledStats(species.baseStats).maxHp
 
         when (command.operationType) {

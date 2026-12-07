@@ -446,11 +446,38 @@ class CollectionUseCasesTest {
             recoverMonster.execute(RecoverKnockedDownMonsterCommand(playerA, m2.id))
         }
 
-        // Advance clock by 5 minutes -> lazy recovery restores m2 & m3 to full HP and team becomes valid again!
+        // Advance clock by 5 minutes -> read queries project effective recovery WITHOUT persisting to repository
+        val m2BeforeReads = monstersRepo.findById(m2.id)!!
         clock.advance(Duration.ofMinutes(5))
+
+        val rosterAfterRest = listMonsters.execute(ListOwnedMonstersQuery(playerA))
+        assertEquals(3, rosterAfterRest.availableCount)
+        assertEquals(0, rosterAfterRest.knockedDownCount)
+
+        val m2ViewAfterRest = getMonster.execute(GetOwnedMonsterQuery(playerA, m2.id))
+        assertEquals(MonsterStatus.AVAILABLE, m2ViewAfterRest.status)
+        assertEquals(m2ViewAfterRest.maxHp, m2ViewAfterRest.currentHp)
+        assertNull(m2ViewAfterRest.knockdownUntil)
+
+        val currentTeamAfterRest = getTeam.execute(GetCurrentTeamQuery(playerA))
+        assertTrue(currentTeamAfterRest.valid)
+
+        val preUpgradeAfterRest = prevalidatePurchase.execute(
+            PrevalidatePurchaseCommand(playerA, m2.id, PurchaseKind.LEVEL_UPGRADE),
+        )
+        assertTrue(preUpgradeAfterRest.eligible)
+        assertEquals(105, preUpgradeAfterRest.currentHp)
+
         val teamAfterRest = validateTeam.execute(ValidateTeamForEncounterCommand(playerA))
         assertTrue(teamAfterRest.valid)
         assertTrue(teamAfterRest.slots.all { it.monster.currentHp == it.monster.maxHp })
+
+        // Repository row and version remain completely untouched by safe read/validation calls
+        val m2PersistedAfterReads = monstersRepo.findById(m2.id)!!
+        assertEquals(MonsterStatus.KNOCKED_DOWN, m2PersistedAfterReads.status)
+        assertEquals(0, m2PersistedAfterReads.currentHp)
+        assertEquals(m2BeforeReads.knockdownUntil, m2PersistedAfterReads.knockdownUntil)
+        assertEquals(m2BeforeReads.version, m2PersistedAfterReads.version)
 
         // 3. Victory against owned species (aquafin) at higher level -> upgrades keeping current HP
         // First damage m2 in a flight (protected since total = 3!)

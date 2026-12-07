@@ -4,6 +4,7 @@ import io.quarkus.arc.Arc
 import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.collection.application.port.outbound.CatalogGateway
 import it.uni.monstertamer.collection.application.port.outbound.ClockPort
+import it.uni.monstertamer.collection.domain.exception.DomainValidationException
 import it.uni.monstertamer.collection.domain.model.ElementType
 import it.uni.monstertamer.collection.domain.model.SpeciesAbility
 import it.uni.monstertamer.collection.domain.model.SpeciesCatalogEntry
@@ -194,6 +195,8 @@ class RestCatalogGateway(
             },
         )
     } catch (exception: IllegalArgumentException) {
+        throw CatalogUnavailableException("Monster Catalog returned an invalid species payload", exception)
+    } catch (exception: DomainValidationException) {
         throw CatalogUnavailableException("Monster Catalog returned an invalid species payload", exception)
     }
 

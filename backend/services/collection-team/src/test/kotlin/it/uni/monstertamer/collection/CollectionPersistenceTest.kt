@@ -7,15 +7,28 @@ import it.uni.monstertamer.collection.application.command.ApplyEncounterConseque
 import it.uni.monstertamer.collection.application.command.BattleMonsterOutcomeInput
 import it.uni.monstertamer.collection.application.command.DefeatedOpponentInput
 import it.uni.monstertamer.collection.application.command.GrantStartersCommand
+import it.uni.monstertamer.collection.application.command.PrevalidatePurchaseCommand
+import it.uni.monstertamer.collection.application.command.PurchaseKind
+import it.uni.monstertamer.collection.application.command.RecoverKnockedDownMonsterCommand
 import it.uni.monstertamer.collection.application.command.SaveTeamCommand
+import it.uni.monstertamer.collection.application.command.ValidateTeamForEncounterCommand
 import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.collection.application.exception.StarterAlreadyGrantedException
 import it.uni.monstertamer.collection.application.exception.TeamVersionConflictException
 import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepository
 import it.uni.monstertamer.collection.application.port.outbound.TeamRepository
+import it.uni.monstertamer.collection.application.query.GetCurrentTeamQuery
+import it.uni.monstertamer.collection.application.query.GetOwnedMonsterQuery
+import it.uni.monstertamer.collection.application.query.ListOwnedMonstersQuery
 import it.uni.monstertamer.collection.application.usecase.ApplyEncounterConsequencesUseCase
+import it.uni.monstertamer.collection.application.usecase.GetCurrentTeamUseCase
+import it.uni.monstertamer.collection.application.usecase.GetOwnedMonsterUseCase
 import it.uni.monstertamer.collection.application.usecase.GrantStartersUseCase
+import it.uni.monstertamer.collection.application.usecase.ListOwnedMonstersUseCase
+import it.uni.monstertamer.collection.application.usecase.PrevalidatePurchaseUseCase
+import it.uni.monstertamer.collection.application.usecase.RecoverKnockedDownMonsterUseCase
 import it.uni.monstertamer.collection.application.usecase.SaveTeamUseCase
+import it.uni.monstertamer.collection.application.usecase.ValidateTeamForEncounterUseCase
 import it.uni.monstertamer.collection.domain.model.EncounterOutcome
 import it.uni.monstertamer.collection.domain.model.MonsterStatus
 import it.uni.monstertamer.collection.domain.model.OwnedMonster
@@ -28,6 +41,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -56,6 +70,24 @@ class CollectionPersistenceTest {
 
     @Inject
     lateinit var applyEncounterConsequences: ApplyEncounterConsequencesUseCase
+
+    @Inject
+    lateinit var listOwnedMonsters: ListOwnedMonstersUseCase
+
+    @Inject
+    lateinit var getOwnedMonster: GetOwnedMonsterUseCase
+
+    @Inject
+    lateinit var getCurrentTeam: GetCurrentTeamUseCase
+
+    @Inject
+    lateinit var prevalidatePurchase: PrevalidatePurchaseUseCase
+
+    @Inject
+    lateinit var validateTeamForEncounter: ValidateTeamForEncounterUseCase
+
+    @Inject
+    lateinit var recoverKnockedDownMonster: RecoverKnockedDownMonsterUseCase
 
     @Inject
     lateinit var testClock: ControllableTestClock
@@ -360,6 +392,83 @@ class CollectionPersistenceTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `safe read queries return effective recovery without modifying database row or version`() {
+        val player = UUID.randomUUID()
+        val starter = grantStarters.execute(GrantStartersCommand(player, "init-safe-get", listOf(pyrokitId))).monsters.single()
+        saveTeam.execute(SaveTeamCommand(player, listOf(starter.id), expectedVersion = 0L))
+
+        applyEncounterConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = player,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.DEFEAT,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 0)),
+            ),
+        )
+
+        val beforeReads = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(starter.id)!! }
+        assertEquals(MonsterStatus.KNOCKED_DOWN, beforeReads.status)
+        assertEquals(0, beforeReads.currentHp)
+        assertTrue(beforeReads.knockdownUntil != null)
+
+        // Advance clock past knockdownUntil -> reads return effective recovered state with ZERO DB mutation
+        testClock.advance(Duration.ofMinutes(5))
+
+        val roster = listOwnedMonsters.execute(ListOwnedMonstersQuery(player))
+        assertEquals(1, roster.availableCount)
+        assertEquals(0, roster.knockedDownCount)
+        assertEquals(95, roster.monsters.single().currentHp)
+        assertNull(roster.monsters.single().knockdownUntil)
+
+        val detail = getOwnedMonster.execute(GetOwnedMonsterQuery(player, starter.id))
+        assertEquals(MonsterStatus.AVAILABLE, detail.status)
+        assertEquals(95, detail.currentHp)
+        assertNull(detail.knockdownUntil)
+
+        val team = getCurrentTeam.execute(GetCurrentTeamQuery(player))
+        assertTrue(team.valid)
+        assertEquals(95, team.slots.single().monster.currentHp)
+
+        val prevalidation = prevalidatePurchase.execute(
+            PrevalidatePurchaseCommand(player, starter.id, PurchaseKind.LEVEL_UPGRADE),
+        )
+        assertTrue(prevalidation.eligible)
+        assertEquals(95, prevalidation.currentHp)
+
+        val validatedTeam = validateTeamForEncounter.execute(ValidateTeamForEncounterCommand(player))
+        assertTrue(validatedTeam.valid)
+
+        // Inspect actual PostgreSQL row directly: status, current_hp, knockdown_until, updated_at, and version MUST be unchanged
+        @Suppress("UNCHECKED_CAST")
+        val rawRow = entityManager.createNativeQuery(
+            """
+            SELECT status, current_hp, knockdown_until, updated_at, version
+            FROM collection_team.owned_monsters
+            WHERE id = :id
+            """.trimIndent(),
+        )
+            .setParameter("id", starter.id)
+            .singleResult as Array<Any?>
+        assertEquals("KNOCKED_DOWN", rawRow[0])
+        assertEquals(0, (rawRow[1] as Number).toInt())
+        assertTrue(rawRow[2] != null)
+        assertEquals(beforeReads.updatedAt, (rawRow[3] as java.time.Instant))
+        assertEquals(beforeReads.version, (rawRow[4] as Number).toLong())
+
+        // Explicit recover command DOES persist the recovery and bumps the version
+        val persistedRecovery = recoverKnockedDownMonster.execute(RecoverKnockedDownMonsterCommand(player, starter.id))
+        assertEquals(MonsterStatus.AVAILABLE, persistedRecovery.status)
+        assertEquals(95, persistedRecovery.currentHp)
+        assertNull(persistedRecovery.knockdownUntil)
+
+        val afterRecover = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(starter.id)!! }
+        assertEquals(MonsterStatus.AVAILABLE, afterRecover.status)
+        assertEquals(95, afterRecover.currentHp)
+        assertNull(afterRecover.knockdownUntil)
+        assertEquals(beforeReads.version + 1L, afterRecover.version)
     }
 
     private fun assertConstraintFailure(sql: String) {

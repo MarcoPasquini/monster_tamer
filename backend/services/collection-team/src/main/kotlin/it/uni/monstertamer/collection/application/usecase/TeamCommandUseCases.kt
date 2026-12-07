@@ -96,7 +96,6 @@ class ValidateTeamForEncounterUseCase(
     private val assembler: MonsterViewAssembler,
     private val clockPort: ClockPort,
 ) {
-    @Transactional
     fun execute(command: ValidateTeamForEncounterCommand): TeamResult {
         val team = teamRepository.findByPlayerId(command.playerId)
         val currentVersion = team?.version ?: 0L
@@ -106,7 +105,7 @@ class ValidateTeamForEncounterUseCase(
 
         val playerMonsters = ownedMonsterRepository.findByPlayerId(command.playerId)
         val speciesById = assembler.resolveSpecies(playerMonsters.map { it.speciesId }.toSet())
-        val recoveredMonsters = assembler.recoverDueMonsters(playerMonsters, speciesById, clockPort.now())
+        val recoveredMonsters = assembler.effectiveRecovered(playerMonsters, speciesById, clockPort.now())
         val result = assembler.toTeamResult(
             playerId = command.playerId,
             team = team,

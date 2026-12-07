@@ -38,6 +38,32 @@ class MonsterViewAssembler(
         return species
     }
 
+    /**
+     * Read-only projection returning the effective recovered state of monsters whose knockdown rest
+     * deadline has elapsed without mutating PostgreSQL (preserves HTTP safe-GET semantics).
+     */
+    fun effectiveRecovered(
+        monsters: List<OwnedMonster>,
+        speciesById: Map<UUID, SpeciesCatalogEntry>,
+        now: Instant = clockPort.now(),
+    ): List<OwnedMonster> {
+        if (monsters.none { it.isRecoveryDue(now) }) {
+            return monsters
+        }
+        return monsters.map { monster ->
+            if (monster.isRecoveryDue(now)) {
+                val species = speciesById[monster.speciesId]
+                    ?: throw CatalogUnavailableException("Species '${monster.speciesId}' missing for monster recovery")
+                monster.recoverIfElapsed(species.baseStats, now)
+            } else {
+                monster
+            }
+        }
+    }
+
+    /**
+     * Persists elapsed knockdown recoveries inside mutating write commands.
+     */
     fun recoverDueMonsters(
         monsters: List<OwnedMonster>,
         speciesById: Map<UUID, SpeciesCatalogEntry>,

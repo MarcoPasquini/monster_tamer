@@ -2,10 +2,13 @@ package it.uni.monstertamer.collection
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.quarkus.narayana.jta.QuarkusTransaction
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepository
+import it.uni.monstertamer.collection.domain.model.MonsterStatus
 import it.uni.monstertamer.stats.BaseStats
 import it.uni.monstertamer.stats.MonsterStatScalingPolicy
 import jakarta.inject.Inject
@@ -38,6 +41,9 @@ import java.util.concurrent.TimeUnit
 class CollectionApiTest {
     @Inject
     lateinit var testClock: ControllableTestClock
+
+    @Inject
+    lateinit var ownedMonsterRepository: OwnedMonsterRepository
 
     private val pyrokitId = "51111111-1111-4111-8111-000000000001"
     private val aquafinId = "51111111-1111-4111-8111-000000000003"
@@ -512,8 +518,35 @@ class CollectionApiTest {
             .`when`().post("/api/v1/roster/monsters/$m2/recover")
             .then().statusCode(409).body("code", equalTo("MONSTER_STILL_RESTING"))
 
-        // Advance controllable test clock by 5 minutes -> recovery restores full HP and makes team valid again
+        // Advance controllable test clock by 5 minutes:
+        // 1) Safe GETs return the effective recovered state WITHOUT persisting to PostgreSQL
+        val m2Uuid = UUID.fromString(m2)
+        val m2BeforeGet = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
+        assertEquals(MonsterStatus.KNOCKED_DOWN, m2BeforeGet.status)
+
         testClock.advance(Duration.ofMinutes(5))
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/roster/monsters/$m2")
+            .then()
+            .statusCode(200)
+            .body("status", equalTo("AVAILABLE"))
+            .body("currentHp", equalTo(105))
+            .body("knockdownUntil", nullValue())
+
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/teams/current")
+            .then()
+            .statusCode(200)
+            .body("valid", equalTo(true))
+
+        val m2AfterGets = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
+        assertEquals(MonsterStatus.KNOCKED_DOWN, m2AfterGets.status)
+        assertEquals(0, m2AfterGets.currentHp)
+        assertEquals(m2BeforeGet.version, m2AfterGets.version)
+
+        // 2) Explicit recovery write command persists the recovery and bumps the row version
         given()
             .header("Authorization", "Bearer $userToken")
             .`when`().post("/api/v1/roster/monsters/$m2/recover")
@@ -522,6 +555,11 @@ class CollectionApiTest {
             .body("status", equalTo("AVAILABLE"))
             .body("currentHp", equalTo(105))
             .body("knockdownUntil", nullValue())
+
+        val m2AfterRecover = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
+        assertEquals(MonsterStatus.AVAILABLE, m2AfterRecover.status)
+        assertEquals(105, m2AfterRecover.currentHp)
+        assertEquals(m2BeforeGet.version + 1L, m2AfterRecover.version)
 
         given()
             .header("Authorization", "Bearer $internalToken")
@@ -740,6 +778,29 @@ class CollectionApiTest {
             .header("Authorization", "Bearer ${TestJwtTokens.sign(subject = playerOutage, scope = "game:read")}")
             .`when`().get("/api/v1/roster/monsters")
             .then().statusCode(200).body("totalCount", equalTo(0))
+
+        // Malformed catalog payload (unknown ElementType -> DomainValidationException inside gateway) -> 503 CATALOG_UNAVAILABLE without retrying
+        setStubCatalogMode("MALFORMED_TYPE")
+        given()
+            .header("Authorization", "Bearer $internalFullToken")
+            .header("Idempotency-Key", "malformed-cat-init")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"${UUID.randomUUID()}","speciesIds":["$pyrokitId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(503)
+            .contentType("application/problem+json")
+            .body("code", equalTo("CATALOG_UNAVAILABLE"))
+
+        val malformedReqs = ObjectMapper().readTree(
+            HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("${System.getProperty(StubCatalogServerResource.CATALOG_URL_PROPERTY)}/__test/mode"))
+                    .GET().build(),
+                HttpResponse.BodyHandlers.ofString(),
+            ).body(),
+        ).path("requests")
+        assertEquals(1, malformedReqs.size(), "Malformed catalog payload must fail fast with 503 without retrying")
+        setStubCatalogMode("NORMAL")
     }
 
     @Test

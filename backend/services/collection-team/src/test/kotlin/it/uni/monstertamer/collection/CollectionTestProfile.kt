@@ -18,6 +18,7 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val failAttemptsRemaining = AtomicInteger(0)
         val persistentFailure = AtomicInteger(0)
+        val malformedPayload = AtomicInteger(0)
         val recordedHeaders = CopyOnWriteArrayList<String>()
 
         httpServer.createContext("/__test/mode") { exchange ->
@@ -27,11 +28,22 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
                     body.startsWith("TRANSIENT_FAIL:") -> {
                         failAttemptsRemaining.set(body.substringAfter(':').toInt())
                         persistentFailure.set(0)
+                        malformedPayload.set(0)
                     }
-                    body == "PERSISTENT_FAIL" -> persistentFailure.set(1)
+                    body == "PERSISTENT_FAIL" -> {
+                        persistentFailure.set(1)
+                        malformedPayload.set(0)
+                    }
+                    body == "MALFORMED_TYPE" -> {
+                        failAttemptsRemaining.set(0)
+                        persistentFailure.set(0)
+                        malformedPayload.set(1)
+                        recordedHeaders.clear()
+                    }
                     body == "NORMAL" -> {
                         failAttemptsRemaining.set(0)
                         persistentFailure.set(0)
+                        malformedPayload.set(0)
                         recordedHeaders.clear()
                     }
                 }
@@ -59,6 +71,18 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
             }
             if (failAttemptsRemaining.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) {
                 sendJson(exchange, 503, """{"code":"TRANSIENT_UNAVAILABLE"}""")
+                return@createContext
+            }
+            if (malformedPayload.get() == 1) {
+                val badSpecies = speciesJson(
+                    "51111111-1111-4111-8111-000000000001", "pyrokit", "Pyrokit", "PLASMA", 95, 26, 24, listOf(EMBER_CLAW),
+                )
+                val path = exchange.requestURI.path
+                if (path == "/api/v1/catalog/species") {
+                    sendJson(exchange, 200, """{"species":[$badSpecies]}""")
+                } else {
+                    sendJson(exchange, 200, badSpecies)
+                }
                 return@createContext
             }
 
