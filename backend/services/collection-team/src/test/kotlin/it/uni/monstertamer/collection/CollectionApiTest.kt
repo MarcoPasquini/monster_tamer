@@ -1122,6 +1122,134 @@ class CollectionApiTest {
         given().`when`().get("/q/metrics").then().statusCode(200)
     }
 
+    @Test
+    fun `slow catalog calls do not hold player locks or exhaust the database connection pool`() {
+        val playerId = UUID.randomUUID().toString()
+        val internalToken = TestJwtTokens.sign(
+            subject = UUID.randomUUID().toString(),
+            scope = "collection:read collection:write",
+            clientId = "economy-service",
+        )
+
+        val starterResp = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "slow-init-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then().statusCode(201).extract().response()
+        val pyroId = starterResp.jsonPath().getString("monsters[0].id")
+
+        // Reduce pyroId to 50/95 HP
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"DEFEAT",
+                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":50}]
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200)
+
+        val executor = Executors.newFixedThreadPool(14)
+        try {
+            // 1. Same-player lock independence: block ApplyEncounterConsequencesUseCase inside Catalog listSpecies,
+            //    then run a same-player heal mutation that acquires player advisory lock & row lock.
+            setStubCatalogMode("HOLD_PATH:/api/v1/catalog/species")
+            val encFuture = executor.submit(
+                Callable {
+                    given()
+                        .header("Authorization", "Bearer $internalToken")
+                        .contentType(ContentType.JSON)
+                        .body(
+                            """
+                            {
+                              "playerId":"$playerId",
+                              "encounterId":"${UUID.randomUUID()}",
+                              "outcome":"VICTORY",
+                              "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":45}],
+                              "defeatedOpponent":{"speciesId":"$voltclawId","level":3}
+                            }
+                            """.trimIndent(),
+                        )
+                        .`when`().post("/internal/v1/collection/encounters/consequences")
+                        .then().extract().response()
+                },
+            )
+            waitForHeldCatalogRequests(1)
+
+            // Same player's heal purchase must complete immediately while encounter settlement is stalled in Catalog
+            given()
+                .header("Authorization", "Bearer $internalToken")
+                .header("Idempotency-Key", "slow-same-player-heal-$playerId")
+                .contentType(ContentType.JSON)
+                .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":20}""")
+                .`when`().post("/internal/v1/collection/purchases/heal")
+                .then()
+                .statusCode(200)
+                .body("healedAmount", equalTo(20))
+                .body("monster.currentHp", equalTo(70))
+
+            setStubCatalogMode("RELEASE")
+            val encResp = encFuture.get(15, TimeUnit.SECONDS)
+            assertEquals(200, encResp.statusCode())
+            assertEquals("ACQUIRED", encResp.jsonPath().getString("acquisitionOutcome"))
+
+            // 2. Pool non-exhaustion: stall 12 concurrent starter grants (> Agroal max-size=10) inside Catalog
+            //    and confirm another DB mutation still completes immediately without pool starvation.
+            setStubCatalogMode("HOLD_PATH:/api/v1/catalog/species/$voltclawId")
+            val starterFutures = (1..12).map { idx ->
+                val newPlayer = UUID.randomUUID().toString()
+                executor.submit(
+                    Callable {
+                        given()
+                            .header("Authorization", "Bearer $internalToken")
+                            .header("Idempotency-Key", "pool-init-$idx-$newPlayer")
+                            .contentType(ContentType.JSON)
+                            .body("""{"playerId":"$newPlayer","speciesIds":["$voltclawId"]}""")
+                            .`when`().post("/internal/v1/collection/starters")
+                            .then().extract().response()
+                    },
+                )
+            }
+            waitForHeldCatalogRequests(12)
+
+            given()
+                .header("Authorization", "Bearer $internalToken")
+                .header("Idempotency-Key", "pool-free-heal-$playerId")
+                .contentType(ContentType.JSON)
+                .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":15}""")
+                .`when`().post("/internal/v1/collection/purchases/heal")
+                .then()
+                .statusCode(200)
+                .body("healedAmount", equalTo(15))
+                .body("monster.currentHp", equalTo(60))
+
+            setStubCatalogMode("RELEASE")
+            starterFutures.forEach { future ->
+                assertEquals(201, future.get(15, TimeUnit.SECONDS).statusCode())
+            }
+        } finally {
+            setStubCatalogMode("NORMAL")
+            executor.shutdownNow()
+        }
+    }
+
+    private fun waitForHeldCatalogRequests(count: Int) {
+        val baseUrl = System.getProperty(StubCatalogServerResource.CATALOG_URL_PROPERTY)
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/wait-held?count=$count"))
+            .GET()
+            .build()
+        val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, response.statusCode(), "Expected $count held catalog requests, got ${response.body()}")
+    }
+
     private fun assertResponseSchema(operation: JsonNode, status: String, mediaType: String, expectedRef: String) {
         val schema = operation.path("responses").path(status).path("content").path(mediaType).path("schema")
         assertEquals(expectedRef, schema.path("\$ref").asText(), "Unexpected schema ref for status $status ($mediaType)")

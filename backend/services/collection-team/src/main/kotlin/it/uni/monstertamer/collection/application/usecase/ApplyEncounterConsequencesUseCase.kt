@@ -3,6 +3,7 @@ package it.uni.monstertamer.collection.application.usecase
 import it.uni.monstertamer.collection.application.command.ApplyEncounterConsequencesCommand
 import it.uni.monstertamer.collection.application.command.BattleMonsterOutcomeInput
 import it.uni.monstertamer.collection.application.command.DefeatedOpponentInput
+import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.collection.application.exception.OwnershipViolationException
 import it.uni.monstertamer.collection.application.exception.UnknownSpeciesException
 import it.uni.monstertamer.collection.application.port.outbound.CatalogGateway
@@ -29,7 +30,6 @@ import it.uni.monstertamer.collection.domain.policy.DefeatConsequencePolicy
 import it.uni.monstertamer.collection.domain.policy.MonsterStatCalculator
 import it.uni.monstertamer.collection.domain.policy.TeamValidationPolicy
 import jakarta.enterprise.context.ApplicationScoped
-import jakarta.transaction.Transactional
 import java.time.Instant
 import java.util.UUID
 
@@ -51,9 +51,9 @@ class ApplyEncounterConsequencesUseCase(
     private val assembler: MonsterViewAssembler,
     private val operationStore: IdempotentOperationStore,
     private val policySettings: CollectionPolicySettings,
+    private val transactionRunner: TransactionRunner,
     private val clockPort: ClockPort,
 ) {
-    @Transactional
     fun execute(command: ApplyEncounterConsequencesCommand): EncounterConsequencesResult {
         validateCommandShape(command)
 
@@ -67,51 +67,103 @@ class ApplyEncounterConsequencesUseCase(
             defeatedOpponent = command.defeatedOpponent,
         )
 
-        operationRepository.acquireLock("encounter:${command.encounterId}")
-        operationStore.ensureIdempotencyKeyNotReusedElsewhere(
-            playerId = command.playerId,
-            operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
-            idempotencyKey = command.idempotencyKey,
-            expectedOperationKey = operationKey,
-        )
-        operationStore.findReplayOrCheckConflict(
-            operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
-            operationKey = operationKey,
-            playerId = command.playerId,
-            requestPayload = fingerprintPayload,
-            resultType = EncounterConsequencesResult::class.java,
-        )?.let { return it }
+        // Short unlocked pre-read: handle obvious replay/key conflict early and collect speciesIds
+        val (earlyReplay, preloadedSpeciesIds) = transactionRunner.inNewTransaction {
+            operationStore.ensureIdempotencyKeyNotReusedElsewhere(
+                playerId = command.playerId,
+                operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+                idempotencyKey = command.idempotencyKey,
+                expectedOperationKey = operationKey,
+            )
+            val replay = operationStore.findReplayOrCheckConflict(
+                operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+                operationKey = operationKey,
+                playerId = command.playerId,
+                requestPayload = fingerprintPayload,
+                resultType = EncounterConsequencesResult::class.java,
+            )
+            if (replay != null) {
+                return@inNewTransaction replay to emptySet()
+            }
+            val ids = ownedMonsterRepository.findByPlayerId(command.playerId)
+                .map { it.speciesId }
+                .toMutableSet()
+            command.defeatedOpponent?.let { ids.add(it.speciesId) }
+            null to ids.toSet()
+        }
+        if (earlyReplay != null) {
+            return earlyReplay
+        }
 
-        operationRepository.acquireLock("player:${command.playerId}")
-        operationStore.ensureIdempotencyKeyNotReusedElsewhere(
-            playerId = command.playerId,
-            operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
-            idempotencyKey = command.idempotencyKey,
-            expectedOperationKey = operationKey,
-        )
-        val now = clockPort.now()
-        val lockedMonsters = ownedMonsterRepository.findByPlayerIdForUpdate(command.playerId)
-        val initialTeam = teamRepository.findByPlayerIdForUpdate(command.playerId)
+        // Resolve immutable species reference data strictly outside DB locks and transactions
+        val speciesById = resolveSpeciesUnlocked(preloadedSpeciesIds, command.defeatedOpponent).toMutableMap()
 
-        validateReferencedMonstersOwned(command, lockedMonsters)
-        val speciesById = resolveAllSpecies(lockedMonsters, command.defeatedOpponent)
-        val recoveredMonsters = assembler.recoverDueMonsters(lockedMonsters, speciesById, now)
-        val rosterState = applyAllChanges(command, recoveredMonsters, speciesById, now)
+        repeat(MAX_SPECIES_ATTEMPTS) { attempt ->
+            try {
+                return transactionRunner.inNewTransaction {
+                    operationRepository.acquireLock("encounter:${command.encounterId}")
+                    operationStore.ensureIdempotencyKeyNotReusedElsewhere(
+                        playerId = command.playerId,
+                        operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+                        idempotencyKey = command.idempotencyKey,
+                        expectedOperationKey = operationKey,
+                    )
+                    operationStore.findReplayOrCheckConflict(
+                        operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+                        operationKey = operationKey,
+                        playerId = command.playerId,
+                        requestPayload = fingerprintPayload,
+                        resultType = EncounterConsequencesResult::class.java,
+                    )?.let { return@inNewTransaction it }
 
-        val updatedTeam = persistChanges(initialTeam, rosterState, now)
-        val result = buildResult(command, rosterState, updatedTeam, speciesById)
+                    operationRepository.acquireLock("player:${command.playerId}")
+                    operationStore.ensureIdempotencyKeyNotReusedElsewhere(
+                        playerId = command.playerId,
+                        operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+                        idempotencyKey = command.idempotencyKey,
+                        expectedOperationKey = operationKey,
+                    )
+                    val now = clockPort.now()
+                    val lockedMonsters = ownedMonsterRepository.findByPlayerIdForUpdate(command.playerId)
+                    val initialTeam = teamRepository.findByPlayerIdForUpdate(command.playerId)
 
-        operationStore.record(
-            operationId = result.operationId,
-            operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
-            operationKey = operationKey,
-            idempotencyKey = command.idempotencyKey,
-            playerId = command.playerId,
-            requestPayload = fingerprintPayload,
-            responseStatus = 200,
-            result = result,
-        )
-        return result
+                    validateReferencedMonstersOwned(command, lockedMonsters)
+                    val missingSpeciesIds = lockedMonsters.map { it.speciesId }
+                        .filter { it !in speciesById }
+                        .toSet()
+                    if (missingSpeciesIds.isNotEmpty()) {
+                        throw UnresolvedSpeciesInTransactionException(missingSpeciesIds)
+                    }
+
+                    val recoveredMonsters = assembler.recoverDueMonsters(lockedMonsters, speciesById, now)
+                    val rosterState = applyAllChanges(command, recoveredMonsters, speciesById, now)
+
+                    val updatedTeam = persistChanges(initialTeam, rosterState, now)
+                    val result = buildResult(command, rosterState, updatedTeam, speciesById)
+
+                    operationStore.record(
+                        operationId = result.operationId,
+                        operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+                        operationKey = operationKey,
+                        idempotencyKey = command.idempotencyKey,
+                        playerId = command.playerId,
+                        requestPayload = fingerprintPayload,
+                        responseStatus = 200,
+                        result = result,
+                    )
+                    result
+                }
+            } catch (missing: UnresolvedSpeciesInTransactionException) {
+                if (attempt == MAX_SPECIES_ATTEMPTS - 1) {
+                    throw CatalogUnavailableException(
+                        "Concurrent roster updates introduced unresolved species '${missing.missingSpeciesIds.first()}'",
+                        missing,
+                    )
+                }
+                speciesById.putAll(resolveSpeciesUnlocked(missing.missingSpeciesIds, null))
+            }
+        }
+        throw CatalogUnavailableException("Unable to resolve monster species for encounter consequences")
     }
 
     private fun validateCommandShape(command: ApplyEncounterConsequencesCommand) {
@@ -182,19 +234,20 @@ class ApplyEncounterConsequencesUseCase(
         }
     }
 
-    private fun resolveAllSpecies(
-        playerMonsters: List<OwnedMonster>,
+    private fun resolveSpeciesUnlocked(
+        neededIds: Set<UUID>,
         defeatedOpponent: DefeatedOpponentInput?,
     ): Map<UUID, SpeciesCatalogEntry> {
-        val neededIds = playerMonsters.map { it.speciesId }.toMutableSet()
-        defeatedOpponent?.let { neededIds.add(it.speciesId) }
+        if (neededIds.isEmpty()) {
+            return emptyMap()
+        }
         val resolved = catalogGateway.findSpeciesByIds(neededIds)
         if (defeatedOpponent != null && defeatedOpponent.speciesId !in resolved) {
             throw UnknownSpeciesException(defeatedOpponent.speciesId)
         }
-        val missingPlayerSpecies = playerMonsters.map { it.speciesId }.firstOrNull { it !in resolved }
-        if (missingPlayerSpecies != null) {
-            throw UnknownSpeciesException(missingPlayerSpecies)
+        val missingSpecies = neededIds.firstOrNull { it !in resolved }
+        if (missingSpecies != null) {
+            throw UnknownSpeciesException(missingSpecies)
         }
         return resolved
     }
@@ -373,4 +426,8 @@ class ApplyEncounterConsequencesUseCase(
         val lostMonsterIds: List<UUID>,
         val knockedDownIds: List<UUID>,
     )
+
+    companion object {
+        private const val MAX_SPECIES_ATTEMPTS = 2
+    }
 }

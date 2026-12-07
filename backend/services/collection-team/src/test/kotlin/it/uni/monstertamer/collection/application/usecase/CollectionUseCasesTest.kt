@@ -73,7 +73,9 @@ class CollectionUseCasesTest {
     private lateinit var codec: InMemoryPayloadCodec
     private lateinit var assembler: MonsterViewAssembler
     private lateinit var opStore: IdempotentOperationStore
+    private lateinit var txRunner: TrackingTransactionRunner
     private lateinit var settings: MutablePolicySettings
+    private lateinit var timeline: MutableList<String>
 
     private lateinit var grantStarters: GrantStartersUseCase
     private lateinit var listMonsters: ListOwnedMonstersUseCase
@@ -89,10 +91,12 @@ class CollectionUseCasesTest {
 
     @BeforeEach
     fun setUp() {
+        timeline = mutableListOf()
         clock = MutableClock(Instant.parse("2026-12-04T12:00:00Z"))
-        monstersRepo = InMemoryOwnedMonsterRepository()
+        txRunner = TrackingTransactionRunner(timeline)
+        monstersRepo = InMemoryOwnedMonsterRepository(timeline)
         teamsRepo = InMemoryTeamRepository()
-        opsRepo = InMemoryOperationRepository()
+        opsRepo = InMemoryOperationRepository(txRunner, timeline)
         catalogGateway = FakeCatalogGateway(
             species = listOf(
                 species(pyrokitId, "pyrokit", "Pyrokit", ElementType.FIRE, 95, 26, 24),
@@ -101,26 +105,27 @@ class CollectionUseCasesTest {
                 species(voltclawId, "voltclaw", "Voltclaw", ElementType.ELECTRIC, 88, 25, 30),
                 species(puffpawId, "puffpaw", "Puffpaw", ElementType.NORMAL, 112, 24, 22),
             ),
+            txRunner = txRunner,
+            timeline = timeline,
         )
         codec = InMemoryPayloadCodec()
         assembler = MonsterViewAssembler(catalogGateway, monstersRepo, clock)
-        opStore = IdempotentOperationStore(opsRepo, codec, clock)
         opStore = IdempotentOperationStore(opsRepo, codec, clock)
         settings = MutablePolicySettings(
             knockdownDuration = Duration.ofMinutes(5),
             maxStarterCount = 1,
         )
 
-        grantStarters = GrantStartersUseCase(monstersRepo, opsRepo, catalogGateway, opStore, settings, clock)
-        listMonsters = ListOwnedMonstersUseCase(monstersRepo, teamsRepo, assembler, clock)
-        getMonster = GetOwnedMonsterUseCase(monstersRepo, teamsRepo, assembler, clock)
-        recoverMonster = RecoverKnockedDownMonsterUseCase(monstersRepo, teamsRepo, assembler, clock)
-        getTeam = GetCurrentTeamUseCase(monstersRepo, teamsRepo, assembler, clock)
-        saveTeam = SaveTeamUseCase(monstersRepo, teamsRepo, opsRepo, assembler, clock)
-        validateTeam = ValidateTeamForEncounterUseCase(monstersRepo, teamsRepo, assembler, clock)
-        prevalidatePurchase = PrevalidatePurchaseUseCase(monstersRepo, assembler, clock)
-        applyHeal = ApplyHealPurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, clock)
-        applyUpgrade = ApplyLevelUpgradePurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, clock)
+        grantStarters = GrantStartersUseCase(monstersRepo, opsRepo, catalogGateway, opStore, settings, txRunner, clock)
+        listMonsters = ListOwnedMonstersUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
+        getMonster = GetOwnedMonsterUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
+        recoverMonster = RecoverKnockedDownMonsterUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
+        getTeam = GetCurrentTeamUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
+        saveTeam = SaveTeamUseCase(monstersRepo, teamsRepo, opsRepo, assembler, txRunner, clock)
+        validateTeam = ValidateTeamForEncounterUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
+        prevalidatePurchase = PrevalidatePurchaseUseCase(monstersRepo, assembler, txRunner, clock)
+        applyHeal = ApplyHealPurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, txRunner, clock)
+        applyUpgrade = ApplyLevelUpgradePurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, txRunner, clock)
         applyConsequences = ApplyEncounterConsequencesUseCase(
             monstersRepo,
             teamsRepo,
@@ -129,6 +134,7 @@ class CollectionUseCasesTest {
             assembler,
             opStore,
             settings,
+            txRunner,
             clock,
         )
     }
@@ -543,6 +549,118 @@ class CollectionUseCasesTest {
         assertTrue(monstersRepo.findByPlayerId(playerA).isEmpty())
     }
 
+    @Test
+    fun `mutating use cases resolve catalog outside transactions and before acquiring locks`() {
+        // 1. GrantStartersUseCase
+        timeline.clear()
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "order-init", listOf(pyrokitId))).monsters.single()
+        assertCatalogPrecedesLocks("grantStarters")
+
+        // 2. SaveTeamUseCase
+        timeline.clear()
+        saveTeam.execute(SaveTeamCommand(playerA, listOf(starter.id), expectedVersion = 0L))
+        assertCatalogPrecedesLocks("saveTeam")
+
+        // 3. ApplyEncounterConsequencesUseCase (injure starter to 40 HP and capture aquafin)
+        timeline.clear()
+        applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 40)),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+            ),
+        )
+        assertCatalogPrecedesLocks("applyEncounterConsequences")
+
+        // 4. ApplyHealPurchaseUseCase
+        timeline.clear()
+        applyHeal.execute(ApplyHealPurchaseCommand(playerA, "order-heal", starter.id, 20))
+        assertCatalogPrecedesLocks("applyHeal")
+
+        // 5. ApplyLevelUpgradePurchaseUseCase
+        timeline.clear()
+        applyUpgrade.execute(ApplyLevelUpgradePurchaseCommand(playerA, "order-upg", starter.id, expectedCurrentLevel = 1))
+        assertCatalogPrecedesLocks("applyUpgrade")
+
+        // 6. RecoverKnockedDownMonsterUseCase
+        applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.DEFEAT,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 0)),
+            ),
+        )
+        clock.advance(Duration.ofMinutes(5))
+        timeline.clear()
+        recoverMonster.execute(RecoverKnockedDownMonsterCommand(playerA, starter.id))
+        assertCatalogPrecedesLocks("recoverMonster")
+    }
+
+    @Test
+    fun `saveTeam and encounter consequences retry once outside lock when concurrent write adds unseen species`() {
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "retry-init", listOf(pyrokitId))).monsters.single()
+        val now = clock.now()
+
+        // Simulate concurrent capture of voltclaw right between unlocked pre-read and locked findByPlayerIdForUpdate in SaveTeamUseCase
+        val concurrentVolt = OwnedMonster(
+            id = UUID.randomUUID(),
+            playerId = playerA,
+            speciesId = voltclawId,
+            level = 2,
+            currentHp = 50,
+            status = MonsterStatus.AVAILABLE,
+            knockdownUntil = null,
+            acquiredAt = now.plusSeconds(1),
+            updatedAt = now.plusSeconds(1),
+        )
+        monstersRepo.onNextForUpdate = { monstersRepo.save(concurrentVolt) }
+
+        timeline.clear()
+        val savedTeam = saveTeam.execute(SaveTeamCommand(playerA, listOf(starter.id, concurrentVolt.id), expectedVersion = 0L))
+        assertEquals(listOf(starter.id, concurrentVolt.id), savedTeam.slots.map { it.monster.id })
+        assertEquals(2, timeline.count { it == "CATALOG" }, "Expected initial catalog call plus one unlocked retry call")
+
+        // Simulate concurrent capture of puffpaw right between unlocked pre-read and locked read in ApplyEncounterConsequencesUseCase
+        val concurrentPuff = OwnedMonster(
+            id = UUID.randomUUID(),
+            playerId = playerA,
+            speciesId = puffpawId,
+            level = 1,
+            currentHp = 40,
+            status = MonsterStatus.AVAILABLE,
+            knockdownUntil = null,
+            acquiredAt = now.plusSeconds(2),
+            updatedAt = now.plusSeconds(2),
+        )
+        monstersRepo.onNextForUpdate = { monstersRepo.save(concurrentPuff) }
+
+        timeline.clear()
+        val result = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.DEFEAT,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 60)),
+            ),
+        )
+        assertEquals(60, result.updatedTeamMonsters.single().currentHp)
+        assertEquals(2, timeline.count { it == "CATALOG" }, "Expected initial catalog call plus one unlocked retry call")
+    }
+
+    private fun assertCatalogPrecedesLocks(operation: String) {
+        val lastCatalogIdx = timeline.lastIndexOf("CATALOG")
+        val firstLockIdx = timeline.indexOfFirst { it.startsWith("LOCK:") || it == "FOR_UPDATE" }
+        assertTrue(lastCatalogIdx >= 0, "$operation should invoke catalogGateway")
+        assertTrue(firstLockIdx >= 0, "$operation should acquire a DB lock")
+        assertTrue(
+            lastCatalogIdx < firstLockIdx,
+            "$operation resolved catalog after acquiring DB lock: $timeline",
+        )
+    }
+
     private fun species(
         id: UUID,
         code: String,
@@ -587,11 +705,37 @@ class CollectionUseCasesTest {
         }
     }
 
-    private class FakeCatalogGateway(species: List<SpeciesCatalogEntry>) : CatalogGateway {
+    private class TrackingTransactionRunner(
+        private val timeline: MutableList<String>,
+    ) : TransactionRunner() {
+        private var activeDepth = 0
+
+        val inTransaction: Boolean
+            get() = activeDepth > 0
+
+        override fun <T> inNewTransaction(block: () -> T): T {
+            activeDepth++
+            timeline.add("TX_BEGIN")
+            return try {
+                block()
+            } finally {
+                timeline.add("TX_END")
+                activeDepth--
+            }
+        }
+    }
+
+    private class FakeCatalogGateway(
+        species: List<SpeciesCatalogEntry>,
+        private val txRunner: TrackingTransactionRunner,
+        private val timeline: MutableList<String>,
+    ) : CatalogGateway {
         private val byId = species.associateBy { it.id }
         var failNextCall = false
 
         override fun findSpeciesById(speciesId: UUID): SpeciesCatalogEntry? {
+            assertFalse(txRunner.inTransaction, "CatalogGateway.findSpeciesById must never be called inside a DB transaction")
+            timeline.add("CATALOG")
             if (failNextCall) {
                 failNextCall = false
                 throw CatalogUnavailableException("Simulated catalog outage")
@@ -600,6 +744,8 @@ class CollectionUseCasesTest {
         }
 
         override fun findSpeciesByIds(speciesIds: Set<UUID>): Map<UUID, SpeciesCatalogEntry> {
+            assertFalse(txRunner.inTransaction, "CatalogGateway.findSpeciesByIds must never be called inside a DB transaction")
+            timeline.add("CATALOG")
             if (failNextCall) {
                 failNextCall = false
                 throw CatalogUnavailableException("Simulated catalog outage")
@@ -608,17 +754,30 @@ class CollectionUseCasesTest {
         }
     }
 
-    private class InMemoryOwnedMonsterRepository : OwnedMonsterRepository {
+    private class InMemoryOwnedMonsterRepository(
+        private val timeline: MutableList<String>,
+    ) : OwnedMonsterRepository {
         private val store = linkedMapOf<UUID, OwnedMonster>()
+        var onNextForUpdate: (() -> Unit)? = null
 
         override fun findByPlayerId(playerId: UUID): List<OwnedMonster> =
             store.values.filter { it.playerId == playerId }.sortedBy { it.acquiredAt }
 
-        override fun findByPlayerIdForUpdate(playerId: UUID): List<OwnedMonster> = findByPlayerId(playerId)
+        override fun findByPlayerIdForUpdate(playerId: UUID): List<OwnedMonster> {
+            timeline.add("FOR_UPDATE")
+            onNextForUpdate?.let { callback ->
+                onNextForUpdate = null
+                callback()
+            }
+            return findByPlayerId(playerId)
+        }
 
         override fun findById(ownedMonsterId: UUID): OwnedMonster? = store[ownedMonsterId]
 
-        override fun findByIdForUpdate(ownedMonsterId: UUID): OwnedMonster? = store[ownedMonsterId]
+        override fun findByIdForUpdate(ownedMonsterId: UUID): OwnedMonster? {
+            timeline.add("FOR_UPDATE")
+            return store[ownedMonsterId]
+        }
 
         override fun findByIds(ownedMonsterIds: Collection<UUID>): List<OwnedMonster> =
             ownedMonsterIds.mapNotNull { store[it] }
@@ -649,10 +808,16 @@ class CollectionUseCasesTest {
         }
     }
 
-    private class InMemoryOperationRepository : CollectionOperationRepository {
+    private class InMemoryOperationRepository(
+        private val txRunner: TrackingTransactionRunner,
+        private val timeline: MutableList<String>,
+    ) : CollectionOperationRepository {
         private val ops = linkedMapOf<Pair<CollectionOperationType, String>, CollectionOperationRecord>()
 
-        override fun acquireLock(lockKey: String) = Unit
+        override fun acquireLock(lockKey: String) {
+            assertTrue(txRunner.inTransaction, "Advisory lock '$lockKey' must be acquired inside a transaction")
+            timeline.add("LOCK:$lockKey")
+        }
 
         override fun findByTypeAndKey(
             operationType: CollectionOperationType,

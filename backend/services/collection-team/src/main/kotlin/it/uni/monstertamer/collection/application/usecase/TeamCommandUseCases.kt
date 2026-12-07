@@ -2,6 +2,7 @@ package it.uni.monstertamer.collection.application.usecase
 
 import it.uni.monstertamer.collection.application.command.SaveTeamCommand
 import it.uni.monstertamer.collection.application.command.ValidateTeamForEncounterCommand
+import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.collection.application.exception.OwnershipViolationException
 import it.uni.monstertamer.collection.application.exception.TeamVersionConflictException
 import it.uni.monstertamer.collection.application.port.outbound.ClockPort
@@ -13,7 +14,6 @@ import it.uni.monstertamer.collection.domain.exception.DomainRuleException
 import it.uni.monstertamer.collection.domain.model.Team
 import it.uni.monstertamer.collection.domain.policy.TeamValidationPolicy
 import jakarta.enterprise.context.ApplicationScoped
-import jakarta.transaction.Transactional
 import java.util.UUID
 
 @ApplicationScoped
@@ -22,9 +22,9 @@ class SaveTeamUseCase(
     private val teamRepository: TeamRepository,
     private val operationRepository: CollectionOperationRepository,
     private val assembler: MonsterViewAssembler,
+    private val transactionRunner: TransactionRunner,
     private val clockPort: ClockPort,
 ) {
-    @Transactional
     fun execute(command: SaveTeamCommand): TeamResult {
         if (command.monsterIds.isEmpty()) {
             throw DomainRuleException(
@@ -48,44 +48,72 @@ class SaveTeamUseCase(
             )
         }
 
-        operationRepository.acquireLock("player:${command.playerId}")
-        val now = clockPort.now()
-        val existingTeam = teamRepository.findByPlayerIdForUpdate(command.playerId)
-        val currentVersion = existingTeam?.version ?: 0L
-        if (command.expectedVersion != null && command.expectedVersion != currentVersion) {
-            throw TeamVersionConflictException(command.expectedVersion, currentVersion)
+        val initialSpeciesIds = transactionRunner.inNewTransaction {
+            ownedMonsterRepository.findByPlayerId(command.playerId).map { it.speciesId }.toSet()
         }
+        val speciesById = assembler.resolveSpecies(initialSpeciesIds).toMutableMap()
 
-        val playerMonsters = ownedMonsterRepository.findByPlayerIdForUpdate(command.playerId)
-        val playerMonsterById = playerMonsters.associateBy { it.id }
+        repeat(MAX_SPECIES_ATTEMPTS) { attempt ->
+            try {
+                return transactionRunner.inNewTransaction {
+                    operationRepository.acquireLock("player:${command.playerId}")
+                    val now = clockPort.now()
+                    val existingTeam = teamRepository.findByPlayerIdForUpdate(command.playerId)
+                    val currentVersion = existingTeam?.version ?: 0L
+                    if (command.expectedVersion != null && command.expectedVersion != currentVersion) {
+                        throw TeamVersionConflictException(command.expectedVersion, currentVersion)
+                    }
 
-        val missingIds = command.monsterIds.filter { it !in playerMonsterById }
-        if (missingIds.isNotEmpty()) {
-            val foreignMonsters = ownedMonsterRepository.findByIds(missingIds)
-            val foreign = foreignMonsters.firstOrNull { it.playerId != command.playerId }
-            if (foreign != null) {
-                throw OwnershipViolationException(
-                    "Player '${command.playerId}' cannot assign monster '${foreign.id}' owned by another player",
-                )
+                    val playerMonsters = ownedMonsterRepository.findByPlayerIdForUpdate(command.playerId)
+                    val playerMonsterById = playerMonsters.associateBy { it.id }
+
+                    val missingIds = command.monsterIds.filter { it !in playerMonsterById }
+                    if (missingIds.isNotEmpty()) {
+                        val foreignMonsters = ownedMonsterRepository.findByIds(missingIds)
+                        val foreign = foreignMonsters.firstOrNull { it.playerId != command.playerId }
+                        if (foreign != null) {
+                            throw OwnershipViolationException(
+                                "Player '${command.playerId}' cannot assign monster '${foreign.id}' owned by another player",
+                            )
+                        }
+                    }
+
+                    val missingSpeciesIds = playerMonsters.map { it.speciesId }.filter { it !in speciesById }.toSet()
+                    if (missingSpeciesIds.isNotEmpty()) {
+                        throw UnresolvedSpeciesInTransactionException(missingSpeciesIds)
+                    }
+
+                    val recoveredMonsters = assembler.recoverDueMonsters(playerMonsters, speciesById, now)
+                    val recoveredById = recoveredMonsters.associateBy { it.id }
+
+                    TeamValidationPolicy.validateSelection(command.monsterIds, recoveredById)
+
+                    val updatedTeam = existingTeam?.replaceMonsters(command.monsterIds, now)
+                        ?: Team.create(UUID.randomUUID(), command.playerId, command.monsterIds, now)
+                    val savedTeam = teamRepository.save(updatedTeam)
+
+                    assembler.toTeamResult(
+                        playerId = command.playerId,
+                        team = savedTeam,
+                        monstersById = recoveredById,
+                        speciesById = speciesById,
+                    )
+                }
+            } catch (missing: UnresolvedSpeciesInTransactionException) {
+                if (attempt == MAX_SPECIES_ATTEMPTS - 1) {
+                    throw CatalogUnavailableException(
+                        "Concurrent roster updates introduced unresolved species '${missing.missingSpeciesIds.first()}'",
+                        missing,
+                    )
+                }
+                speciesById.putAll(assembler.resolveSpecies(missing.missingSpeciesIds))
             }
         }
+        throw CatalogUnavailableException("Unable to resolve monster species for team update")
+    }
 
-        val speciesById = assembler.resolveSpecies(playerMonsters.map { it.speciesId }.toSet())
-        val recoveredMonsters = assembler.recoverDueMonsters(playerMonsters, speciesById, now)
-        val recoveredById = recoveredMonsters.associateBy { it.id }
-
-        TeamValidationPolicy.validateSelection(command.monsterIds, recoveredById)
-
-        val updatedTeam = existingTeam?.replaceMonsters(command.monsterIds, now)
-            ?: Team.create(UUID.randomUUID(), command.playerId, command.monsterIds, now)
-        val savedTeam = teamRepository.save(updatedTeam)
-
-        return assembler.toTeamResult(
-            playerId = command.playerId,
-            team = savedTeam,
-            monstersById = recoveredById,
-            speciesById = speciesById,
-        )
+    companion object {
+        private const val MAX_SPECIES_ATTEMPTS = 2
     }
 }
 
@@ -94,16 +122,18 @@ class ValidateTeamForEncounterUseCase(
     private val ownedMonsterRepository: OwnedMonsterRepository,
     private val teamRepository: TeamRepository,
     private val assembler: MonsterViewAssembler,
+    private val transactionRunner: TransactionRunner,
     private val clockPort: ClockPort,
 ) {
     fun execute(command: ValidateTeamForEncounterCommand): TeamResult {
-        val team = teamRepository.findByPlayerId(command.playerId)
-        val currentVersion = team?.version ?: 0L
-        if (command.expectedVersion != null && command.expectedVersion != currentVersion) {
-            throw TeamVersionConflictException(command.expectedVersion, currentVersion)
+        val (team, playerMonsters) = transactionRunner.inNewTransaction {
+            val foundTeam = teamRepository.findByPlayerId(command.playerId)
+            val currentVersion = foundTeam?.version ?: 0L
+            if (command.expectedVersion != null && command.expectedVersion != currentVersion) {
+                throw TeamVersionConflictException(command.expectedVersion, currentVersion)
+            }
+            foundTeam to ownedMonsterRepository.findByPlayerId(command.playerId)
         }
-
-        val playerMonsters = ownedMonsterRepository.findByPlayerId(command.playerId)
         val speciesById = assembler.resolveSpecies(playerMonsters.map { it.speciesId }.toSet())
         val recoveredMonsters = assembler.effectiveRecovered(playerMonsters, speciesById, clockPort.now())
         val result = assembler.toTeamResult(

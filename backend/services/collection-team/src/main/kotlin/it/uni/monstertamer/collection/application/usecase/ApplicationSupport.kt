@@ -17,8 +17,28 @@ import it.uni.monstertamer.collection.domain.model.SpeciesCatalogEntry
 import it.uni.monstertamer.collection.domain.model.Team
 import it.uni.monstertamer.collection.domain.policy.TeamValidationPolicy
 import jakarta.enterprise.context.ApplicationScoped
+import jakarta.transaction.Transactional
 import java.time.Instant
 import java.util.UUID
+
+/**
+ * Provides an explicit JTA REQUIRES_NEW transaction boundary so remote catalog lookups execute
+ * outside database transactions, advisory/row locks, and JDBC pool checkouts.
+ */
+@ApplicationScoped
+open class TransactionRunner {
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    open fun <T> inNewTransaction(block: () -> T): T = block()
+}
+
+/**
+ * Signals that a concurrent write introduced a species ID absent from the pre-loaded map;
+ * throwing this unchecked exception rolls back the short transaction immediately so the caller
+ * can resolve the missing species outside locks and retry once.
+ */
+internal class UnresolvedSpeciesInTransactionException(
+    val missingSpeciesIds: Set<UUID>,
+) : RuntimeException("Species missing from pre-loaded catalog snapshot: $missingSpeciesIds")
 
 @ApplicationScoped
 class MonsterViewAssembler(

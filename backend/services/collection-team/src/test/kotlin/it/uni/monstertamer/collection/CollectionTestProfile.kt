@@ -9,38 +9,79 @@ import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
     private var server: HttpServer? = null
+    private var executor: ExecutorService? = null
 
     override fun start(): Map<String, String> {
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val serverExecutor = Executors.newCachedThreadPool()
+        httpServer.executor = serverExecutor
+        executor = serverExecutor
+
         val failAttemptsRemaining = AtomicInteger(0)
         val persistentFailure = AtomicInteger(0)
         val malformedPayload = AtomicInteger(0)
         val recordedHeaders = CopyOnWriteArrayList<String>()
+        val holdLock = Object()
+        var heldPath: String? = null
+        var heldCount = 0
+        var releaseLatch = CountDownLatch(0)
+
+        fun releaseHeldRequests() {
+            synchronized(holdLock) {
+                heldPath = null
+                heldCount = 0
+                releaseLatch.countDown()
+                holdLock.notifyAll()
+            }
+        }
 
         httpServer.createContext("/__test/mode") { exchange ->
             if (exchange.requestMethod == "POST") {
                 val body = exchange.requestBody.readAllBytes().toString(StandardCharsets.UTF_8).trim()
                 when {
                     body.startsWith("TRANSIENT_FAIL:") -> {
+                        releaseHeldRequests()
                         failAttemptsRemaining.set(body.substringAfter(':').toInt())
                         persistentFailure.set(0)
                         malformedPayload.set(0)
                     }
                     body == "PERSISTENT_FAIL" -> {
+                        releaseHeldRequests()
                         persistentFailure.set(1)
                         malformedPayload.set(0)
                     }
                     body == "MALFORMED_TYPE" -> {
+                        releaseHeldRequests()
                         failAttemptsRemaining.set(0)
                         persistentFailure.set(0)
                         malformedPayload.set(1)
                         recordedHeaders.clear()
                     }
+                    body.startsWith("HOLD_PATH:") -> {
+                        failAttemptsRemaining.set(0)
+                        persistentFailure.set(0)
+                        malformedPayload.set(0)
+                        synchronized(holdLock) {
+                            releaseLatch.countDown()
+                            heldPath = body.substringAfter("HOLD_PATH:")
+                            heldCount = 0
+                            releaseLatch = CountDownLatch(1)
+                            holdLock.notifyAll()
+                        }
+                    }
+                    body == "RELEASE" -> {
+                        releaseHeldRequests()
+                    }
                     body == "NORMAL" -> {
+                        releaseHeldRequests()
                         failAttemptsRemaining.set(0)
                         persistentFailure.set(0)
                         malformedPayload.set(0)
@@ -56,6 +97,32 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
             }
         }
 
+        httpServer.createContext("/__test/wait-held") { exchange ->
+            val query = exchange.requestURI.rawQuery.orEmpty()
+            val expected = query.split("&")
+                .mapNotNull { part ->
+                    val kv = part.split("=", limit = 2)
+                    if (kv.size == 2 && kv[0] == "count") kv[1].toIntOrNull() else null
+                }
+                .firstOrNull() ?: 1
+            val deadline = System.currentTimeMillis() + 10_000L
+            val current = synchronized(holdLock) {
+                while (heldCount < expected) {
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0L) {
+                        break
+                    }
+                    holdLock.wait(remaining)
+                }
+                heldCount
+            }
+            if (current >= expected) {
+                sendJson(exchange, 200, """{"held":$current}""")
+            } else {
+                sendJson(exchange, 504, """{"held":$current,"expected":$expected}""")
+            }
+        }
+
         httpServer.createContext("/api/v1/catalog/species") { exchange ->
             val auth = exchange.requestHeaders.getFirst("Authorization").orEmpty()
             val corr = exchange.requestHeaders.getFirst("X-Correlation-ID").orEmpty()
@@ -65,6 +132,16 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
                 sendJson(exchange, 401, """{"code":"UNAUTHORIZED"}""")
                 return@createContext
             }
+            val latchToAwait = synchronized(holdLock) {
+                if (heldPath != null && exchange.requestURI.path == heldPath) {
+                    heldCount++
+                    holdLock.notifyAll()
+                    releaseLatch
+                } else {
+                    null
+                }
+            }
+            latchToAwait?.await(15, TimeUnit.SECONDS)
             if (persistentFailure.get() == 1) {
                 sendJson(exchange, 503, """{"code":"CATALOG_DOWN"}""")
                 return@createContext
@@ -113,6 +190,8 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
     override fun stop() {
         server?.stop(0)
         server = null
+        executor?.shutdownNow()
+        executor = null
     }
 
     private fun sendJson(exchange: HttpExchange, status: Int, body: String) {
