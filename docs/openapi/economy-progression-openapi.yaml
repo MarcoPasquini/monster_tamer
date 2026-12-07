@@ -1,0 +1,157 @@
+---
+openapi: 3.1.0
+components:
+  schemas:
+    WalletResponse:
+      type: object
+      required:
+      - balanceCoins
+      properties:
+        balanceCoins:
+          type: integer
+          format: int64
+          minimum: 0
+    DailyBonusStatusResponse:
+      type: object
+      required:
+      - gameDate
+      - walletBalanceCoins
+      - claimedToday
+      - streakDaysIfClaimedToday
+      - todayRewardCoins
+      - nextGameDate
+      - nextDayRewardCoins
+      - claimedDatesThisMonth
+      properties:
+        gameDate:
+          type: string
+          format: date
+        walletBalanceCoins:
+          type: integer
+          format: int64
+          minimum: 0
+        claimedToday:
+          type: boolean
+        streakDaysIfClaimedToday:
+          type: integer
+          minimum: 1
+        todayRewardCoins:
+          type: integer
+          format: int64
+          minimum: 1
+        nextGameDate:
+          type: string
+          format: date
+        nextDayRewardCoins:
+          type: integer
+          format: int64
+          minimum: 1
+        claimedDatesThisMonth:
+          type: array
+          items:
+            type: string
+            format: date
+    ClaimDailyBonusResponse:
+      type: object
+      required:
+      - gameDate
+      - streakDays
+      - coinsGranted
+      - walletBalanceCoins
+      - nextGameDate
+      - nextDayRewardCoins
+      properties:
+        gameDate:
+          type: string
+          format: date
+        streakDays:
+          type: integer
+          minimum: 1
+        coinsGranted:
+          type: integer
+          format: int64
+          minimum: 1
+        walletBalanceCoins:
+          type: integer
+          format: int64
+          minimum: 0
+        nextGameDate:
+          type: string
+          format: date
+        nextDayRewardCoins:
+          type: integer
+          format: int64
+          minimum: 1
+  securitySchemes:
+    SecurityScheme:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Authentication
+paths:
+  /api/v1/economy/wallet:
+    get:
+      responses:
+        "200":
+          description: The authenticated player's wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get the authenticated player's coin balance
+      tags:
+      - Economy & Progression
+      security:
+      - SecurityScheme: []
+  /api/v1/economy/daily-bonus:
+    get:
+      responses:
+        "200":
+          description: Today's claim state and calendar preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyBonusStatusResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get today's daily-bonus status and calendar data
+      tags:
+      - Economy & Progression
+      security:
+      - SecurityScheme: []
+  /api/v1/economy/daily-bonus/claim:
+    post:
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        "200":
+          description: The existing or newly created claim result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimDailyBonusResponse"
+        "400":
+          description: Invalid or missing idempotency key
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "409":
+          description: Idempotency key reused for a different request
+      summary: Claim today's daily coin bonus
+      tags:
+      - Economy & Progression
+      security:
+      - SecurityScheme: []

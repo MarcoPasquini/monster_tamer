@@ -57,7 +57,7 @@ A new local operation that reverses a previously committed effect, such as a wal
 | Encounter settlement | Economy & Progression | Unique `encounterId` and operation-specific step keys |
 | Encounter history recording | Encounter History | Unique `encounterId` and processed event ID |
 
-## Registration, login and daily-bonus trigger
+## Registration, login and daily-bonus claim
 
 ### Registration
 
@@ -82,11 +82,11 @@ See `../authentication/authentication.md` for the complete sequence, rationale a
 
 Separately from this browser flow, configured backend clients use the standard `client_credentials` grant with `client_secret_basic`. IAM validates the bcrypt-hashed client credential and requested scope subset, then issues a short-lived service JWT with the registered internal audience and no refresh token. User-request downstream calls propagate the user JWT; durable workflow calls use the reusable service-client mechanism described in `../authentication/authentication.md`.
 
-### Daily-bonus trigger after login
+### Daily-bonus calendar
 
-The frontend calls `POST /api/v1/economy/daily-bonus/claim` after successful login when the desired UX is automatic claiming. A player may also invoke the same endpoint explicitly.
+After login, the frontend can read `GET /api/v1/economy/daily-bonus` and show claim status and reward previews in the calendar. The player explicitly claims today's reward through `POST /api/v1/economy/daily-bonus/claim`; login alone does not grant coins.
 
-`GET /api/v1/game/bootstrap` only reads claim status. Neither IAM credential verification nor BFF aggregation hides a daily-balance mutation inside a safe request.
+`GET /api/v1/game/bootstrap` may only read claim status. Neither IAM credential verification nor BFF aggregation hides a daily-balance mutation inside a safe request.
 
 ## First-time game initialization
 
@@ -158,7 +158,15 @@ POST /api/v1/economy/daily-bonus/claim
 Idempotency-Key: <claim-request-key>
 ```
 
-The authoritative day boundary comes from one configured game timezone. Browser dates and Redis key expiration do not affect correctness.
+### Query (view only)
+
+```text
+GET /api/v1/economy/daily-bonus
+```
+
+This read-only query returns whether today's bonus has been claimed, the current month's claimed dates, and the reward available today and expected tomorrow if the player claims today. It does not create a wallet, claim a bonus, or change the streak.
+
+The authoritative day boundary comes from one configured game timezone (currently UTC). Browser dates and Redis key expiration do not affect correctness. Until Player Profile provides a per-player timezone contract, Economy uses its configured global timezone; Java's built-in `java.time` library and an injected clock are sufficient, so no time service is introduced.
 
 ### Transaction
 
@@ -166,13 +174,13 @@ The authoritative day boundary comes from one configured game timezone. Browser 
 2. Load or create the player's streak state using locking/atomic update sufficient to reject concurrent claims.
 3. If `(playerId, gameDate)` already has a claim, return that claim and current result without changing balance or streak.
 4. If the last eligible claim was the preceding game date, increment the streak. If it was earlier or absent, set the streak to one.
-5. Calculate the bonus from configurable tiers using the new streak.
+5. Calculate 100 coins on streak day one, adding 25 coins for each additional consecutive day.
 6. Insert the `DailyBonusClaim`.
 7. Insert the signed wallet transaction.
 8. Update the wallet balance and streak state.
 9. Store the idempotent request result and commit everything in one transaction.
 
-The unique `(playerId, gameDate)` constraint is the final safeguard against races. A repeated login/claim on the same day returns the existing result; it is not an error requiring another ledger entry.
+The unique `(playerId, gameDate)` constraint is the final safeguard against races. A repeated claim on the same day returns the existing result; it is not an error requiring another ledger entry.
 
 ## Team creation and editing
 

@@ -101,16 +101,18 @@
 > [!danger] US-05b — Ricevere il bonus giornaliero di monete
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
-> **Come** giocatore, **voglio** ricevere un bonus giornaliero di monete ogni giorno in cui accedo al gioco, **in modo da** avere sempre risorse per curare o potenziare i miei mostri.
+> **Come** giocatore, **voglio** richiedere il bonus giornaliero dal calendario di gioco, **in modo da** avere risorse per curare o potenziare i miei mostri e un incentivo a mantenere la serie di accessi.
 >
 > ### Criteri di accettazione:
-> **Caso 1**: Accredito del bonus al primo accesso giornaliero.
+> **Caso 1**: Accredito del bonus giornaliero richiesto dal giocatore.
 >
-> **Dato che** il giocatore non ha ancora ricevuto il bonus nella giornata corrente, **quando** effettua l'accesso al gioco (o richiede il bonus giornaliero), **allora** il sistema accredita la quantità prevista di monete sul suo saldo e registra la data di riscatto.
+> **Dato che** il giocatore non ha ancora ricevuto il bonus nella giornata corrente, **quando** richiede il bonus tramite il calendario, **allora** il sistema accredita la quantità prevista di monete sul suo saldo e registra la data di riscatto.
 >
 > **Caso 2**: Prevenzione del doppio riscatto nella stessa giornata.
 >
-> **Dato che** il giocatore ha già ricevuto il bonus giornaliero nella data odierna, **quando** effettua un nuovo accesso o tenta di riscattarlo nuovamente nello stesso giorno, **allora** il sistema non accredita ulteriori monete e mantiene il saldo invariato.
+> **Dato che** il giocatore ha già ricevuto il bonus giornaliero nella data odierna, **quando** tenta di riscattarlo nuovamente nello stesso giorno, **allora** il sistema non accredita ulteriori monete e mantiene il saldo invariato.
+>
+> **Regola economica concordata:** il portafoglio iniziale ha saldo di 0 monete. Il primo giorno di una serie consecutiva accredita 100 monete; ogni giorno consecutivo successivo aumenta il premio di 25 monete. Un giorno senza riscatto azzera la serie. La data di gioco usa temporaneamente UTC; in futuro sarà ricavata dalla preferenza timezone autorevole del profilo.
 >
 > **Dipendenze**: US-02, US-03
 

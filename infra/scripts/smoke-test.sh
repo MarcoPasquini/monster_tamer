@@ -67,6 +67,38 @@ bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
 [[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
 [[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
 
+wallet_status="$(curl -sS -o "$TEMP_DIR/wallet.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/wallet")"
+[[ "$wallet_status" == "200" ]] || { echo "Economy wallet request failed with status $wallet_status" >&2; exit 1; }
+[[ "$(json_field balanceCoins < "$TEMP_DIR/wallet.json")" == "0" ]] || { echo "Initial wallet balance was not zero" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/daily-bonus" > "$TEMP_DIR/daily-bonus-status.json"
+python3 -c '
+import json,sys
+status=json.load(sys.stdin)
+assert status["claimedToday"] is False
+assert status["todayRewardCoins"] == 100
+assert status["nextDayRewardCoins"] == 125
+' < "$TEMP_DIR/daily-bonus-status.json"
+
+claim_key="$(openssl rand -hex 16)"
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
+    -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-claim.json"
+[[ "$(json_field coinsGranted < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus amount was not 100" >&2; exit 1; }
+[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus was not credited to the wallet" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
+    -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-retry.json"
+[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-retry.json")" == "100" ]] || { echo "Daily bonus idempotent retry changed the balance" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/wallet" > "$TEMP_DIR/claimed-wallet.json"
+[[ "$(json_field balanceCoins < "$TEMP_DIR/claimed-wallet.json")" == "100" ]] || { echo "Daily bonus was credited more than once" >&2; exit 1; }
+
 unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
 

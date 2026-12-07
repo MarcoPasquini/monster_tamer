@@ -1,0 +1,22 @@
+meta {
+  name: Monster Tamers - Economy & Progression
+}
+
+docs {
+  # Monster Tamers - Economy & Progression
+
+  ## Prerequisites
+
+  1. Generate local secrets and start the stack:
+
+     ./infra/scripts/generate-local-secrets.sh
+     docker compose up --build -d
+
+  2. Select the **Local Docker** environment (`https://localhost:8443`).
+  3. Run the existing IAM requests 01–04 from `docs/bruno/monster-tamer-catalog` to obtain a JWT, then set it as `accessToken` in this collection's Local Docker environment.
+  4. Enable Bruno Developer Mode with the `crypto` module allowed, and trust `.local/secrets/traefik-tls-cert.pem`.
+
+  ## Flow
+
+  Request 01 reads the wallet balance, request 02 reads the current calendar status and reward preview, and request 03 explicitly claims today's bonus with a newly generated idempotency key. A new key is required for each new daily claim; reuse the same key only when retrying that exact claim.
+}

@@ -1,0 +1,75 @@
+package it.uni.monstertamer.economy.adapter.inbound.rest
+
+import io.quarkus.security.Authenticated
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.ClaimDailyBonusResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.DailyBonusStatusResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.WalletResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.mapper.EconomyRestMapper
+import it.uni.monstertamer.economy.application.exception.InvalidPlayerSubjectException
+import it.uni.monstertamer.economy.application.usecase.ClaimDailyBonusUseCase
+import it.uni.monstertamer.economy.application.usecase.GetDailyBonusStatusUseCase
+import it.uni.monstertamer.economy.application.usecase.GetWalletUseCase
+import jakarta.ws.rs.GET
+import jakarta.ws.rs.HeaderParam
+import jakarta.ws.rs.POST
+import jakarta.ws.rs.Path
+import jakarta.ws.rs.Produces
+import jakarta.ws.rs.core.MediaType
+import org.eclipse.microprofile.openapi.annotations.Operation
+import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
+import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
+import org.eclipse.microprofile.openapi.annotations.tags.Tag
+import org.eclipse.microprofile.jwt.JsonWebToken
+import java.util.UUID
+
+@Path("/api/v1/economy")
+@Authenticated
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "Economy & Progression")
+@SecurityRequirement(name = "bearerAuth")
+@SecurityScheme(
+    securitySchemeName = "bearerAuth",
+    type = SecuritySchemeType.HTTP,
+    scheme = "bearer",
+    bearerFormat = "JWT",
+)
+class EconomyResource(
+    private val jsonWebToken: JsonWebToken,
+    private val getWallet: GetWalletUseCase,
+    private val getDailyBonusStatus: GetDailyBonusStatusUseCase,
+    private val claimDailyBonus: ClaimDailyBonusUseCase,
+) {
+    @GET
+    @Path("/wallet")
+    @Operation(summary = "Get the authenticated player's coin balance")
+    fun getWallet(): WalletResponse = EconomyRestMapper.toResponse(
+        getWallet.execute(playerId()),
+    )
+
+    @GET
+    @Path("/daily-bonus")
+    @Operation(summary = "Get today's claim state and daily-bonus calendar data")
+    fun getDailyBonusStatus(): DailyBonusStatusResponse = EconomyRestMapper.toResponse(
+        getDailyBonusStatus.execute(playerId()),
+    )
+
+    @POST
+    @Path("/daily-bonus/claim")
+    @Operation(summary = "Claim today's daily coin bonus")
+    fun claimDailyBonus(
+        @HeaderParam("Idempotency-Key") idempotencyKey: String?,
+    ): ClaimDailyBonusResponse = EconomyRestMapper.toResponse(
+        claimDailyBonus.execute(playerId(), idempotencyKey),
+    )
+
+    private fun playerId(): UUID {
+        val subject = jsonWebToken.subject?.takeUnless(String::isBlank)
+            ?: throw InvalidPlayerSubjectException()
+        return try {
+            UUID.fromString(subject)
+        } catch (exception: IllegalArgumentException) {
+            throw InvalidPlayerSubjectException(exception)
+        }
+    }
+}

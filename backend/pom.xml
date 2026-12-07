@@ -20,6 +20,7 @@
         <module>services/monster-catalog</module>
         <module>services/collection-team</module>
         <module>services/encounter</module>
+        <module>services/economy-progression</module>
         <module>game-bff</module>
     </modules>
 

@@ -225,7 +225,9 @@ The database enforces unique idempotency references such as encounter rewards an
 
 `PlayerStreak` tracks current streak and last eligible game date. `DailyBonusClaim` records the game date, streak used, amount granted and wallet transaction reference.
 
-One application use case computes the configured game date and performs claim insertion, streak update, ledger insertion and balance update atomically. `(playerId, gameDate)` uniqueness is the final concurrent-claim safeguard.
+Every new wallet starts at zero coins. The current daily-bonus rule grants 100 coins on streak day 1 and adds 25 coins for each additional consecutive day; a missed game date resets the streak. One application use case computes the configured game date and performs claim insertion, streak update, ledger insertion and balance update atomically. `(playerId, gameDate)` uniqueness is the final concurrent-claim safeguard.
+
+Until Player Profile provides a user timezone preference, Economy uses one configured IANA timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`). The status query is read-only and returns claim dates for the current month plus reward previews for today and the next game date; a calendar UI may consume it without making `GET` mutate state.
 
 ### PurchaseOperation
 

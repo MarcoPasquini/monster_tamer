@@ -162,7 +162,7 @@ The operation record and all associated monster changes commit in one Collection
 **Wallet**
 
 - Player ID, with one wallet per player
-- Coin balance
+- Coin balance, initialized to zero
 - Version for optimistic concurrency
 - Update timestamp
 
@@ -193,9 +193,9 @@ The wallet balance and its ledger entry must be updated in the same transaction.
 - Wallet transaction ID
 - Unique constraint on `(playerId, gameDate)`
 
-On the first eligible login or claim, lock or atomically update the player's streak state, insert the claim and ledger entry, and update the wallet in one transaction. The unique claim constraint is the final safeguard against concurrent same-day claims.
+The current rule grants 100 coins on the first consecutive claim date and adds 25 coins for each consecutive day. On the first eligible claim, lock or atomically update the player's streak state, insert the claim and ledger entry, and update the wallet in one transaction. The unique claim constraint is the final safeguard against concurrent same-day claims.
 
-The configured game timezone defines `gameDate`. If the last streak date is the preceding game day, increment the streak; if it is earlier, reset it to one; if it is the same day, return the existing claim without further changes. Bonus tiers and amounts are configuration or game data, not inferred from the schema.
+The configured game timezone defines `gameDate`; the current global default is UTC until Player Profile owns user timezone preferences. If the last streak date is the preceding game day, increment the streak; if it is earlier, reset it to one; if it is the same day, return the existing claim without further changes. The calendar status query is read-only and reports this month's claimed dates and reward previews.
 
 **Purchase operation**
 

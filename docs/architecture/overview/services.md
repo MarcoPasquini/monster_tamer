@@ -128,12 +128,12 @@ Encounter owns battle rules and state. It does not directly edit wallet balances
 
 #### Daily bonus and streak rules
 
-- The first eligible login or explicit bonus claim of a game day creates one claim record and credits the wallet.
+- An explicit bonus claim creates one claim record and credits the wallet; login alone does not claim.
 - If the previous eligible claim was on the preceding game day, the streak increases by one.
 - If the previous eligible claim was earlier, the streak resets to one.
-- A repeated login or claim on the same day returns the existing result without changing the balance or streak.
-- The streak determines the bonus according to configurable game rules; exact amounts and tiers are not hard-coded into the service contract.
-- A single configured game timezone determines day boundaries.
+- A repeated claim on the same day returns the existing result without changing the balance or streak.
+- Day one grants 100 coins; each additional consecutive day adds 25 coins to that day's reward.
+- UTC is the temporary configured game timezone until Player Profile provides an authoritative per-player timezone.
 
 Claim recording, streak updating, ledger insertion and balance updating must be atomic and idempotent.
 
