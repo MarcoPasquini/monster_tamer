@@ -297,7 +297,7 @@ A reload removes in-memory game tokens but not the IAM `HttpOnly` cookie.
 3. IAM issues a fresh single-use code without asking for the password again while the session is valid.
 4. The SPA exchanges that code normally.
 
-If the IAM session is missing, expired or revoked, authorization cannot silently succeed; the UI returns to login.
+If the IAM session is missing, expired or revoked, authorization cannot silently succeed. After validating the client, exact redirect URI and remaining authorization parameters, IAM returns `error=login_required` with the original `state` to the registered SPA callback. The SPA validates that state, clears its local session indicator and returns to login with the originally requested internal route preserved. Requests with an unknown client or invalid redirect URI still fail directly without a redirect.
 
 ### 8. What login deliberately does not do
 

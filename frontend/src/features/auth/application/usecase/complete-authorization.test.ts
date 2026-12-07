@@ -71,6 +71,7 @@ function setup() {
 		tokens,
 		getTransaction: () => storedTransaction,
 		hasLocalSession: () => marked,
+		markLocalSession: localSession.mark,
 		getExchanges: () => exchanges,
 	};
 }
@@ -83,8 +84,11 @@ describe("complete authorization", () => {
 			state: transaction.state,
 		});
 
-		expect(result.returnTo).toBe("/collection");
-		expect(result.session.accountId).toBe(accountId);
+		expect(result).toMatchObject({
+			status: "authorized",
+			returnTo: "/collection",
+			session: { accountId },
+		});
 		expect(context.tokens.get()?.accountId).toBe(accountId);
 		expect(context.getTransaction()).toBeNull();
 		expect(context.hasLocalSession()).toBe(true);
@@ -102,6 +106,25 @@ describe("complete authorization", () => {
 		);
 		expect(context.getExchanges()).toBe(0);
 		expect(context.getTransaction()).toEqual(transaction);
+	});
+
+	it("returns to login and clears the stale session marker when IAM requires authentication", async () => {
+		const context = setup();
+		context.markLocalSession();
+
+		const result = await context.complete({
+			error: "login_required",
+			error_description: "A valid IAM session is required",
+			state: transaction.state,
+		});
+
+		expect(result).toEqual({
+			status: "authentication-required",
+			returnTo: "/collection",
+		});
+		expect(context.hasLocalSession()).toBe(false);
+		expect(context.getTransaction()).toBeNull();
+		expect(context.getExchanges()).toBe(0);
 	});
 
 	it("does not exchange an OAuth error response", async () => {

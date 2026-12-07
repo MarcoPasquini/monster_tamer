@@ -1,6 +1,5 @@
 package it.uni.monstertamer.iam.application.usecase
 
-import it.uni.monstertamer.iam.application.exception.AuthenticationRequiredException
 import it.uni.monstertamer.iam.application.exception.OAuthAuthorizationException
 import it.uni.monstertamer.iam.application.port.outbound.AccountRepository
 import it.uni.monstertamer.iam.application.port.outbound.AuthenticationSessionRepository
@@ -64,16 +63,34 @@ class AuthorizeAccountUseCase(
             throw authorizationError("invalid_scope", "Requested scope is not allowed", client, redirectUri, state)
         }
         if (sessionToken.isNullOrBlank()) {
-            throw AuthenticationRequiredException()
+            throw authorizationError(
+                "login_required",
+                "A valid IAM session is required",
+                client,
+                redirectUri,
+                state,
+            )
         }
         val session = sessionRepository.findByTokenHash(tokenDigest.digest(sessionToken))
         val now = timeProvider.now()
         if (session == null || !session.isActive(now)) {
-            throw AuthenticationRequiredException()
+            throw authorizationError(
+                "login_required",
+                "A valid IAM session is required",
+                client,
+                redirectUri,
+                state,
+            )
         }
         val account = accountRepository.findById(session.accountId)
         if (account == null || !account.canAuthenticate()) {
-            throw AuthenticationRequiredException()
+            throw authorizationError(
+                "login_required",
+                "A valid IAM session is required",
+                client,
+                redirectUri,
+                state,
+            )
         }
         val rawCode = tokenGenerator.generate()
         codeRepository.save(

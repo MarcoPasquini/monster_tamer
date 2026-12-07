@@ -69,7 +69,7 @@ The named `postgres-data` volume is preserved. Do not use `down -v` unless inten
    - a nonempty `state`
    - `scope=game:read game:write` or a subset
    - a `code_challenge` and `code_challenge_method=S256`
-4. The registered callback receives a short-lived, single-use `code` and the unchanged `state`. The SPA must validate `state` before continuing.
+4. The registered callback receives a short-lived, single-use `code` and the unchanged `state`. The SPA must validate `state` before continuing. If the IAM session is missing, expired or revoked, a validated request instead returns `error=login_required` to that callback so the SPA can return to sign-in without exposing a raw API error.
 5. `POST /oauth2/token` accepts only form-encoded standard grants:
    - `authorization_code`, with client ID, code, original redirect URI, and PKCE `code_verifier`.
    - `refresh_token`, with client ID, current refresh token, and optionally a narrowed `scope`.

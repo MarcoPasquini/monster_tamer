@@ -126,7 +126,9 @@ class IamApiTest {
         authorizeParameters(challenge(verifier))
             .cookie(AuthResource.SESSION_COOKIE, session)
             .`when`().get("/oauth2/authorize")
-            .then().statusCode(401).body("code", equalTo("AUTHENTICATION_REQUIRED"))
+            .then().statusCode(302)
+            .header("Location", containsString("error=login_required"))
+            .header("Cache-Control", equalTo("no-store"))
         refresh(refreshToken, null).then().statusCode(400).body("error", equalTo("invalid_grant"))
 
         logout(session, refreshToken).then().statusCode(204)
@@ -195,7 +197,9 @@ class IamApiTest {
 
         authorizeParameters("e".repeat(43))
             .`when`().get("/oauth2/authorize")
-            .then().statusCode(401).body("code", equalTo("AUTHENTICATION_REQUIRED"))
+            .then().statusCode(302)
+            .header("Location", containsString("error=login_required"))
+            .header("Cache-Control", equalTo("no-store"))
 
         authorizeParameters("f".repeat(43), scope = "admin:write")
             .cookie(AuthResource.SESSION_COOKIE, session)

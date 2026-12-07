@@ -6,10 +6,16 @@ import type {
 	RegisterAccountCommand,
 } from "@/features/auth/domain/model/credentials";
 
-export interface AuthorizationCompletion {
-	session: AuthSession;
-	returnTo: string;
-}
+export type AuthorizationCompletion =
+	| {
+			status: "authorized";
+			session: AuthSession;
+			returnTo: string;
+	  }
+	| {
+			status: "authentication-required";
+			returnTo: string;
+	  };
 
 export interface AuthUseCases {
 	registerAccount(command: RegisterAccountCommand): Promise<Account>;

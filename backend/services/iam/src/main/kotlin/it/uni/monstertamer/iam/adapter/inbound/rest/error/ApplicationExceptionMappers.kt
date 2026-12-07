@@ -1,6 +1,5 @@
 package it.uni.monstertamer.iam.adapter.inbound.rest.error
 
-import it.uni.monstertamer.iam.application.exception.AuthenticationRequiredException
 import it.uni.monstertamer.iam.application.exception.InvalidCredentialsException
 import it.uni.monstertamer.iam.application.exception.UsernameAlreadyExistsException
 import it.uni.monstertamer.iam.domain.exception.DomainValidationException
@@ -72,20 +71,6 @@ class InvalidCredentialsExceptionMapper : ExceptionMapper<InvalidCredentialsExce
         "INVALID_CREDENTIALS",
         "Authentication failed",
         "Invalid username or password",
-        uriInfo.path,
-    )
-}
-
-@Provider
-class AuthenticationRequiredExceptionMapper : ExceptionMapper<AuthenticationRequiredException> {
-    @Context
-    lateinit var uriInfo: UriInfo
-
-    override fun toResponse(exception: AuthenticationRequiredException): Response = ProblemResponses.response(
-        Response.Status.UNAUTHORIZED,
-        "AUTHENTICATION_REQUIRED",
-        "Authentication required",
-        exception.message.orEmpty(),
         uriInfo.path,
     )
 }

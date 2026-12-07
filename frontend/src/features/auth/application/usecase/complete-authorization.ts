@@ -1,3 +1,4 @@
+import type { AuthorizationCompletion } from "@/features/auth/application/auth-use-cases";
 import type { AuthGateway } from "@/features/auth/application/port/outbound/auth-gateway";
 import type {
 	AuthorizationTransactionStore,
@@ -26,7 +27,9 @@ export function createCompleteAuthorizationUseCase({
 	tokens,
 	localSession,
 }: Dependencies) {
-	return async (input: AuthorizationCallback) => {
+	return async (
+		input: AuthorizationCallback,
+	): Promise<AuthorizationCompletion> => {
 		const callback = authorizationCallbackSchema.parse(input);
 		const transaction = transactions.get();
 
@@ -47,6 +50,14 @@ export function createCompleteAuthorizationUseCase({
 		}
 
 		transactions.clear();
+		if (callback.error === "login_required") {
+			tokens.clear();
+			localSession.clear();
+			return {
+				status: "authentication-required",
+				returnTo: transaction.returnTo,
+			};
+		}
 		if (callback.error) {
 			throw new AuthError(
 				callback.error.toUpperCase(),
@@ -68,6 +79,6 @@ export function createCompleteAuthorizationUseCase({
 		tokens.save(session);
 		localSession.mark();
 
-		return { session, returnTo: transaction.returnTo };
+		return { status: "authorized", session, returnTo: transaction.returnTo };
 	};
 }

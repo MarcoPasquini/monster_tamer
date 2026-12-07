@@ -18,8 +18,16 @@ function AuthorizationCallbackPage() {
 	const started = useRef(false);
 	const completion = useMutation({
 		mutationFn: useCases.completeAuthorization,
-		onSuccess: ({ returnTo }) => {
-			router.history.replace(returnTo);
+		onSuccess: (completion) => {
+			if (completion.status === "authentication-required") {
+				void router.navigate({
+					to: "/login",
+					search: { redirect: completion.returnTo },
+					replace: true,
+				});
+				return;
+			}
+			router.history.replace(completion.returnTo);
 		},
 	});
 	const { mutate } = completion;

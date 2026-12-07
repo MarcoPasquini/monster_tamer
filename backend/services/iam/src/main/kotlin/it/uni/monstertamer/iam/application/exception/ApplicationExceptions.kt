@@ -4,8 +4,6 @@ class UsernameAlreadyExistsException : RuntimeException("Username is already reg
 
 class InvalidCredentialsException : RuntimeException("Invalid username or password")
 
-class AuthenticationRequiredException : RuntimeException("A valid IAM session is required")
-
 class OAuthAuthorizationException(
     val error: String,
     val description: String,
