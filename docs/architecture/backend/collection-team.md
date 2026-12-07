@@ -148,4 +148,10 @@ Run the full multi-module backend build and verification suite:
 ./mvnw -B -ntp clean verify
 ```
 
-> **Note for existing local PostgreSQL volumes**: When starting the full Compose stack with an already-initialized `postgres-data` volume (where `/docker-entrypoint-initdb.d/` ran earlier), regenerate secrets (`./infra/scripts/generate-local-secrets.sh`) and create the `collection_team` role/schema once before starting `collection-team`, or recreate the disposable local volume if existing local data does not need to be preserved.
+Verify upgrading an existing pre-`collection-team` PostgreSQL volume in place (seeding with only `01-create-iam.sh` + `02-create-monster-catalog.sh`, running `postgres-init`, starting `collection-team`, checking Flyway + `/q/health/ready`, idempotent rerun, and password rotation):
+
+```bash
+./infra/scripts/test-postgres-upgrade.sh
+```
+
+> **PostgreSQL provisioning on fresh and existing volumes**: `compose.yaml` runs a one-shot `postgres-init` service (`infra/postgres/provision-databases.sh`, `restart: "no"`) after `postgres` becomes healthy and before `iam`, `monster-catalog`, and `collection-team` start (`condition: service_completed_successfully`). The script idempotently creates missing service roles (`CREATE ROLE`) or updates existing passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`), ensures schema creation/ownership (`CREATE SCHEMA IF NOT EXISTS ... AUTHORIZATION ...`), and sets each role's `search_path`. Existing `postgres-data` volumes upgrade automatically in both local Compose and CD with no manual SQL steps.

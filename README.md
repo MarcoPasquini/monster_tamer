@@ -11,7 +11,7 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, Traefik, an
 - **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
 - **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
 - **Frontend** (`frontend`): React single-page application served by unprivileged Nginx.
-- **PostgreSQL**: persistent service-owned `iam`, `monster_catalog`, and `collection_team` schemas.
+- **PostgreSQL** (+ one-shot `postgres-init`): persistent service-owned `iam`, `monster_catalog`, and `collection_team` schemas, provisioned idempotently on both fresh and existing volumes via `infra/postgres/provision-databases.sh`.
 - **Traefik**: the only public entry point, with HTTPS, unchanged paths, rate/body limits, security headers, and internal health-aware routing.
 
 ## Prerequisites
@@ -51,6 +51,12 @@ Run the complete HTTPS OAuth smoke test:
 ```
 
 It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog and BFF access, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
+
+Test upgrading an existing pre-`collection-team` PostgreSQL volume in place (role/schema provisioning via `postgres-init`, Flyway migration, `/q/health/ready`, idempotent rerun, and password rotation):
+
+```bash
+./infra/scripts/test-postgres-upgrade.sh
+```
 
 Stop the stack while preserving accounts and signing keys:
 

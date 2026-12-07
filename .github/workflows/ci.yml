@@ -70,6 +70,8 @@ jobs:
           ./infra/scripts/smoke-test.sh
           curl --fail --silent --show-error --cacert .local/secrets/traefik-tls-cert.pem https://localhost:8443/ > /dev/null
           curl --fail --silent --show-error --cacert .local/secrets/traefik-tls-cert.pem https://localhost:8443/healthz
+      - name: Test in-place PostgreSQL volume upgrade and idempotent provisioning
+        run: ./infra/scripts/test-postgres-upgrade.sh
       - name: Show container logs on failure
         if: failure()
         run: docker compose logs --no-color

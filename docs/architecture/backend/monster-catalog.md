@@ -241,4 +241,4 @@ docker compose up --build --detach --wait
 ./infra/scripts/smoke-test.sh
 ```
 
-> **Note for existing local PostgreSQL volumes**: If upgrading an already-initialized `postgres-data` volume (where `/docker-entrypoint-initdb.d/` already ran previously), create the `monster_catalog` role and schema once before starting `monster-catalog`, or recreate the disposable local volume if account data does not need to be preserved.
+> **PostgreSQL provisioning on existing volumes**: `compose.yaml` runs the idempotent one-shot `postgres-init` service (`infra/postgres/provision-databases.sh`) before `iam`, `monster-catalog`, and `collection-team` start (`condition: service_completed_successfully`), automatically creating missing roles/schemas and converging passwords, schema ownership, and `search_path` on already-initialized `postgres-data` volumes.

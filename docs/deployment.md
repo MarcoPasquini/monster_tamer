@@ -2,8 +2,8 @@
 
 ## Pipeline behavior
 
-- **CI** runs on every push and pull request. It checks the backend with Detekt and Maven `verify`, the frontend with Biome, TypeScript, Bun tests and a production build, and the infrastructure with ShellCheck, Hadolint and Compose validation. A disposable full-stack smoke test also covers HTTPS, OAuth, the API gateway and the frontend.
-- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The three application images are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server pulls the commit-tagged images and recreates changed containers.
+- **CI** runs on every push and pull request. It checks the backend with Detekt and Maven `verify`, the frontend with Biome, TypeScript, Bun tests and a production build, and the infrastructure with ShellCheck, Hadolint and Compose validation. A disposable full-stack smoke test covers HTTPS, OAuth, the API gateway and the frontend, and `./infra/scripts/test-postgres-upgrade.sh` verifies in-place PostgreSQL volume upgrades, Flyway migration, idempotent provisioning, and database password rotation.
+- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The application images are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server pulls the commit-tagged images, runs `postgres-init` to converge database roles/schemas idempotently, and recreates changed containers.
 
 The CD workflow uses the `production` GitHub environment. Optional environment protection rules can require approval before deployment.
 
@@ -56,7 +56,7 @@ ssh monster-tamer-deploy upload < deploy.tar.gz
 rm deploy.tar.gz
 ```
 
-CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images. Generation is idempotent and runs as the deploy user. Do not replace existing secrets while retaining the PostgreSQL volume. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
+CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images. Generation is idempotent and runs as the deploy user. On startup and upgrade, the one-shot `postgres-init` Compose service executes `infra/postgres/provision-databases.sh` against PostgreSQL after `postgres` becomes healthy (`iam`, `monster-catalog`, and `collection-team` wait on `condition: service_completed_successfully`), idempotently creating any missing service role/schema (`CREATE ROLE` / `CREATE SCHEMA IF NOT EXISTS`), converging schema ownership and `search_path`, and applying rotated database passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`) on existing `postgres-data` volumes without manual SQL steps. Do not replace the JWT signing key or delete `postgres-data` while preserving accounts. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
 
 To generate or repair missing files manually, run:
 
@@ -121,13 +121,13 @@ GHCR authentication uses the workflow's `GITHUB_TOKEN`; no long-lived registry P
 
 ## Deployment and recovery
 
-A normal deployment requires no server command: merge or push the tested commit to `master`. CD uploads the exact Compose and `infra` files from that commit, pulls images tagged with its full SHA, and waits for container health checks.
+A normal deployment requires no server command: merge or push the tested commit to `master`. CD uploads the exact Compose and `infra` files from that commit, pulls images tagged with its full SHA, runs `postgres-init` (`infra/postgres/provision-databases.sh`) to provision any newly added service roles/schemas or rotated database passwords on the existing `postgres-data` volume, and waits for container health checks.
 
 To roll back, set the image variables to the GHCR image names and `IMAGE_TAG` to a previously published commit SHA, then run:
 
 ```bash
 cd /srv/public-apps/monster-tamer
-docker compose pull iam monster-catalog game-bff frontend
+docker compose pull iam monster-catalog collection-team game-bff frontend
 docker compose up --detach --wait --remove-orphans
 ```
 

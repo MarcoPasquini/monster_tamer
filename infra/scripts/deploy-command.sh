@@ -91,6 +91,8 @@ case "$action" in
         export FRONTEND_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-frontend"
         docker login ghcr.io --username "$registry_actor" --password-stdin
         docker compose pull iam monster-catalog collection-team game-bff frontend
+        docker compose up --detach --wait postgres
+        docker compose up --force-recreate --no-deps --exit-code-from postgres-init postgres-init
         docker compose up --detach --wait --remove-orphans
         docker compose ps
         ;;
