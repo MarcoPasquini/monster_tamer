@@ -1,5 +1,7 @@
 package it.uni.monstertamer.collection
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
@@ -14,6 +16,8 @@ import org.hamcrest.CoreMatchers.nullValue
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -24,6 +28,10 @@ import java.net.http.HttpResponse
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @QuarkusTest
 @TestProfile(CollectionTestProfile::class)
@@ -868,19 +876,212 @@ class CollectionApiTest {
     }
 
     @Test
-    fun `openapi health and metrics endpoints are exposed`() {
+    fun `heal caps Int MAX_VALUE without overflow and concurrent cross-encounter idempotency returns 200 and 409`() {
+        val playerId = UUID.randomUUID().toString()
+        val internalToken = TestJwtTokens.sign(
+            subject = UUID.randomUUID().toString(),
+            scope = "collection:read collection:write",
+            clientId = "economy-service",
+        )
+
+        val starterResp = given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "overflow-init-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then().statusCode(201).extract().response()
+        val pyroId = starterResp.jsonPath().getString("monsters[0].id")
+
+        // Reduce pyroId to 40/95 HP
         given()
+            .header("Authorization", "Bearer $internalToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"DEFEAT",
+                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":40}]
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200)
+
+        // Heal with Int.MAX_VALUE must cap cleanly at 95 (healedAmount = 55) without signed integer overflow
+        given()
+            .header("Authorization", "Bearer $internalToken")
+            .header("Idempotency-Key", "heal-max-int-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":${Int.MAX_VALUE}}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then()
+            .statusCode(200)
+            .body("healedAmount", equalTo(55))
+            .body("monster.currentHp", equalTo(95))
+            .body("monster.maxHp", equalTo(95))
+
+        // Concurrent distinct encounters E1 and E2 reusing the same Idempotency-Key -> one 200, one 409 IDEMPOTENCY_KEY_REUSED
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            repeat(3) { round ->
+                val sharedKey = "api-shared-enc-$playerId-$round"
+                val e1 = UUID.randomUUID().toString()
+                val e2 = UUID.randomUUID().toString()
+                val bodies = listOf(
+                    e1 to """{"playerId":"$playerId","encounterId":"$e1","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":${85 - round}}]}""",
+                    e2 to """{"playerId":"$playerId","encounterId":"$e2","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":${75 - round}}]}""",
+                )
+                val barrier = CyclicBarrier(2)
+                val futures = bodies.map { (encId, body) ->
+                    executor.submit(
+                        Callable {
+                            barrier.await(5, TimeUnit.SECONDS)
+                            val response = given()
+                                .header("Authorization", "Bearer $internalToken")
+                                .header("Idempotency-Key", sharedKey)
+                                .contentType(ContentType.JSON)
+                                .body(body)
+                                .`when`().post("/internal/v1/collection/encounters/consequences")
+                                .then().extract().response()
+                            Triple(encId, body, response)
+                        },
+                    )
+                }
+                val results = futures.map { it.get(15, TimeUnit.SECONDS) }
+                val statuses = results.map { it.third.statusCode() }.sorted()
+                assertEquals(listOf(200, 409), statuses, "Expected 200 + 409 in round $round")
+
+                val conflict = results.first { it.third.statusCode() == 409 }.third
+                assertTrue(conflict.contentType().contains("application/problem+json"))
+                assertEquals("IDEMPOTENCY_KEY_REUSED", conflict.jsonPath().getString("code"))
+
+                val winner = results.first { it.third.statusCode() == 200 }
+                val replayResp = given()
+                    .header("Authorization", "Bearer $internalToken")
+                    .header("Idempotency-Key", sharedKey)
+                    .contentType(ContentType.JSON)
+                    .body(winner.second)
+                    .`when`().post("/internal/v1/collection/encounters/consequences")
+                    .then().statusCode(200).extract().response()
+                assertEquals(
+                    winner.third.jsonPath().getString("operationId"),
+                    replayResp.jsonPath().getString("operationId"),
+                )
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `openapi health and metrics endpoints match the API contract`() {
+        val openApiJson = given()
             .header("Accept", "application/json")
             .`when`().get("/q/openapi")
             .then()
             .statusCode(200)
-            .body(containsString("/api/v1/roster/monsters"))
-            .body(containsString("/api/v1/teams/current"))
-            .body(containsString("/internal/v1/collection/starters"))
+            .extract().asString()
+
+        val root = ObjectMapper().readTree(openApiJson)
+        val schemas = root.path("components").path("schemas")
+        val problemSchema = schemas.path("ProblemDetails")
+        assertFalse(problemSchema.isMissingNode, "ProblemDetails schema must be declared")
+        val problemProps = problemSchema.path("properties")
+        listOf("type", "title", "status", "detail", "instance", "code", "correlationId", "fieldErrors").forEach { prop ->
+            assertFalse(problemProps.path(prop).isMissingNode, "ProblemDetails missing property '$prop'")
+        }
+
+        val securitySchemes = root.path("components").path("securitySchemes")
+        val bearerScheme = securitySchemes.path("bearerAuth")
+        assertEquals("http", bearerScheme.path("type").asText())
+        assertEquals("bearer", bearerScheme.path("scheme").asText())
+        assertTrue(securitySchemes.path("SecurityScheme").isMissingNode, "Duplicate auto-generated SecurityScheme should not exist")
+
+        val paths = root.path("paths")
+
+        // 1. POST /internal/v1/collection/starters -> 201 GrantStartersResponse (not 200 / {}), required Idempotency-Key
+        val startersOp = paths.path("/internal/v1/collection/starters").path("post")
+        assertTrue(startersOp.path("responses").path("200").isMissingNode, "grantStarters must not declare 200")
+        assertResponseSchema(startersOp, "201", "application/json", "#/components/schemas/GrantStartersResponse")
+        assertHeaderRequired(startersOp, "Idempotency-Key", expectedRequired = true)
+        assertProblemResponses(startersOp, listOf("400", "401", "403", "409", "422", "503"))
+
+        // 2. POST /internal/v1/collection/encounters/consequences -> 200 EncounterConsequencesResponse, OPTIONAL Idempotency-Key
+        val encountersOp = paths.path("/internal/v1/collection/encounters/consequences").path("post")
+        assertResponseSchema(encountersOp, "200", "application/json", "#/components/schemas/EncounterConsequencesResponse")
+        assertHeaderRequired(encountersOp, "Idempotency-Key", expectedRequired = false)
+        assertProblemResponses(encountersOp, listOf("400", "401", "403", "409", "422", "503"))
+
+        // 3. POST /internal/v1/collection/purchases/heal & upgrade -> required Idempotency-Key + ProblemDetails errors
+        val healOp = paths.path("/internal/v1/collection/purchases/heal").path("post")
+        assertResponseSchema(healOp, "200", "application/json", "#/components/schemas/PurchaseHealResponse")
+        assertHeaderRequired(healOp, "Idempotency-Key", expectedRequired = true)
+        assertProblemResponses(healOp, listOf("400", "401", "403", "404", "409", "422", "503"))
+
+        val upgradeOp = paths.path("/internal/v1/collection/purchases/upgrade").path("post")
+        assertResponseSchema(upgradeOp, "200", "application/json", "#/components/schemas/PurchaseLevelUpgradeResponse")
+        assertHeaderRequired(upgradeOp, "Idempotency-Key", expectedRequired = true)
+        assertProblemResponses(upgradeOp, listOf("400", "401", "403", "404", "409", "422", "503"))
+
+        // 4. POST /internal/v1/collection/purchases/prevalidate & teams/validate
+        val prevalidateOp = paths.path("/internal/v1/collection/purchases/prevalidate").path("post")
+        assertResponseSchema(prevalidateOp, "200", "application/json", "#/components/schemas/PurchasePrevalidationResponse")
+        assertProblemResponses(prevalidateOp, listOf("400", "401", "403", "404", "409", "422", "503"))
+
+        val validateTeamOp = paths.path("/internal/v1/collection/teams/validate").path("post")
+        assertResponseSchema(validateTeamOp, "200", "application/json", "#/components/schemas/TeamResponse")
+        assertProblemResponses(validateTeamOp, listOf("400", "401", "403", "409", "422", "503"))
+
+        // 5. Public roster & team routes
+        val listRosterOp = paths.path("/api/v1/roster/monsters").path("get")
+        assertResponseSchema(listRosterOp, "200", "application/json", "#/components/schemas/RosterResponse")
+        assertProblemResponses(listRosterOp, listOf("400", "401", "403", "503"))
+
+        val getMonsterOp = paths.path("/api/v1/roster/monsters/{ownedMonsterId}").path("get")
+        assertResponseSchema(getMonsterOp, "200", "application/json", "#/components/schemas/OwnedMonsterResponse")
+        assertProblemResponses(getMonsterOp, listOf("400", "401", "403", "404", "503"))
+
+        val recoverOp = paths.path("/api/v1/roster/monsters/{ownedMonsterId}/recover").path("post")
+        assertResponseSchema(recoverOp, "200", "application/json", "#/components/schemas/OwnedMonsterResponse")
+        assertProblemResponses(recoverOp, listOf("400", "401", "403", "404", "409", "503"))
+
+        val getTeamOp = paths.path("/api/v1/teams/current").path("get")
+        assertResponseSchema(getTeamOp, "200", "application/json", "#/components/schemas/TeamResponse")
+        assertProblemResponses(getTeamOp, listOf("401", "403", "503"))
+
+        val saveTeamOp = paths.path("/api/v1/teams/current").path("put")
+        assertResponseSchema(saveTeamOp, "200", "application/json", "#/components/schemas/TeamResponse")
+        assertProblemResponses(saveTeamOp, listOf("400", "401", "403", "409", "422", "503"))
 
         given().`when`().get("/q/health/ready").then().statusCode(200)
         given().`when`().get("/q/health/live").then().statusCode(200)
         given().`when`().get("/q/metrics").then().statusCode(200)
+    }
+
+    private fun assertResponseSchema(operation: JsonNode, status: String, mediaType: String, expectedRef: String) {
+        val schema = operation.path("responses").path(status).path("content").path(mediaType).path("schema")
+        assertEquals(expectedRef, schema.path("\$ref").asText(), "Unexpected schema ref for status $status ($mediaType)")
+    }
+
+    private fun assertProblemResponses(operation: JsonNode, statuses: List<String>) {
+        statuses.forEach { status ->
+            assertResponseSchema(operation, status, "application/problem+json", "#/components/schemas/ProblemDetails")
+        }
+    }
+
+    private fun assertHeaderRequired(operation: JsonNode, headerName: String, expectedRequired: Boolean) {
+        val param = operation.path("parameters").firstOrNull {
+            it.path("in").asText() == "header" && it.path("name").asText() == headerName
+        }
+        assertNotNull(param, "Expected header parameter '$headerName'")
+        assertEquals(
+            expectedRequired,
+            param!!.path("required").asBoolean(false),
+            "Unexpected required flag for header '$headerName'",
+        )
     }
 
     private fun setStubCatalogMode(mode: String) {

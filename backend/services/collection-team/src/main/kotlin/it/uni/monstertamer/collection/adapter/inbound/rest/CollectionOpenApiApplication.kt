@@ -1,0 +1,33 @@
+package it.uni.monstertamer.collection.adapter.inbound.rest
+
+import it.uni.monstertamer.collection.adapter.inbound.rest.error.ProblemDetails
+import jakarta.ws.rs.core.Application
+import org.eclipse.microprofile.openapi.annotations.Components
+import org.eclipse.microprofile.openapi.annotations.OpenAPIDefinition
+import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType
+import org.eclipse.microprofile.openapi.annotations.info.Info
+import org.eclipse.microprofile.openapi.annotations.media.Schema
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
+import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
+
+@OpenAPIDefinition(
+    info = Info(
+        title = "collection-team-service API",
+        version = "1.0.0-SNAPSHOT",
+        description = "Manages player-owned monster instances, active teams, knockdown recovery, and internal collection workflows.",
+    ),
+    security = [SecurityRequirement(name = "bearerAuth")],
+    components = Components(
+        schemas = [
+            Schema(name = "ProblemDetails", implementation = ProblemDetails::class),
+        ],
+    ),
+)
+@SecurityScheme(
+    securitySchemeName = "bearerAuth",
+    type = SecuritySchemeType.HTTP,
+    scheme = "bearer",
+    bearerFormat = "JWT",
+    description = "IAM-issued RS256 JWT access token with required game:* or collection:* scopes.",
+)
+class CollectionOpenApiApplication : Application()

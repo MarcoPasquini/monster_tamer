@@ -8,6 +8,7 @@ import it.uni.monstertamer.collection.application.command.BattleMonsterOutcomeIn
 import it.uni.monstertamer.collection.application.command.DefeatedOpponentInput
 import it.uni.monstertamer.collection.application.command.GrantStartersCommand
 import it.uni.monstertamer.collection.application.command.SaveTeamCommand
+import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.collection.application.exception.StarterAlreadyGrantedException
 import it.uni.monstertamer.collection.application.exception.TeamVersionConflictException
 import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepository
@@ -31,6 +32,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -299,6 +301,62 @@ class CollectionPersistenceTest {
             val settlementResults = settlementFutures.map { it.get(15, TimeUnit.SECONDS) }
             assertEquals(settlementResults[0], settlementResults[1])
             assertEquals(3, ownedMonsterRepository.findByPlayerId(player1).size)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `concurrent distinct encounters reusing the same Idempotency-Key return single winner and conflict`() {
+        val player = UUID.randomUUID()
+        val starter = grantStarters.execute(GrantStartersCommand(player, "init-race", listOf(pyrokitId))).monsters.single()
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            repeat(4) { round ->
+                val sharedKey = "shared-enc-key-$round"
+                val e1 = UUID.randomUUID()
+                val e2 = UUID.randomUUID()
+                val cmd1 = ApplyEncounterConsequencesCommand(
+                    playerId = player,
+                    encounterId = e1,
+                    idempotencyKey = sharedKey,
+                    outcome = EncounterOutcome.DEFEAT,
+                    teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 80 - round)),
+                )
+                val cmd2 = ApplyEncounterConsequencesCommand(
+                    playerId = player,
+                    encounterId = e2,
+                    idempotencyKey = sharedKey,
+                    outcome = EncounterOutcome.DEFEAT,
+                    teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 70 - round)),
+                )
+
+                val barrier = CyclicBarrier(2)
+                val futures = listOf(cmd1, cmd2).map { cmd ->
+                    executor.submit(
+                        Callable {
+                            barrier.await(5, TimeUnit.SECONDS)
+                            try {
+                                Result.success(cmd to applyEncounterConsequences.execute(cmd))
+                            } catch (exception: IdempotencyKeyReusedException) {
+                                Result.failure(exception)
+                            }
+                        },
+                    )
+                }
+                val outcomes = futures.map { it.get(15, TimeUnit.SECONDS) }
+                assertEquals(1, outcomes.count { it.isSuccess }, "Expected exactly one winner in round $round")
+                assertEquals(
+                    1,
+                    outcomes.count { it.exceptionOrNull() is IdempotencyKeyReusedException },
+                    "Expected exactly one IdempotencyKeyReusedException in round $round",
+                )
+
+                // Natural encounter replay of the winner must still return the exact stored result
+                val (winnerCmd, winnerResult) = outcomes.first { it.isSuccess }.getOrThrow()
+                val replay = applyEncounterConsequences.execute(winnerCmd)
+                assertEquals(winnerResult, replay)
+            }
         } finally {
             executor.shutdownNow()
         }

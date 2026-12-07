@@ -100,8 +100,8 @@ data class OwnedMonster(
                 message = "Monster '$id' already has full HP ($maxHp/$maxHp)",
             )
         }
-        val targetHp = minOf(maxHp, currentHp + healAmount)
-        val effectiveHealed = targetHp - currentHp
+        val effectiveHealed = minOf(healAmount, maxHp - currentHp)
+        val targetHp = currentHp + effectiveHealed
         return HealOutcome(
             monster = copy(currentHp = targetHp, updatedAt = now),
             healedAmount = effectiveHealed,

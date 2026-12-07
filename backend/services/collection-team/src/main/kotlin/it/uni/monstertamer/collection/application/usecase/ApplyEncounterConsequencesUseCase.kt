@@ -83,6 +83,12 @@ class ApplyEncounterConsequencesUseCase(
         )?.let { return it }
 
         operationRepository.acquireLock("player:${command.playerId}")
+        operationStore.ensureIdempotencyKeyNotReusedElsewhere(
+            playerId = command.playerId,
+            operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+            idempotencyKey = command.idempotencyKey,
+            expectedOperationKey = operationKey,
+        )
         val now = clockPort.now()
         val lockedMonsters = ownedMonsterRepository.findByPlayerIdForUpdate(command.playerId)
         val initialTeam = teamRepository.findByPlayerIdForUpdate(command.playerId)

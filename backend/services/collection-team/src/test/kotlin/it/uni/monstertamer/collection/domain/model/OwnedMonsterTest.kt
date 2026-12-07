@@ -74,6 +74,11 @@ class OwnedMonsterTest {
         assertEquals(30, partialHeal.healedAmount)
         assertEquals(95, partialHeal.maxHp)
 
+        val maxIntHeal = injured.heal(Int.MAX_VALUE, pyrokit.baseStats, t0.plusSeconds(15))
+        assertEquals(95, maxIntHeal.monster.currentHp)
+        assertEquals(55, maxIntHeal.healedAmount)
+        assertEquals(95, maxIntHeal.maxHp)
+
         val cappedHeal = partialHeal.monster.heal(50, pyrokit.baseStats, t0.plusSeconds(20))
         assertEquals(95, cappedHeal.monster.currentHp)
         assertEquals(25, cappedHeal.healedAmount)
