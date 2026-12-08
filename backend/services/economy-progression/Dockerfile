@@ -3,6 +3,7 @@ WORKDIR /workspace
 COPY pom.xml ./
 COPY backend/pom.xml backend/pom.xml
 COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
+COPY backend/libs/service-auth/pom.xml backend/libs/service-auth/pom.xml
 COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
 COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
 COPY backend/services/economy-progression/pom.xml backend/services/economy-progression/pom.xml
