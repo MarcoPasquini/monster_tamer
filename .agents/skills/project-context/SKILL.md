@@ -45,9 +45,9 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 
 | Area | Current baseline | Target/not yet implied by baseline |
 | --- | --- | --- |
-| Identity | IAM local registration/login, OAuth + PKCE, JWT/JWKS, refresh rotation, logout | External providers and account linking |
+| Identity | IAM local registration/login, OAuth + PKCE and Client Credentials, JWT/JWKS, refresh rotation, logout | External providers and account linking |
 | Catalog | Monster Catalog with seeded species/abilities/types and service-owned sprites | Additional catalog behavior only as requested |
-| Shared policy | Pure-Kotlin `monster-stats` | No general gameplay `common` library |
+| Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` internal-endpoint authorization | No general gameplay `common` library |
 | Game BFF | JWT verification and explicit API baseline errors | Bootstrap/preparation aggregation |
 | Gameplay services | Not yet present | Player Profile, Collection & Team, Encounter, Economy & Progression, Encounter History |
 | Frontend | React authentication SPA | Catalog, collection, team, encounter and history screens |

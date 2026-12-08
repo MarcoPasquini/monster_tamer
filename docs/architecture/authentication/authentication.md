@@ -158,7 +158,7 @@ For the planned provider leg, IAM is the OAuth/OIDC **client**. A Quarkus OIDC w
 | `POST /api/v1/auth/login` | Validate local credentials and create an IAM session |
 | `POST /api/v1/auth/logout` | Revoke the current session and refresh-token family |
 | `GET /oauth2/authorize` | Start the game's Authorization Code + PKCE grant |
-| `POST /oauth2/token` | Exchange a code or rotate a refresh token |
+| `POST /oauth2/token` | Exchange a code, rotate a user refresh token, or issue a configured service-client token |
 | `GET /.well-known/jwks.json` | Publish IAM public verification keys |
 | `GET /.well-known/oauth-authorization-server` | Publish RFC 8414 authorization-server metadata |
 
@@ -304,6 +304,121 @@ If the IAM session is missing, expired or revoked, authorization cannot silently
 Authentication does not initialize the game or grant the daily bonus. After login, the frontend separately queries initialization/bootstrap state and may explicitly invoke `POST /api/v1/economy/daily-bonus/claim`.
 
 This keeps credential verification independent from gameplay workflows and prevents a safe query from hiding a balance mutation.
+
+## Implemented service-to-service authentication
+
+IAM supports the OAuth 2.0 Client Credentials grant for registered backend service clients. This is security infrastructure for future domain workflows; it does not imply that the planned gameplay services or their internal endpoints already exist.
+
+The two token paths are deliberately different:
+
+| Call | Credential | Identity and authorization |
+|---|---|---|
+| User operation, including BFF downstream queries | Propagate the current user JWT unchanged | Account UUID in `sub`, `monster-tamer-api` audience, player scopes and ownership |
+| Defined internal workflow | Obtain a service JWT with `client_credentials` | Service client ID in `sub` and `client_id`, client-specific internal audience and workflow scopes |
+
+Only IAM signs either token type. Services never share IAM's private signing key and do not sign their own access tokens. Resource servers continue to use IAM's public JWKS.
+
+### Service-client registration
+
+Service clients are configuration-registered separately from the public SPA client. Each registration has:
+
+- A unique client ID.
+- A bcrypt hash of the client secret, never the raw secret.
+- Exactly one internal token audience.
+- An explicit allow-list of workflow scopes.
+
+Illustrative IAM properties:
+
+```properties
+iam.service-clients.clients.economy-progression.secret-hash=${ECONOMY_SERVICE_CLIENT_SECRET_HASH}
+iam.service-clients.clients.economy-progression.audience=collection-team-internal
+iam.service-clients.clients.economy-progression.scopes=encounter-consequences:apply
+```
+
+No service client is registered by default. The raw secret is supplied only to the calling service through deployment secrets; IAM receives its bcrypt hash. A client that needs tokens for a different internal audience uses a separate registration and named OIDC client configuration.
+
+### Token grant
+
+The caller authenticates with HTTP Basic (`client_secret_basic`) and requests only a subset of its registered scopes:
+
+```text
+POST /oauth2/token
+Authorization: Basic base64(client_id:client_secret)
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=encounter-consequences:apply
+```
+
+The response contains `access_token`, `token_type`, `expires_in`, and `scope`. It contains no `refresh_token`. The service access token defaults to five minutes and contains:
+
+- `sub` and `client_id`: the registered service client ID, not a player UUID.
+- `aud`: the client's registered internal audience.
+- `scope`: the authorized workflow scopes.
+- The same IAM issuer, RS256 signature, `kid`, time claims, `jti`, and `at+jwt` type used by user access tokens.
+
+Missing/unknown/incorrect credentials return `401 invalid_client` with a Basic authentication challenge. Syntactically invalid or excessive scopes return `400 invalid_scope`. Public SPA credentials cannot be used for this grant.
+
+RFC 8414 metadata advertises `client_credentials`, `client_secret_basic`, and the union of registered user and service scopes.
+
+### Reusable outbound service-token acquisition
+
+A calling service uses Quarkus's standard `quarkus-rest-client-oidc-filter` extension. It owns token acquisition, in-memory caching, expiry handling and renewal; application services must not implement another token cache.
+
+```properties
+quarkus.oidc-client.auth-server-url=https://iam:8443
+quarkus.oidc-client.discovery-enabled=false
+quarkus.oidc-client.token-path=/oauth2/token
+quarkus.oidc-client.client-id=economy-progression
+quarkus.oidc-client.credentials.secret=${ECONOMY_SERVICE_CLIENT_SECRET}
+quarkus.oidc-client.scopes=encounter-consequences:apply
+quarkus.oidc-client.early-tokens-acquisition=false
+```
+
+The typed REST client belongs in the calling service's outbound adapter and remains hidden behind its application gateway port:
+
+```kotlin
+@RegisterRestClient(configKey = "collection-team")
+@OidcClientFilter
+interface CollectionTeamClient {
+    // Transport operations used by RestCollectionGateway.
+}
+```
+
+Configure named OIDC clients when one deployable needs distinct client registrations or audiences. Define explicit token-endpoint and downstream connect/read timeouts. Do not automatically retry a non-idempotent command without its operation key.
+
+### Reusable internal-endpoint authorization
+
+A receiving service depends on `it.uni.monstertamer:service-auth` and configures its JWT verifier to accept the user audience and its own internal audience. It marks only internal endpoints with the required policy:
+
+```kotlin
+@Authenticated
+@RequireServiceClient(
+    audience = "collection-team-internal",
+    scope = "encounter-consequences:apply",
+    clients = ["economy-progression"],
+)
+class EncounterConsequenceResource {
+    // Map the internal command and invoke the application use case.
+}
+```
+
+`ServiceClientAuthorizationFilter` checks the verified token's audience, scope and `client_id`. Missing/invalid JWTs remain `401`; a verified token that fails this policy receives `403`. Keep an explicit `clients` allow-list unless the endpoint is intentionally available to every holder of that audience/scope pair.
+
+The player ID in an internal command is workflow data, not authenticated user identity. The application must authorize it against the settlement/workflow context and apply its idempotency rules. Internal routes remain absent from Traefik's public routers.
+
+### User-token propagation
+
+For an operation performed on behalf of the current player, use `quarkus-rest-client-oidc-token-propagation` and its standard annotation instead of acquiring a service token:
+
+```kotlin
+@RegisterRestClient(configKey = "player-profile")
+@AccessToken
+interface PlayerProfileClient {
+    // Query operations used by the BFF query gateway.
+}
+```
+
+This forwards the current request's bearer token unchanged. Do not use it for background jobs or events where no user request exists, and do not put access tokens into RabbitMQ messages. A workflow that outlives the initiating request uses its own service credential when it needs a subsequent internal HTTP call.
 
 ## Planned social sign-on architecture
 

@@ -42,7 +42,8 @@ monster_tamer/
 ├── backend/
 │   ├── pom.xml                     # Backend parent and shared build configuration
 │   ├── libs/
-│   │   └── monster-stats/          # Pure Kotlin deterministic stat-scaling policy
+│   │   ├── monster-stats/          # Pure Kotlin deterministic stat-scaling policy
+│   │   └── service-auth/           # Internal service JWT authorization policy
 │   ├── game-bff/
 │   └── services/
 │       ├── iam/
@@ -350,6 +351,8 @@ Do not create a general `common` module at project startup. Specifically prohibi
 Small, stable technical libraries may be introduced after repeated duplication is demonstrated. Their dependencies and release impact must then be documented.
 
 The shared pure-Kotlin library `backend/libs/monster-stats` (`it.uni.monstertamer:monster-stats`) is an explicitly permitted deterministic policy module with zero Quarkus, persistence, or serialization dependencies. It encapsulates the canonical level-scaling formula (`MonsterStatScalingPolicy`) imported by both `collection-team-service` and `encounter-service` so monster max HP, attack, and speed remain identical across roster and battle contexts.
+
+The technical library `backend/libs/service-auth` (`it.uni.monstertamer:service-auth`) centralizes only internal service-token endpoint authorization through `@RequireServiceClient`. It contains no gameplay contracts, persistence, token signing keys or service base classes. Outbound service-token acquisition/caching and user-token propagation use the standard Quarkus `@OidcClientFilter` and `@AccessToken` extensions directly in each service's outbound adapter. IAM remains the only token issuer.
 
 OpenAPI documents describe REST contracts and support generated clients. Versioned integration-event schemas describe RabbitMQ payloads. Contract sharing does not imply sharing domain implementations.
 

@@ -31,6 +31,7 @@ The canonical details are in `docs/architecture/backend/conventions.md` and `doc
 | `backend/services/encounter-history` | `encounter-history-service` | `it.uni.monstertamer.history` | `encounter_history` |
 | `backend/game-bff` | `game-bff` | `it.uni.monstertamer.bff` | None |
 | `backend/libs/monster-stats` | `monster-stats` | `it.uni.monstertamer.stats` | None |
+| `backend/libs/service-auth` | `service-auth` | `it.uni.monstertamer.serviceauth` | None |
 
 Directories, artifacts and container names use lowercase hyphenated names with no spaces or ampersands. Images use `monster-tamer/<artifactId>`. Packages are lowercase without underscores.
 
@@ -153,6 +154,7 @@ Use existing JUnit 5 assertions, RestAssured, ArchUnit and Quarkus/Testcontainer
 ./mvnw -B -ntp -pl backend/services/iam test
 ./mvnw -B -ntp -pl backend/services/monster-catalog verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify
+./mvnw -B -ntp -pl backend/libs/service-auth verify
 ./mvnw -B -ntp -pl backend/game-bff test
 ```
 

@@ -10,6 +10,7 @@ import jakarta.enterprise.context.ApplicationScoped
 class ConfiguredOAuthMetadata(
     private val securityConfiguration: SecurityConfiguration,
     private val oauthConfiguration: OAuthConfiguration,
+    private val serviceClientsConfiguration: ServiceClientsConfiguration,
 ) : AuthorizationServerMetadataProvider, TokenLifetimeProvider {
     override fun metadata(): AuthorizationServerMetadataResult {
         val issuer = securityConfiguration.issuer().removeSuffix("/")
@@ -18,7 +19,7 @@ class ConfiguredOAuthMetadata(
             authorizationEndpoint = "$issuer/oauth2/authorize",
             tokenEndpoint = "$issuer/oauth2/token",
             jwksUri = "$issuer/.well-known/jwks.json",
-            scopes = oauthConfiguration.scopes(),
+            scopes = oauthConfiguration.scopes() + serviceClientsConfiguration.clients().values.flatMap { it.scopes() },
         )
     }
 

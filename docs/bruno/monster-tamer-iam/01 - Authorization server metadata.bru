@@ -18,6 +18,8 @@ tests {
     expect(body.authorization_endpoint).to.equal(bru.getEnvVar("baseUrl") + "/oauth2/authorize");
     expect(body.token_endpoint).to.equal(bru.getEnvVar("baseUrl") + "/oauth2/token");
     expect(body.jwks_uri).to.equal(bru.getEnvVar("baseUrl") + "/.well-known/jwks.json");
+    expect(body.grant_types_supported).to.include("client_credentials");
+    expect(body.token_endpoint_auth_methods_supported).to.include("client_secret_basic");
   });
 }
 

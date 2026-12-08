@@ -47,11 +47,12 @@ The Game Backend-for-Frontend (BFF) composes data for screens such as the initia
 - Register accounts and enforce username uniqueness.
 - Validate credentials and securely hash passwords.
 - Authenticate players and issue JWT bearer access tokens.
+- Register configured backend service identities and issue audience/scope-restricted client-credentials tokens.
 - Support authentication and input-protection requirements.
 
 **Stories:** US-01, US-02, US-05.
 
-**Owns:** accounts, usernames and password hashes. It does not own gameplay progress.
+**Owns:** accounts, usernames, password hashes and configured service-client credentials. It does not own gameplay progress.
 
 The complete IAM/OAuth flow, design rationale and planned external-provider/account-linking model are in `../authentication/authentication.md`.
 

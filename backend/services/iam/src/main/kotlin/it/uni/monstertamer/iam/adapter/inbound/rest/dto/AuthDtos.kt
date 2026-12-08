@@ -1,5 +1,6 @@
 package it.uni.monstertamer.iam.adapter.inbound.rest.dto
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.validation.constraints.NotBlank
 
@@ -29,11 +30,12 @@ data class AccountResponse(
     val username: String,
 )
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 data class TokenResponse(
     @JsonProperty("access_token") val accessToken: String,
     @JsonProperty("token_type") val tokenType: String = "Bearer",
     @JsonProperty("expires_in") val expiresIn: Long,
-    @JsonProperty("refresh_token") val refreshToken: String,
+    @JsonProperty("refresh_token") val refreshToken: String?,
     val scope: String,
 )
 
@@ -61,8 +63,15 @@ data class AuthorizationServerMetadataResponse(
     @JsonProperty("token_endpoint") val tokenEndpoint: String,
     @JsonProperty("jwks_uri") val jwksUri: String,
     @JsonProperty("response_types_supported") val responseTypesSupported: List<String> = listOf("code"),
-    @JsonProperty("grant_types_supported") val grantTypesSupported: List<String> = listOf("authorization_code", "refresh_token"),
-    @JsonProperty("token_endpoint_auth_methods_supported") val tokenEndpointAuthMethodsSupported: List<String> = listOf("none"),
+    @JsonProperty("grant_types_supported") val grantTypesSupported: List<String> = listOf(
+        "authorization_code",
+        "refresh_token",
+        "client_credentials",
+    ),
+    @JsonProperty("token_endpoint_auth_methods_supported") val tokenEndpointAuthMethodsSupported: List<String> = listOf(
+        "none",
+        "client_secret_basic",
+    ),
     @JsonProperty("code_challenge_methods_supported") val codeChallengeMethodsSupported: List<String> = listOf("S256"),
     @JsonProperty("scopes_supported") val scopesSupported: Set<String>,
 )
