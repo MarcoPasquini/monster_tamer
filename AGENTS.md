@@ -20,9 +20,10 @@ Read the referenced architecture document before a non-trivial change. Do not tr
 
 Currently implemented deployables/libraries are:
 
-- `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE, JWT/JWKS, refresh rotation and logout.
+- `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, refresh rotation and logout.
 - `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
 - `backend/libs/monster-stats`: pure-Kotlin deterministic stat scaling.
+- `backend/libs/service-auth`: internal service JWT authorization policy; outbound token management uses standard Quarkus OIDC client extensions.
 - `backend/game-bff`: stateless JWT/API baseline; game aggregation is not implemented yet.
 - `frontend`: React SPA with the authentication flow.
 - `infra`, `compose.yaml`: PostgreSQL, Traefik, NGINX/frontend and the current backend stack.
@@ -92,6 +93,7 @@ Run from the repository root unless noted otherwise. Select the checks that cove
 ./mvnw -B -ntp -pl backend/services/iam test
 ./mvnw -B -ntp -pl backend/services/monster-catalog verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify
+./mvnw -B -ntp -pl backend/libs/service-auth verify
 ./mvnw -B -ntp -pl backend/game-bff test
 
 # Frontend gate

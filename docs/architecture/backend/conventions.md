@@ -29,6 +29,7 @@ Use the following canonical module names:
 | Encounter History | `backend/services/encounter-history` | `encounter-history-service` | `it.uni.monstertamer.history` | `encounter_history` |
 | Game BFF | `backend/game-bff` | `game-bff` | `it.uni.monstertamer.bff` | None |
 | Monster Stats (shared policy library) | `backend/libs/monster-stats` | `monster-stats` | `it.uni.monstertamer.stats` | None |
+| Service Auth (shared security library) | `backend/libs/service-auth` | `service-auth` | `it.uni.monstertamer.serviceauth` | None |
 
 Container image names use `monster-tamer/<artifactId>`. Directory and artifact names contain no ampersands, spaces or uppercase letters.
 
@@ -305,6 +306,8 @@ Migration versions are never reused or edited after promotion to a shared enviro
 - The game timezone is one explicit backend configuration value shared by daily-bonus behavior; it is not inferred per request from the browser.
 
 Service configuration includes explicit HTTP client connect/read timeouts, database settings, RabbitMQ retry/dead-letter settings and JWT issuer/audience expectations.
+
+IAM service clients are registered under `iam.service-clients.clients.<client-id>` with a bcrypt `secret-hash`, one internal `audience`, and an explicit `scopes` allow-list. Raw client secrets belong only in each caller's deployment secret configuration. Service access tokens default to five minutes and never include a refresh token. See `../authentication/authentication.md` for the client and resource-server adoption pattern.
 
 ## Test naming and placement
 

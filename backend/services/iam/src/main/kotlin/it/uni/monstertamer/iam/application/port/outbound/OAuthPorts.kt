@@ -18,6 +18,17 @@ interface OAuthClientRegistry {
     fun find(clientId: String): OAuthClient?
 }
 
+data class ServiceClient(
+    val clientId: String,
+    val secretHash: String,
+    val audience: String,
+    val allowedScopes: Set<String>,
+)
+
+interface ServiceClientRegistry {
+    fun find(clientId: String): ServiceClient?
+}
+
 interface AuthenticationSessionRepository {
     fun findByTokenHash(tokenHash: String): AuthenticationSession?
 

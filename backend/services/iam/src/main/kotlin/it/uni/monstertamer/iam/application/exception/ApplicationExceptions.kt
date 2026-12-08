@@ -14,4 +14,5 @@ class OAuthAuthorizationException(
 class OAuthTokenException(
     val error: String,
     val description: String,
+    val authenticationRequired: Boolean = false,
 ) : RuntimeException(description)

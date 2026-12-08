@@ -80,6 +80,8 @@ See `../authentication/authentication.md` for the complete sequence, rationale a
 6. `GET /.well-known/jwks.json` publishes public verification keys and `GET /.well-known/oauth-authorization-server` publishes RFC 8414 metadata.
 7. IAM does not synchronously initialize the entire game or update wallet tables.
 
+Separately from this browser flow, configured backend clients use the standard `client_credentials` grant with `client_secret_basic`. IAM validates the bcrypt-hashed client credential and requested scope subset, then issues a short-lived service JWT with the registered internal audience and no refresh token. User-request downstream calls propagate the user JWT; durable workflow calls use the reusable service-client mechanism described in `../authentication/authentication.md`.
+
 ### Daily-bonus trigger after login
 
 The frontend calls `POST /api/v1/economy/daily-bonus/claim` after successful login when the desired UX is automatic claiming. A player may also invoke the same endpoint explicitly.

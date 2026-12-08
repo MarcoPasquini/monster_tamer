@@ -29,7 +29,7 @@ data class IssuedAccessToken(
 data class TokenSetResult(
     val accessToken: String,
     val expiresIn: Long,
-    val refreshToken: String,
+    val refreshToken: String?,
     val scopes: OAuthScopes,
 )
 

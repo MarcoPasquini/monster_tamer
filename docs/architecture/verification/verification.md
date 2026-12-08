@@ -268,7 +268,8 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 
 | Service | Essential verification focus |
 |---|---|
-| IAM | Username uniqueness, credential security, JWT/JWKS behavior, refresh protection |
+| IAM | Username uniqueness, credential security, JWT/JWKS behavior, refresh protection, client-credentials authentication and service audience/scope restrictions |
+| Service Auth (shared library) | Real HTTP service-token acquisition/caching, user-token propagation, and internal audience/scope/caller rejection |
 | Player Profile | Profile ownership, initialization resume and duplicate prevention |
 | Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, `imageUrl` asset delivery & immutable caching, packaged JAR IT |
 | Monster Stats (shared library) | Deterministic level-scaling invariants (level-1 identity, strict monotonicity, bounds) and ArchUnit zero-framework isolation |

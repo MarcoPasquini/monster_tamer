@@ -4,9 +4,10 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, Traefik, an
 
 ## Current services
 
-- **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE, JWT/JWKS, and rotating refresh tokens.
+- **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, and rotating user refresh tokens.
 - **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema) and JWT verification.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
+- **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
 - **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
 - **Frontend** (`frontend`): React single-page application served by unprivileged Nginx.
 - **PostgreSQL**: persistent service-owned `iam` and `monster_catalog` schemas.
@@ -73,9 +74,10 @@ The named `postgres-data` volume is preserved. Do not use `down -v` unless inten
 5. `POST /oauth2/token` accepts only form-encoded standard grants:
    - `authorization_code`, with client ID, code, original redirect URI, and PKCE `code_verifier`.
    - `refresh_token`, with client ID, current refresh token, and optionally a narrowed `scope`.
-6. Successful token responses contain `access_token`, `token_type`, `expires_in`, `refresh_token`, and `scope`, with `Cache-Control: no-store`. Access and refresh tokens belong in browser memory, not `localStorage` or refresh cookies. A browser reload can repeat authorization with the IAM session cookie.
+   - `client_credentials`, authenticated with `client_secret_basic`, for configured backend service clients only.
+6. Successful user token responses contain `access_token`, `token_type`, `expires_in`, `refresh_token`, and `scope`, with `Cache-Control: no-store`. Client-credentials responses omit `refresh_token`. Browser access and refresh tokens belong in memory, not `localStorage` or refresh cookies. A browser reload can repeat authorization with the IAM session cookie.
 
-`GET /.well-known/jwks.json` publishes public RSA keys. `GET /.well-known/oauth-authorization-server` publishes RFC 8414 metadata. Access tokens are 15-minute RS256 JWTs with the `at+jwt` type, stable account UUID subject, issuer, audience, client, scope, times, `jti`, and `kid`. Refresh tokens expire after 30 days by default and rotate on every use. Replaying an authorization code or rotated refresh token revokes the associated active token family.
+`GET /.well-known/jwks.json` publishes public RSA keys. `GET /.well-known/oauth-authorization-server` publishes RFC 8414 metadata. User access tokens are 15-minute RS256 JWTs with the `at+jwt` type, stable account UUID subject, issuer, audience, client, scope, times, `jti`, and `kid`. Service tokens use the configured service client ID as subject, a client-specific internal audience, and a five-minute default lifetime. User refresh tokens expire after 30 days by default and rotate on every use. Replaying an authorization code or rotated refresh token revokes the associated active token family.
 
 ## Account API and validation
 
@@ -98,6 +100,7 @@ Run one module:
 
 ```bash
 ./mvnw -pl backend/libs/monster-stats verify
+./mvnw -pl backend/libs/service-auth verify
 ./mvnw -pl backend/services/iam test
 ./mvnw -pl backend/services/monster-catalog verify
 ./mvnw -pl backend/game-bff test
@@ -130,6 +133,7 @@ backend/
 ├── pom.xml
 ├── container-entrypoint.sh
 ├── libs/monster-stats/          # Pure Kotlin deterministic level stat-scaling library
+├── libs/service-auth/           # Internal service JWT authorization policy
 ├── services/iam/                # Domain, application, adapters, migrations, tests
 ├── services/monster-catalog/    # Species, abilities, type effectiveness, migrations, tests
 └── game-bff/                    # Stateless edge security and API baseline

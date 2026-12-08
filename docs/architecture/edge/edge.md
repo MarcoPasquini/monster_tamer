@@ -248,7 +248,7 @@ IAM:
 - Registers accounts and securely hashes passwords.
 - Validates credentials and creates secure IAM authentication sessions.
 - Implements OAuth 2.0 Authorization Code + PKCE with exact redirect URIs, state, S256 and single-use authorization codes.
-- Issues short-lived signed JWT access tokens only through `/oauth2/token` authorization-code and refresh-token grants.
+- Issues short-lived signed JWT access tokens through `/oauth2/token` authorization-code, refresh-token and configured service-client client-credentials grants.
 - Publishes public verification keys through JWKS and authorization-server metadata.
 - Rotates opaque refresh tokens and revokes the active family on code or refresh-token replay.
 
@@ -276,8 +276,10 @@ The BFF and internal clients do not ask a service to operate on an arbitrary pla
 
 Internal calls either:
 
-- Propagate the authenticated user context where the operation is performed for that user, or
-- Use a narrowly scoped service identity for a defined workflow operation.
+- Propagate the authenticated user JWT unchanged with Quarkus `@AccessToken` where the operation is performed for that user, or
+- Use an IAM client-credentials token through Quarkus `@OidcClientFilter` for a defined workflow operation. IAM registers each service client with a bcrypt-hashed secret, one internal audience and an explicit scope allow-list.
+
+The receiving internal endpoint uses `@Authenticated` and `service-auth` `@RequireServiceClient` to enforce its exact audience, scope and allowed caller. Service tokens have a five-minute default lifetime, no refresh token and the service client ID as `sub`; user tokens retain the account UUID subject. Only IAM signs either token type.
 
 Workflow commands such as applying encounter consequences still carry the player ID as data to be authorized against the encounter settlement context. They are not generic public progress-update endpoints. Internal APIs are not routed publicly through Traefik.
 

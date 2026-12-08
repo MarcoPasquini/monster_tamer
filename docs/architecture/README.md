@@ -84,7 +84,7 @@ To avoid contradictory documentation, use each document for its stated purpose:
 6. Each deployable uses pragmatic Clean Architecture with a framework-free domain and application-owned outbound ports.
 7. CDI and `@Transactional` are allowed at application use-case boundaries; REST, JPA and messaging technologies are not allowed in domain code.
 8. One Maven module per deployable is the initial granularity; architecture tests enforce internal dependency rules.
-9. No shared domain entities, JPA repositories or generic `common` gameplay module are introduced.
+9. No shared domain entities, JPA repositories or generic `common` gameplay module are introduced. Shared libraries are limited to explicit stable policies such as `monster-stats` and technical `service-auth`.
 10. Traefik is the only public entry point and handles transport/routing, not game rules or aggregation.
 11. The Game BFF composes screen queries only. It owns no business state and does not coordinate domain commands.
 12. PostgreSQL is authoritative. RabbitMQ uses transactional outboxes and idempotent consumers. Redis is optional and disposable.

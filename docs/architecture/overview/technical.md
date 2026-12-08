@@ -314,12 +314,12 @@ Mutations such as daily-bonus claims, purchases, initialization and encounter co
 
 - Traefik terminates HTTPS and redirects HTTP to HTTPS.
 - IAM uses OAuth 2.0 Authorization Code + PKCE with a registered public SPA client. `POST /api/v1/auth/login` creates a `Secure`, `HttpOnly`, `SameSite=Lax` authentication-session cookie; only `/oauth2/token` issues tokens.
-- IAM issues short-lived signed JWT access tokens through the standard authorization-code and refresh-token grants and publishes public keys through JWKS. Authorization codes are short-lived, single-use and bound to the client, exact redirect URI and S256 challenge.
+- IAM issues short-lived signed JWT access tokens through the standard authorization-code, refresh-token and client-credentials grants and publishes public keys through JWKS. Authorization codes are short-lived, single-use and bound to the client, exact redirect URI and S256 challenge.
 - The browser keeps access and refresh tokens in memory rather than `localStorage` or refresh cookies. Refresh tokens rotate on every use and replay revokes the active token family. A reload can repeat authorization using the IAM session cookie.
 - The frontend sends access tokens as `Authorization: Bearer ...` headers to same-origin `/api` routes.
 - Traefik may apply authentication middleware as defense in depth, but every resource server still verifies the JWT signature, issuer, audience and expiration.
 - Domain services derive player identity from verified token claims and enforce ownership themselves.
-- Internal service calls propagate the user context or use a narrowly scoped service identity; network location alone is not authorization.
+- User-initiated internal calls propagate the current JWT with Quarkus `@AccessToken`. Defined workflow calls use client-specific IAM service tokens acquired through `@OidcClientFilter`; the receiving endpoint enforces audience, scope and caller with `service-auth` `@RequireServiceClient`. Network location alone is not authorization.
 - Serve the SPA and APIs through one public origin to minimize CORS exposure. If cross-origin development is necessary, allow only explicit development origins.
 
 Apply stricter Traefik rate limits to login, registration, authorization and token grants. Add request-size limits, security headers and sanitized access logs. Never log passwords, tokens or sensitive request bodies.

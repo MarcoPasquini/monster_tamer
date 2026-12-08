@@ -16,6 +16,9 @@ interface SecurityConfiguration {
     @WithDefault("PT15M")
     fun accessTokenTtl(): Duration
 
+    @WithDefault("PT5M")
+    fun serviceAccessTokenTtl(): Duration
+
     @WithDefault("PT8H")
     fun authenticationSessionTtl(): Duration
 
@@ -40,5 +43,18 @@ interface OAuthConfiguration {
     fun redirectUris(): Set<String>
 
     @WithDefault("game:read,game:write")
+    fun scopes(): Set<String>
+}
+
+@ConfigMapping(prefix = "iam.service-clients")
+interface ServiceClientsConfiguration {
+    fun clients(): Map<String, ServiceClientProperties>
+}
+
+interface ServiceClientProperties {
+    fun secretHash(): String
+
+    fun audience(): String
+
     fun scopes(): Set<String>
 }

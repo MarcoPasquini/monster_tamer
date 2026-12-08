@@ -97,7 +97,7 @@ The only shared gameplay policy currently sanctioned is the pure-Kotlin `monster
 - The BFF may parallelize independent queries with explicit timeouts and a total budget. It must distinguish unavailable optional sections from empty data and must not fabricate required state.
 - `GET` is safe. Login, bootstrap and preparation do not initialize gameplay or claim bonuses.
 - Every protected application validates IAM JWT signature, issuer, audience, time and scope, then derives player identity from `sub` and enforces ownership.
-- Internal network location is not authorization. Propagate the user context or use a narrowly scoped service identity for a defined internal workflow.
+- Internal network location is not authorization. Propagate the user JWT with Quarkus `@AccessToken` for user operations. For defined internal workflows, use IAM client-credentials tokens through Quarkus `@OidcClientFilter` and enforce `@RequireServiceClient` from `service-auth`.
 - Browser-supplied player IDs never override verified identity. Internal consequence operations are narrowly authorized commands, not generic progress-update APIs.
 - Keep tokens/passwords/sensitive bodies out of logs. Propagate `X-Correlation-ID`; do not confuse correlation with idempotency.
 - Do not expose backend, database or broker ports publicly for convenience. Preserve non-root, read-only container and TLS conventions when changing deployment files.

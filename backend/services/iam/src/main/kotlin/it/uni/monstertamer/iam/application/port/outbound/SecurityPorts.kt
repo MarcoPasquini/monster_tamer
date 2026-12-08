@@ -34,6 +34,10 @@ interface AccessTokenIssuer {
     fun issue(accountId: UUID, clientId: String, scopes: OAuthScopes, issuedAt: Instant): IssuedAccessToken
 }
 
+interface ServiceAccessTokenIssuer {
+    fun issue(clientId: String, audience: String, scopes: OAuthScopes, issuedAt: Instant): IssuedAccessToken
+}
+
 interface VerificationKeyProvider {
     fun currentKey(): PublicJsonWebKey
 }
