@@ -23,7 +23,7 @@ class OwnedMonsterTest {
         name = "Pyrokit",
         type = ElementType.FIRE,
         description = "An agile ember fox.",
-        imagePath = "/species/pyrokit.svg",
+        imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/pyrokit.svg",
         baseStats = BaseStats(hp = 95, attack = 26, speed = 24),
         abilities = listOf(
             SpeciesAbility(

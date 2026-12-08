@@ -239,7 +239,7 @@ components:
       - speciesCode
       - speciesName
       - elementType
-      - imagePath
+      - imageUrl
       - level
       - currentHp
       - maxHp
@@ -265,7 +265,7 @@ components:
           type: string
         elementType:
           type: string
-        imagePath:
+        imageUrl:
           type: string
         level:
           type: integer
@@ -818,7 +818,8 @@ paths:
       summary: Apply encounter consequences
       description: "Atomically applies battle HP updates, knockdowns/losses, team\
         \ compaction, and capture/duplicate-upgrade outcomes using encounterId as\
-        \ the natural idempotency key. Requires collection:write scope."
+        \ the natural idempotency key. Requires service token for audience collection-team-internal\
+        \ with collection:write scope from economy-progression."
       tags:
       - Internal Collection Workflows
       parameters:
@@ -889,7 +890,8 @@ paths:
     post:
       summary: Apply heal purchase
       description: Idempotently heals an active owned monster up to its scaled maxHp.
-        Requires collection:write scope and Idempotency-Key header.
+        Requires service token for audience collection-team-internal with collection:write
+        scope from economy-progression and Idempotency-Key header.
       tags:
       - Internal Collection Workflows
       parameters:
@@ -963,7 +965,8 @@ paths:
     post:
       summary: Prevalidate heal or level-upgrade purchase
       description: Advisory check of ownership and eligibility before debiting a player's
-        wallet. Requires collection:read scope.
+        wallet. Requires service token for audience collection-team-internal with
+        collection:read scope from economy-progression.
       tags:
       - Internal Collection Workflows
       requestBody:
@@ -1028,8 +1031,8 @@ paths:
     post:
       summary: Apply level-upgrade purchase
       description: Idempotently increments an active owned monster's level by 1 and
-        scales currentHp proportionally. Requires collection:write scope and Idempotency-Key
-        header.
+        scales currentHp proportionally. Requires service token for audience collection-team-internal
+        with collection:write scope from economy-progression and Idempotency-Key header.
       tags:
       - Internal Collection Workflows
       parameters:
@@ -1103,7 +1106,8 @@ paths:
     post:
       summary: Grant starter monsters
       description: Idempotently grants starter monster(s) for a newly initialized
-        player. Requires collection:write scope and Idempotency-Key header.
+        player. Requires service token for audience collection-team-internal with
+        collection:write scope from player-profile and Idempotency-Key header.
       tags:
       - Internal Collection Workflows
       parameters:
@@ -1171,7 +1175,8 @@ paths:
     post:
       summary: Validate active team for encounter
       description: Authoritatively validates a player's active team and returns its
-        scaled stat snapshot for starting an encounter. Requires collection:read scope.
+        scaled stat snapshot for starting an encounter. Requires service token for
+        audience collection-team-internal with collection:read scope from encounter.
       tags:
       - Internal Collection Workflows
       requestBody:

@@ -22,7 +22,7 @@ data class CatalogSpeciesDto(
     val name: String,
     val type: String,
     val description: String,
-    val imagePath: String,
+    val imageUrl: String,
     val baseStats: CatalogSpeciesStatsDto,
     val abilities: List<CatalogAbilityDto>,
 )

@@ -16,6 +16,7 @@ import it.uni.monstertamer.collection.domain.exception.DomainValidationException
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
+import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.Context
@@ -100,6 +101,25 @@ class AuthenticationRequiredExceptionMapper : ExceptionMapper<AuthenticationRequ
         exception.message.orEmpty(),
         uriInfo.path,
     )
+}
+
+@Provider
+class NotAuthorizedExceptionMapper : ExceptionMapper<NotAuthorizedException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: NotAuthorizedException): Response {
+        val response = ProblemResponses.response(
+            Response.Status.UNAUTHORIZED,
+            "AUTHENTICATION_REQUIRED",
+            "Authentication required",
+            "A valid access token is required",
+            uriInfo.path,
+        )
+        return Response.fromResponse(response)
+            .header("WWW-Authenticate", "Bearer realm=\"monster-tamer\"")
+            .build()
+    }
 }
 
 @Provider

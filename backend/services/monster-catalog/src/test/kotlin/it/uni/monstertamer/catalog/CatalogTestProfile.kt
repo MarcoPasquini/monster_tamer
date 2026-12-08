@@ -11,7 +11,7 @@ class CatalogTestProfile : QuarkusTestProfile {
         return mapOf(
             "mp.jwt.verify.publickey" to System.getProperty(PUBLIC_KEY_PROPERTY),
             "mp.jwt.verify.issuer" to "https://iam.test",
-            "mp.jwt.verify.audiences" to "monster-tamer-api",
+            "mp.jwt.verify.audiences" to "monster-tamer-api,monster-catalog-internal",
             "catalog.assets.base-url" to "http://localhost:$testPort/api/v1/catalog/assets",
         )
     }

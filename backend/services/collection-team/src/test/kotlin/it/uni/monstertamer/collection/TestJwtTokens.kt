@@ -32,6 +32,21 @@ object TestJwtTokens {
         return "$input.${Base64.getUrlEncoder().withoutPadding().encodeToString(signature)}"
     }
 
+    fun signService(
+        clientId: String,
+        scope: String,
+        audience: String = "collection-team-internal",
+        issuer: String = "https://iam.test",
+        expiresAt: Instant = Instant.now().plusSeconds(300),
+    ): String = sign(
+        subject = clientId,
+        issuer = issuer,
+        audience = audience,
+        expiresAt = expiresAt,
+        scope = scope,
+        clientId = clientId,
+    )
+
     fun tamper(token: String): String {
         val parts = token.split('.')
         return "${base64("""{"alg":"RS256","typ":"JWT"}""")}.${parts[1]}.${parts[2]}"

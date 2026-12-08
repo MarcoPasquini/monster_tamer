@@ -21,9 +21,13 @@ class CollectionPackagedIT {
 
         val playerId = UUID.randomUUID().toString()
         val userToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
-        val internalToken = TestJwtTokens.sign(
-            subject = "player-profile-service",
-            scope = "collection:read collection:write game:read",
+        val profileToken = TestJwtTokens.signService(
+            clientId = "player-profile",
+            scope = "collection:write",
+        )
+        val economyToken = TestJwtTokens.signService(
+            clientId = "economy-progression",
+            scope = "collection:read collection:write",
         )
         val pyrokitId = "51111111-1111-4111-8111-000000000001"
         val aquafinId = "51111111-1111-4111-8111-000000000003"
@@ -37,11 +41,19 @@ class CollectionPackagedIT {
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(403)
-            .body("code", equalTo("INSUFFICIENT_SCOPE"))
+            .body("code", equalTo("FORBIDDEN"))
+
+        // Service token cannot invoke public player routes
+        given()
+            .header("Authorization", "Bearer $profileToken")
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(403)
+            .body("code", equalTo("FORBIDDEN"))
 
         // Default starter max-count=1 rejects granting multiple starters
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "packaged-too-many")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId","$aquafinId"]}""")
@@ -50,9 +62,9 @@ class CollectionPackagedIT {
             .statusCode(400)
             .body("code", equalTo("VALIDATION_FAILED"))
 
-        // Internal single starter grant
+        // Internal single starter grant (token has only collection:write; catalog token is acquired via OIDC client_credentials)
         val starter = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "packaged-init-1")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
@@ -66,7 +78,7 @@ class CollectionPackagedIT {
 
         // Capture a second monster via encounter consequences
         val monster2 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """

@@ -63,14 +63,13 @@ class CollectionApiTest {
         val playerB = UUID.randomUUID().toString()
         val userTokenA = TestJwtTokens.sign(subject = playerA, scope = "game:read game:write")
         val userTokenB = TestJwtTokens.sign(subject = playerB, scope = "game:read game:write")
-        val internalToken = TestJwtTokens.sign(
-            subject = "player-profile-service",
-            scope = "collection:read collection:write game:read",
-        )
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
+        val encounterToken = TestJwtTokens.signService(clientId = "encounter", scope = "collection:read")
 
         // Unknown species rejected with 422
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "bad-species")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerA","speciesIds":["${UUID.randomUUID()}"]}""")
@@ -82,7 +81,7 @@ class CollectionApiTest {
 
         // Requesting more than default starter max-count (1) is rejected with 400 VALIDATION_FAILED
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "too-many-starters")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerA","speciesIds":["$pyrokitId","$aquafinId"]}""")
@@ -93,10 +92,10 @@ class CollectionApiTest {
             .body("code", equalTo("VALIDATION_FAILED"))
             .body("fieldErrors.speciesIds", notNullValue())
 
-        // Grant single starter monster idempotently
+        // Grant single starter monster idempotently (inbound token has only collection:write; catalog uses OIDC client_credentials)
         val starterPayload = """{"playerId":"$playerA","speciesIds":["$pyrokitId"]}"""
         val init1 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-a-1")
             .header("X-Correlation-ID", "corr-starter-init")
             .contentType(ContentType.JSON)
@@ -110,12 +109,15 @@ class CollectionApiTest {
             .body("monsters[0].level", equalTo(1))
             .body("monsters[0].currentHp", equalTo(95))
             .body("monsters[0].maxHp", equalTo(95))
-            .body("monsters[0].imagePath", equalTo("/species/pyrokit.svg"))
+            .body("monsters[0].imageUrl", equalTo("http://localhost:8081/api/v1/catalog/assets/species/pyrokit.svg"))
             .extract().response()
+
+        val tokenRequestsAfterInit = stubCatalogTokenRequests()
+        assertTrue(tokenRequestsAfterInit >= 1, "Expected OIDC client_credentials token acquisition against IAM")
 
         val monsterA1 = init1.jsonPath().getString("monsters[0].id")
         val monsterA2 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -133,13 +135,22 @@ class CollectionApiTest {
             .statusCode(200)
             .extract().jsonPath().getString("acquiredMonster.id")
 
-        // Verify Authorization and X-Correlation-ID propagated to Monster Catalog
+        // Verify internal catalog call received valid service JWT (aud=monster-catalog-internal, scope=catalog:read, client_id=collection-team),
+        // propagated X-Correlation-ID, and reused the cached OIDC client token without re-fetching from IAM
         val catalogHeaders = stubCatalogRequests()
-        assertTrue(catalogHeaders.any { it.contains("auth=true|corr=corr-starter-init") })
+        assertTrue(
+            catalogHeaders.any { it.contains("auth=true|aud=true|scope=true|client=true|corr=corr-starter-init") },
+            "Expected authorized internal catalog request with correlation ID, got $catalogHeaders",
+        )
+        assertEquals(
+            tokenRequestsAfterInit,
+            stubCatalogTokenRequests(),
+            "Expected Quarkus OIDC client to reuse cached service token across subsequent catalog lookups",
+        )
 
         // Replay with same key returns identical result
         val initReplay = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-a-1")
             .contentType(ContentType.JSON)
             .body(starterPayload)
@@ -151,7 +162,7 @@ class CollectionApiTest {
 
         // Reusing same key with different payload -> 409 IDEMPOTENCY_KEY_REUSED
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-a-1")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerA","speciesIds":["$sproutlingId"]}""")
@@ -163,7 +174,7 @@ class CollectionApiTest {
 
         // Second initialization attempt with new key -> 409 STARTER_ALREADY_GRANTED
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-a-2")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerA","speciesIds":["$sproutlingId"]}""")
@@ -175,7 +186,7 @@ class CollectionApiTest {
 
         // Initialize player B with one starter
         val monsterB1 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-b-1")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerB","speciesIds":["$sproutlingId"]}""")
@@ -299,7 +310,7 @@ class CollectionApiTest {
 
         // Internal team validation for Encounter succeeds
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $encounterToken")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerA","expectedVersion":1}""")
             .`when`().post("/internal/v1/collection/teams/validate")
@@ -314,13 +325,12 @@ class CollectionApiTest {
     fun `purchases encounter consequences knockdown recovery and monster-stats scaling work end to end`() {
         val playerId = UUID.randomUUID().toString()
         val userToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
-        val internalToken = TestJwtTokens.sign(
-            subject = "economy-service",
-            scope = "collection:read collection:write game:read",
-        )
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
+        val encounterToken = TestJwtTokens.signService(clientId = "encounter", scope = "collection:read")
 
         val m1 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-flow")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
@@ -328,7 +338,7 @@ class CollectionApiTest {
             .then().statusCode(201).extract().jsonPath().getString("monsters[0].id")
 
         val m2 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -345,7 +355,7 @@ class CollectionApiTest {
             .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
 
         val m3 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -374,7 +384,7 @@ class CollectionApiTest {
         val encounter1 = UUID.randomUUID().toString()
 
         val win1 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "settle-$encounter1")
             .contentType(ContentType.JSON)
             .body(
@@ -406,7 +416,7 @@ class CollectionApiTest {
 
         // 2. Prevalidate & apply heal purchase on m1 (HP 40 -> 70), verify idempotent replay
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","operationType":"HEAL","healAmount":30}""")
             .`when`().post("/internal/v1/collection/purchases/prevalidate")
@@ -414,7 +424,7 @@ class CollectionApiTest {
 
         val healBody = """{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":30}"""
         val heal1 = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "heal-op-1")
             .contentType(ContentType.JSON)
             .body(healBody)
@@ -426,7 +436,7 @@ class CollectionApiTest {
             .extract().response()
 
         val healReplay = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "heal-op-1")
             .contentType(ContentType.JSON)
             .body(healBody)
@@ -436,7 +446,7 @@ class CollectionApiTest {
 
         // Heal remaining + cap, then reject full HP
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "heal-op-2")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":100}""")
@@ -444,7 +454,7 @@ class CollectionApiTest {
             .then().statusCode(200).body("healedAmount", equalTo(25)).body("monster.currentHp", equalTo(95))
 
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "heal-op-3")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":10}""")
@@ -454,7 +464,7 @@ class CollectionApiTest {
         // 3. Level upgrade on m1 (1 -> 2), verify scaled stats and proportional HP match MonsterStatScalingPolicy
         val pyrokitLvl2 = MonsterStatScalingPolicy.scale(BaseStats(95, 26, 24), 2)
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "upg-op-1")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","expectedCurrentLevel":1}""")
@@ -471,7 +481,7 @@ class CollectionApiTest {
         // 4. Defeat with 4 monsters where m1 & m2 hit 0 HP -> m1 deleted (4->3), m2 knocked down (<=3)!
         val encounter2 = UUID.randomUUID().toString()
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -498,14 +508,14 @@ class CollectionApiTest {
 
         // Team now has m2 (knocked down) & m3 -> invalid for encounter & potion heal rejected on m2
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $encounterToken")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId"}""")
             .`when`().post("/internal/v1/collection/teams/validate")
             .then().statusCode(422).body("code", equalTo("TEAM_MONSTER_INELIGIBLE"))
 
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "heal-kd")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$m2","healAmount":20}""")
@@ -562,7 +572,7 @@ class CollectionApiTest {
         assertEquals(m2BeforeGet.version + 1L, m2AfterRecover.version)
 
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $encounterToken")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId"}""")
             .`when`().post("/internal/v1/collection/teams/validate")
@@ -571,7 +581,7 @@ class CollectionApiTest {
         // 5. Victory vs existing owned species (voltclaw) at >= level -> duplicate bonus eligible
         val encounter3 = UUID.randomUUID().toString()
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -594,7 +604,7 @@ class CollectionApiTest {
         val aquafinLvl6 = MonsterStatScalingPolicy.scale(BaseStats(105, 22, 23), 6)
         val encounter4 = UUID.randomUUID().toString()
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -628,9 +638,11 @@ class CollectionApiTest {
         val readOnlyToken = TestJwtTokens.sign(subject = playerId, scope = "game:read")
         val writeOnlyToken = TestJwtTokens.sign(subject = playerId, scope = "game:write")
         val fullUserToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
-        val internalReadOnlyToken = TestJwtTokens.sign(subject = "svc", scope = "collection:read game:read")
-        val internalWriteOnlyToken = TestJwtTokens.sign(subject = "svc", scope = "collection:write game:read")
-        val internalFullToken = TestJwtTokens.sign(subject = "svc", scope = "collection:read collection:write game:read")
+        val profileWriteToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val serviceWithUserScopes = TestJwtTokens.signService(
+            clientId = "player-profile",
+            scope = "game:read game:write collection:read collection:write",
+        )
 
         val invalidTokens = listOf(
             TestJwtTokens.sign(expiresAt = Instant.now().minusSeconds(60)),
@@ -639,7 +651,7 @@ class CollectionApiTest {
             TestJwtTokens.tamper(fullUserToken),
         )
 
-        // Unauthenticated and invalid JWTs return 401 on public & internal routes
+        // Unauthenticated, invalid JWTs, missing scopes, and internal service tokens on public routes
         val protectedGetPaths = listOf("/api/v1/roster/monsters", "/api/v1/teams/current")
         protectedGetPaths.forEach { path ->
             given().`when`().get(path).then().statusCode(401)
@@ -655,6 +667,13 @@ class CollectionApiTest {
                 .contentType("application/problem+json")
                 .body("code", equalTo("INSUFFICIENT_SCOPE"))
                 .header("WWW-Authenticate", containsString("game:read"))
+            given()
+                .header("Authorization", "Bearer $serviceWithUserScopes")
+                .`when`().get(path)
+                .then()
+                .statusCode(403)
+                .contentType("application/problem+json")
+                .body("code", equalTo("FORBIDDEN"))
         }
 
         // Non-UUID subject in valid token rejected with 401
@@ -667,7 +686,7 @@ class CollectionApiTest {
             .contentType("application/problem+json")
             .body("code", equalTo("AUTHENTICATION_REQUIRED"))
 
-        // Public write requires game:write
+        // Public write requires game:write and monster-tamer-api audience
         given()
             .header("Authorization", "Bearer $readOnlyToken")
             .contentType(ContentType.JSON)
@@ -677,6 +696,15 @@ class CollectionApiTest {
             .statusCode(403)
             .body("code", equalTo("INSUFFICIENT_SCOPE"))
             .header("WWW-Authenticate", containsString("game:write"))
+
+        given()
+            .header("Authorization", "Bearer $serviceWithUserScopes")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":["${UUID.randomUUID()}"]}""")
+            .`when`().put("/api/v1/teams/current")
+            .then()
+            .statusCode(403)
+            .body("code", equalTo("FORBIDDEN"))
 
         // Malformed JSON -> 400 MALFORMED_REQUEST
         given()
@@ -689,68 +717,141 @@ class CollectionApiTest {
             .contentType("application/problem+json")
             .body("code", equalTo("MALFORMED_REQUEST"))
 
-        // Normal user JWT (even with game:read game:write) MUST be rejected on ALL internal routes -> 403 INSUFFICIENT_SCOPE
-        val internalWritePaths = listOf(
-            "/internal/v1/collection/starters" to """{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""",
-            "/internal/v1/collection/purchases/heal" to """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","healAmount":10}""",
-            "/internal/v1/collection/purchases/upgrade" to """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}"}""",
-            "/internal/v1/collection/encounters/consequences" to """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"${UUID.randomUUID()}","remainingHp":0}]}""",
+        // Internal routes enforce @RequireServiceClient(audience = "collection-team-internal", scope, clients)
+        data class InternalRouteSpec(
+            val path: String,
+            val body: String,
+            val allowedClient: String,
+            val requiredScope: String,
+            val wrongScope: String,
+            val wrongClient: String,
         )
-        internalWritePaths.forEach { (path, body) ->
-            given()
-                .contentType(ContentType.JSON)
-                .body(body)
-                .`when`().post(path)
-                .then().statusCode(401)
-            given()
-                .header("Authorization", "Bearer $fullUserToken")
-                .header("Idempotency-Key", "k")
-                .contentType(ContentType.JSON)
-                .body(body)
-                .`when`().post(path)
-                .then()
-                .statusCode(403)
-                .body("code", equalTo("INSUFFICIENT_SCOPE"))
-                .header("WWW-Authenticate", containsString("collection:write"))
-            given()
-                .header("Authorization", "Bearer $internalReadOnlyToken")
-                .header("Idempotency-Key", "k")
-                .contentType(ContentType.JSON)
-                .body(body)
-                .`when`().post(path)
-                .then()
-                .statusCode(403)
-                .body("code", equalTo("INSUFFICIENT_SCOPE"))
-        }
 
-        val internalReadPaths = listOf(
-            "/internal/v1/collection/purchases/prevalidate" to """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","operationType":"LEVEL_UPGRADE"}""",
-            "/internal/v1/collection/teams/validate" to """{"playerId":"$playerId"}""",
+        val internalRoutes = listOf(
+            InternalRouteSpec(
+                path = "/internal/v1/collection/starters",
+                body = """{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""",
+                allowedClient = "player-profile",
+                requiredScope = "collection:write",
+                wrongScope = "collection:read",
+                wrongClient = "economy-progression",
+            ),
+            InternalRouteSpec(
+                path = "/internal/v1/collection/purchases/heal",
+                body = """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","healAmount":10}""",
+                allowedClient = "economy-progression",
+                requiredScope = "collection:write",
+                wrongScope = "collection:read",
+                wrongClient = "player-profile",
+            ),
+            InternalRouteSpec(
+                path = "/internal/v1/collection/purchases/upgrade",
+                body = """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}"}""",
+                allowedClient = "economy-progression",
+                requiredScope = "collection:write",
+                wrongScope = "collection:read",
+                wrongClient = "encounter",
+            ),
+            InternalRouteSpec(
+                path = "/internal/v1/collection/encounters/consequences",
+                body = """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"${UUID.randomUUID()}","remainingHp":0}]}""",
+                allowedClient = "economy-progression",
+                requiredScope = "collection:write",
+                wrongScope = "collection:read",
+                wrongClient = "encounter",
+            ),
+            InternalRouteSpec(
+                path = "/internal/v1/collection/purchases/prevalidate",
+                body = """{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","operationType":"LEVEL_UPGRADE"}""",
+                allowedClient = "economy-progression",
+                requiredScope = "collection:read",
+                wrongScope = "collection:write",
+                wrongClient = "encounter",
+            ),
+            InternalRouteSpec(
+                path = "/internal/v1/collection/teams/validate",
+                body = """{"playerId":"$playerId"}""",
+                allowedClient = "encounter",
+                requiredScope = "collection:read",
+                wrongScope = "collection:write",
+                wrongClient = "economy-progression",
+            ),
         )
-        internalReadPaths.forEach { (path, body) ->
+
+        internalRoutes.forEach { spec ->
+            // Unauthenticated -> 401
+            given()
+                .contentType(ContentType.JSON)
+                .body(spec.body)
+                .`when`().post(spec.path)
+                .then().statusCode(401)
+
+            // User token -> 403 FORBIDDEN
             given()
                 .header("Authorization", "Bearer $fullUserToken")
+                .header("Idempotency-Key", "k")
                 .contentType(ContentType.JSON)
-                .body(body)
-                .`when`().post(path)
+                .body(spec.body)
+                .`when`().post(spec.path)
                 .then()
                 .statusCode(403)
-                .body("code", equalTo("INSUFFICIENT_SCOPE"))
-                .header("WWW-Authenticate", containsString("collection:read"))
+                .contentType("application/problem+json")
+                .body("code", equalTo("FORBIDDEN"))
+
+            // Wrong audience (even with right client_id & scope) -> 403 FORBIDDEN
+            val wrongAudToken = TestJwtTokens.signService(
+                clientId = spec.allowedClient,
+                scope = spec.requiredScope,
+                audience = "monster-tamer-api",
+            )
             given()
-                .header("Authorization", "Bearer $internalWriteOnlyToken")
+                .header("Authorization", "Bearer $wrongAudToken")
+                .header("Idempotency-Key", "k")
                 .contentType(ContentType.JSON)
-                .body(body)
-                .`when`().post(path)
+                .body(spec.body)
+                .`when`().post(spec.path)
                 .then()
                 .statusCode(403)
-                .body("code", equalTo("INSUFFICIENT_SCOPE"))
+                .contentType("application/problem+json")
+                .body("code", equalTo("FORBIDDEN"))
+
+            // Wrong scope -> 403 FORBIDDEN
+            val wrongScopeToken = TestJwtTokens.signService(
+                clientId = spec.allowedClient,
+                scope = spec.wrongScope,
+            )
+            given()
+                .header("Authorization", "Bearer $wrongScopeToken")
+                .header("Idempotency-Key", "k")
+                .contentType(ContentType.JSON)
+                .body(spec.body)
+                .`when`().post(spec.path)
+                .then()
+                .statusCode(403)
+                .contentType("application/problem+json")
+                .body("code", equalTo("FORBIDDEN"))
+
+            // Disallowed caller client_id -> 403 FORBIDDEN
+            val wrongClientToken = TestJwtTokens.signService(
+                clientId = spec.wrongClient,
+                scope = spec.requiredScope,
+            )
+            given()
+                .header("Authorization", "Bearer $wrongClientToken")
+                .header("Idempotency-Key", "k")
+                .contentType(ContentType.JSON)
+                .body(spec.body)
+                .`when`().post(spec.path)
+                .then()
+                .statusCode(403)
+                .contentType("application/problem+json")
+                .body("code", equalTo("FORBIDDEN"))
         }
 
         // Transient catalog 503 recovers via bounded retry
         setStubCatalogMode("TRANSIENT_FAIL:1")
         given()
-            .header("Authorization", "Bearer $internalFullToken")
+            .header("Authorization", "Bearer $profileWriteToken")
             .header("Idempotency-Key", "retry-ok")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","speciesIds":["$puffpawId"]}""")
@@ -763,7 +864,7 @@ class CollectionApiTest {
         val playerOutage = UUID.randomUUID().toString()
         setStubCatalogMode("PERSISTENT_FAIL")
         given()
-            .header("Authorization", "Bearer $internalFullToken")
+            .header("Authorization", "Bearer $profileWriteToken")
             .header("Idempotency-Key", "outage-init")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerOutage","speciesIds":["$pyrokitId"]}""")
@@ -782,7 +883,7 @@ class CollectionApiTest {
         // Malformed catalog payload (unknown ElementType -> DomainValidationException inside gateway) -> 503 CATALOG_UNAVAILABLE without retrying
         setStubCatalogMode("MALFORMED_TYPE")
         given()
-            .header("Authorization", "Bearer $internalFullToken")
+            .header("Authorization", "Bearer $profileWriteToken")
             .header("Idempotency-Key", "malformed-cat-init")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"${UUID.randomUUID()}","speciesIds":["$pyrokitId"]}""")
@@ -792,28 +893,18 @@ class CollectionApiTest {
             .contentType("application/problem+json")
             .body("code", equalTo("CATALOG_UNAVAILABLE"))
 
-        val malformedReqs = ObjectMapper().readTree(
-            HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create("${System.getProperty(StubCatalogServerResource.CATALOG_URL_PROPERTY)}/__test/mode"))
-                    .GET().build(),
-                HttpResponse.BodyHandlers.ofString(),
-            ).body(),
-        ).path("requests")
-        assertEquals(1, malformedReqs.size(), "Malformed catalog payload must fail fast with 503 without retrying")
+        assertEquals(1, stubCatalogRequests().size, "Malformed catalog payload must fail fast with 503 without retrying")
         setStubCatalogMode("NORMAL")
     }
 
     @Test
     fun `proportional upgrade scaling preserves non-zero HP and blocks knocked-down purchases`() {
         val playerId = UUID.randomUUID().toString()
-        val internalToken = TestJwtTokens.sign(
-            subject = UUID.randomUUID().toString(),
-            scope = "collection:read collection:write",
-            clientId = "combat-service",
-        )
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
 
         val starterResp = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "prop-init-$playerId")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
@@ -823,7 +914,7 @@ class CollectionApiTest {
 
         // Leave pyroId at 1 HP and capture lvl-1 aquafin (25% of 105 = 26 HP)
         val captureResp = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -846,7 +937,7 @@ class CollectionApiTest {
 
         // Upgrade 1 HP starter -> must keep at least 1 HP (never 0 HP)
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "prop-upg-1hp-$playerId")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","expectedCurrentLevel":1}""")
@@ -858,7 +949,7 @@ class CollectionApiTest {
 
         // Upgrade injured aquafin (26/105 lvl 1 -> 31/124 lvl 2)
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "prop-upg-aqua-$playerId")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$aquaId","expectedCurrentLevel":1}""")
@@ -871,7 +962,7 @@ class CollectionApiTest {
 
         // Knock down pyroId (total monsters = 2 <= 3 -> KNOCKED_DOWN, 0 HP)
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -890,7 +981,7 @@ class CollectionApiTest {
 
         // Prevalidate & upgrade purchase reject KNOCKED_DOWN with 422
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","operationType":"LEVEL_UPGRADE"}""")
             .`when`().post("/internal/v1/collection/purchases/prevalidate")
@@ -900,7 +991,7 @@ class CollectionApiTest {
             .body("code", equalTo("MONSTER_KNOCKED_DOWN"))
 
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "prop-upg-kd-$playerId")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId"}""")
@@ -912,7 +1003,7 @@ class CollectionApiTest {
 
         // Duplicate species victory vs higher-level pyrokit raises knocked-down monster level while preserving 0 HP & rest timer
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -939,14 +1030,11 @@ class CollectionApiTest {
     @Test
     fun `heal caps Int MAX_VALUE without overflow and concurrent cross-encounter idempotency returns 200 and 409`() {
         val playerId = UUID.randomUUID().toString()
-        val internalToken = TestJwtTokens.sign(
-            subject = UUID.randomUUID().toString(),
-            scope = "collection:read collection:write",
-            clientId = "economy-service",
-        )
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
 
         val starterResp = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "overflow-init-$playerId")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
@@ -956,7 +1044,7 @@ class CollectionApiTest {
 
         // Reduce pyroId to 40/95 HP
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -973,7 +1061,7 @@ class CollectionApiTest {
 
         // Heal with Int.MAX_VALUE must cap cleanly at 95 (healedAmount = 55) without signed integer overflow
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "heal-max-int-$playerId")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":${Int.MAX_VALUE}}""")
@@ -1001,7 +1089,7 @@ class CollectionApiTest {
                         Callable {
                             barrier.await(5, TimeUnit.SECONDS)
                             val response = given()
-                                .header("Authorization", "Bearer $internalToken")
+                                .header("Authorization", "Bearer $economyToken")
                                 .header("Idempotency-Key", sharedKey)
                                 .contentType(ContentType.JSON)
                                 .body(body)
@@ -1021,7 +1109,7 @@ class CollectionApiTest {
 
                 val winner = results.first { it.third.statusCode() == 200 }
                 val replayResp = given()
-                    .header("Authorization", "Bearer $internalToken")
+                    .header("Authorization", "Bearer $economyToken")
                     .header("Idempotency-Key", sharedKey)
                     .contentType(ContentType.JSON)
                     .body(winner.second)
@@ -1054,6 +1142,10 @@ class CollectionApiTest {
         listOf("type", "title", "status", "detail", "instance", "code", "correlationId", "fieldErrors").forEach { prop ->
             assertFalse(problemProps.path(prop).isMissingNode, "ProblemDetails missing property '$prop'")
         }
+
+        val monsterProps = schemas.path("OwnedMonsterResponse").path("properties")
+        assertFalse(monsterProps.path("imageUrl").isMissingNode, "OwnedMonsterResponse must expose imageUrl")
+        assertTrue(monsterProps.path("imagePath").isMissingNode, "OwnedMonsterResponse must not expose legacy imagePath")
 
         val securitySchemes = root.path("components").path("securitySchemes")
         val bearerScheme = securitySchemes.path("bearerAuth")
@@ -1125,14 +1217,11 @@ class CollectionApiTest {
     @Test
     fun `slow catalog calls do not hold player locks or exhaust the database connection pool`() {
         val playerId = UUID.randomUUID().toString()
-        val internalToken = TestJwtTokens.sign(
-            subject = UUID.randomUUID().toString(),
-            scope = "collection:read collection:write",
-            clientId = "economy-service",
-        )
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
 
         val starterResp = given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "slow-init-$playerId")
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
@@ -1142,7 +1231,7 @@ class CollectionApiTest {
 
         // Reduce pyroId to 50/95 HP
         given()
-            .header("Authorization", "Bearer $internalToken")
+            .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
             .body(
                 """
@@ -1161,11 +1250,11 @@ class CollectionApiTest {
         try {
             // 1. Same-player lock independence: block ApplyEncounterConsequencesUseCase inside Catalog listSpecies,
             //    then run a same-player heal mutation that acquires player advisory lock & row lock.
-            setStubCatalogMode("HOLD_PATH:/api/v1/catalog/species")
+            setStubCatalogMode("HOLD_PATH:/internal/v1/catalog/species")
             val encFuture = executor.submit(
                 Callable {
                     given()
-                        .header("Authorization", "Bearer $internalToken")
+                        .header("Authorization", "Bearer $economyToken")
                         .contentType(ContentType.JSON)
                         .body(
                             """
@@ -1186,7 +1275,7 @@ class CollectionApiTest {
 
             // Same player's heal purchase must complete immediately while encounter settlement is stalled in Catalog
             given()
-                .header("Authorization", "Bearer $internalToken")
+                .header("Authorization", "Bearer $economyToken")
                 .header("Idempotency-Key", "slow-same-player-heal-$playerId")
                 .contentType(ContentType.JSON)
                 .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":20}""")
@@ -1203,13 +1292,13 @@ class CollectionApiTest {
 
             // 2. Pool non-exhaustion: stall 12 concurrent starter grants (> Agroal max-size=10) inside Catalog
             //    and confirm another DB mutation still completes immediately without pool starvation.
-            setStubCatalogMode("HOLD_PATH:/api/v1/catalog/species/$voltclawId")
+            setStubCatalogMode("HOLD_PATH:/internal/v1/catalog/species/$voltclawId")
             val starterFutures = (1..12).map { idx ->
                 val newPlayer = UUID.randomUUID().toString()
                 executor.submit(
                     Callable {
                         given()
-                            .header("Authorization", "Bearer $internalToken")
+                            .header("Authorization", "Bearer $profileToken")
                             .header("Idempotency-Key", "pool-init-$idx-$newPlayer")
                             .contentType(ContentType.JSON)
                             .body("""{"playerId":"$newPlayer","speciesIds":["$voltclawId"]}""")
@@ -1221,7 +1310,7 @@ class CollectionApiTest {
             waitForHeldCatalogRequests(12)
 
             given()
-                .header("Authorization", "Bearer $internalToken")
+                .header("Authorization", "Bearer $economyToken")
                 .header("Idempotency-Key", "pool-free-heal-$playerId")
                 .contentType(ContentType.JSON)
                 .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":15}""")
@@ -1282,11 +1371,17 @@ class CollectionApiTest {
         assertEquals(200, response.statusCode())
     }
 
-    private fun stubCatalogRequests(): List<String> {
+    private fun stubCatalogModeState(): JsonNode {
         val baseUrl = System.getProperty(StubCatalogServerResource.CATALOG_URL_PROPERTY)
         val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/mode")).GET().build()
         val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
         assertEquals(200, response.statusCode())
-        return response.body().split(",").map { it.trim() }
+        return ObjectMapper().readTree(response.body())
     }
+
+    private fun stubCatalogRequests(): List<String> =
+        stubCatalogModeState().path("requests").map { it.asText() }
+
+    private fun stubCatalogTokenRequests(): Int =
+        stubCatalogModeState().path("tokenRequests").asInt()
 }

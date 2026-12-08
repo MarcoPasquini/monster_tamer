@@ -1,5 +1,211 @@
 ---
 openapi: 3.1.0
+paths:
+  /api/v1/catalog/abilities:
+    get:
+      parameters:
+      - description: Optional elemental type filter
+        required: false
+        name: type
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AbilityCatalogResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List Abilities
+      tags:
+      - Catalog Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/catalog/abilities/{abilityId}:
+    get:
+      parameters:
+      - name: abilityId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AbilityResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Ability
+      tags:
+      - Catalog Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/catalog/assets/species/{fileName}:
+    get:
+      parameters:
+      - description: Static species asset file name
+        required: true
+        name: fileName
+        in: path
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {}
+      summary: Get Species Asset
+      tags:
+      - Catalog Asset Resource
+  /api/v1/catalog/species:
+    get:
+      parameters:
+      - description: Optional case-insensitive name or code filter
+        required: false
+        name: name
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      - description: Optional elemental type filter
+        required: false
+        name: type
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesCatalogResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List Species
+      tags:
+      - Catalog Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/catalog/species/{speciesId}:
+    get:
+      parameters:
+      - name: speciesId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Species
+      tags:
+      - Catalog Resource
+      security:
+      - SecurityScheme: []
+  /api/v1/catalog/type-effectiveness:
+    get:
+      parameters:
+      - description: Optional attacking elemental type filter
+        required: false
+        name: attackingType
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      - description: Optional defending elemental type filter
+        required: false
+        name: defendingType
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TypeEffectivenessResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Type Effectiveness
+      tags:
+      - Catalog Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/catalog/species:
+    get:
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesCatalogResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List Species
+      tags:
+      - Internal Catalog Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/catalog/species/{speciesId}:
+    get:
+      parameters:
+      - name: speciesId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Species
+      tags:
+      - Internal Catalog Resource
+      security:
+      - SecurityScheme: []
 components:
   schemas:
     AbilityCatalogResponse:
@@ -127,167 +333,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Authentication
-paths:
-  /api/v1/catalog/abilities:
-    get:
-      parameters:
-      - description: Optional elemental type filter
-        required: false
-        name: type
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AbilityCatalogResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: List Abilities
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/abilities/{abilityId}:
-    get:
-      parameters:
-      - name: abilityId
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AbilityResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get Ability
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/assets/species/{fileName}:
-    get:
-      parameters:
-      - description: Static species asset file name
-        name: fileName
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-      summary: Get Species Asset
-      tags:
-      - Catalog Asset Resource
-  /api/v1/catalog/species:
-    get:
-      parameters:
-      - description: Optional case-insensitive name or code filter
-        required: false
-        name: name
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      - description: Optional elemental type filter
-        required: false
-        name: type
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SpeciesCatalogResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: List Species
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/species/{speciesId}:
-    get:
-      parameters:
-      - name: speciesId
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SpeciesResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get Species
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/type-effectiveness:
-    get:
-      parameters:
-      - description: Optional attacking elemental type filter
-        required: false
-        name: attackingType
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      - description: Optional defending elemental type filter
-        required: false
-        name: defendingType
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TypeEffectivenessResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get Type Effectiveness
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
 info:
   title: monster-catalog-service API
   version: 1.0.0-SNAPSHOT
+servers:
+- url: http://localhost:8080
+  description: Auto generated value
+- url: http://0.0.0.0:8080
+  description: Auto generated value

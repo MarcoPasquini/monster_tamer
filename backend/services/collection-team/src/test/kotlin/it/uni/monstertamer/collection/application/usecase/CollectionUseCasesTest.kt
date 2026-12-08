@@ -675,7 +675,7 @@ class CollectionUseCasesTest {
         name = name,
         type = type,
         description = "$name description",
-        imagePath = "/species/$code.svg",
+        imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/$code.svg",
         baseStats = BaseStats(hp, attack, speed),
         abilities = listOf(
             SpeciesAbility(

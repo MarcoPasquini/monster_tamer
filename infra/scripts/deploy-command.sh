@@ -56,6 +56,8 @@ case "$action" in
             collection-tls-cert.pem
             collection-truststore.p12
             collection-truststore-password
+            collection-team-client-secret
+            collection-team-client-secret-hash
             bff-tls-keystore.p12
             bff-tls-keystore-password
             bff-tls-cert.pem

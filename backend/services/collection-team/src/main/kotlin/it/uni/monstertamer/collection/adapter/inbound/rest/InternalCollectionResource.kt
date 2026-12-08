@@ -22,6 +22,7 @@ import it.uni.monstertamer.collection.application.usecase.ApplyLevelUpgradePurch
 import it.uni.monstertamer.collection.application.usecase.GrantStartersUseCase
 import it.uni.monstertamer.collection.application.usecase.PrevalidatePurchaseUseCase
 import it.uni.monstertamer.collection.application.usecase.ValidateTeamForEncounterUseCase
+import it.uni.monstertamer.serviceauth.RequireServiceClient
 import jakarta.validation.Valid
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.HeaderParam
@@ -58,9 +59,14 @@ class InternalCollectionResource(
     @POST
     @Path("/starters")
     @ResponseStatus(201)
+    @RequireServiceClient(
+        audience = COLLECTION_INTERNAL_AUDIENCE,
+        scope = "collection:write",
+        clients = ["player-profile"],
+    )
     @Operation(
         summary = "Grant starter monsters",
-        description = "Idempotently grants starter monster(s) for a newly initialized player. Requires collection:write scope and Idempotency-Key header.",
+        description = "Idempotently grants starter monster(s) for a newly initialized player. Requires service token for audience collection-team-internal with collection:write scope from player-profile and Idempotency-Key header.",
     )
     @APIResponses(
         value = [
@@ -117,9 +123,14 @@ class InternalCollectionResource(
 
     @POST
     @Path("/purchases/prevalidate")
+    @RequireServiceClient(
+        audience = COLLECTION_INTERNAL_AUDIENCE,
+        scope = "collection:read",
+        clients = ["economy-progression"],
+    )
     @Operation(
         summary = "Prevalidate heal or level-upgrade purchase",
-        description = "Advisory check of ownership and eligibility before debiting a player's wallet. Requires collection:read scope.",
+        description = "Advisory check of ownership and eligibility before debiting a player's wallet. Requires service token for audience collection-team-internal with collection:read scope from economy-progression.",
     )
     @APIResponses(
         value = [
@@ -170,9 +181,14 @@ class InternalCollectionResource(
 
     @POST
     @Path("/purchases/heal")
+    @RequireServiceClient(
+        audience = COLLECTION_INTERNAL_AUDIENCE,
+        scope = "collection:write",
+        clients = ["economy-progression"],
+    )
     @Operation(
         summary = "Apply heal purchase",
-        description = "Idempotently heals an active owned monster up to its scaled maxHp. Requires collection:write scope and Idempotency-Key header.",
+        description = "Idempotently heals an active owned monster up to its scaled maxHp. Requires service token for audience collection-team-internal with collection:write scope from economy-progression and Idempotency-Key header.",
     )
     @APIResponses(
         value = [
@@ -233,9 +249,14 @@ class InternalCollectionResource(
 
     @POST
     @Path("/purchases/upgrade")
+    @RequireServiceClient(
+        audience = COLLECTION_INTERNAL_AUDIENCE,
+        scope = "collection:write",
+        clients = ["economy-progression"],
+    )
     @Operation(
         summary = "Apply level-upgrade purchase",
-        description = "Idempotently increments an active owned monster's level by 1 and scales currentHp proportionally. Requires collection:write scope and Idempotency-Key header.",
+        description = "Idempotently increments an active owned monster's level by 1 and scales currentHp proportionally. Requires service token for audience collection-team-internal with collection:write scope from economy-progression and Idempotency-Key header.",
     )
     @APIResponses(
         value = [
@@ -296,9 +317,14 @@ class InternalCollectionResource(
 
     @POST
     @Path("/encounters/consequences")
+    @RequireServiceClient(
+        audience = COLLECTION_INTERNAL_AUDIENCE,
+        scope = "collection:write",
+        clients = ["economy-progression"],
+    )
     @Operation(
         summary = "Apply encounter consequences",
-        description = "Atomically applies battle HP updates, knockdowns/losses, team compaction, and capture/duplicate-upgrade outcomes using encounterId as the natural idempotency key. Requires collection:write scope.",
+        description = "Atomically applies battle HP updates, knockdowns/losses, team compaction, and capture/duplicate-upgrade outcomes using encounterId as the natural idempotency key. Requires service token for audience collection-team-internal with collection:write scope from economy-progression.",
     )
     @APIResponses(
         value = [
@@ -356,9 +382,14 @@ class InternalCollectionResource(
 
     @POST
     @Path("/teams/validate")
+    @RequireServiceClient(
+        audience = COLLECTION_INTERNAL_AUDIENCE,
+        scope = "collection:read",
+        clients = ["encounter"],
+    )
     @Operation(
         summary = "Validate active team for encounter",
-        description = "Authoritatively validates a player's active team and returns its scaled stat snapshot for starting an encounter. Requires collection:read scope.",
+        description = "Authoritatively validates a player's active team and returns its scaled stat snapshot for starting an encounter. Requires service token for audience collection-team-internal with collection:read scope from encounter.",
     )
     @APIResponses(
         value = [
@@ -402,4 +433,8 @@ class InternalCollectionResource(
     fun validateTeam(@Valid request: ValidateTeamRequest): TeamResponse = CollectionRestMapper.toResponse(
         validateTeamForEncounter.execute(CollectionRestMapper.toValidateTeamCommand(request)),
     )
+
+    companion object {
+        private const val COLLECTION_INTERNAL_AUDIENCE = "collection-team-internal"
+    }
 }

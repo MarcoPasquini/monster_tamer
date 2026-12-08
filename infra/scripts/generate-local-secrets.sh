@@ -6,7 +6,7 @@ SECRETS_DIR="$ROOT_DIR/.local/secrets"
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
 
-for command in openssl keytool; do
+for command in openssl keytool java; do
     if ! command -v "$command" >/dev/null 2>&1; then
         echo "Required command not found: $command" >&2
         exit 1
@@ -33,6 +33,17 @@ create_password "$SECRETS_DIR/collection-truststore-password"
 create_password "$SECRETS_DIR/bff-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-truststore-password"
 create_password "$SECRETS_DIR/traefik-tls-keystore-password"
+
+if [[ ! -f "$SECRETS_DIR/collection-team-client-secret" ]]; then
+    create_password "$SECRETS_DIR/collection-team-client-secret"
+    rm -f "$SECRETS_DIR/collection-team-client-secret-hash"
+fi
+if [[ ! -f "$SECRETS_DIR/collection-team-client-secret-hash" ]]; then
+    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
+        < "$SECRETS_DIR/collection-team-client-secret" \
+        > "$SECRETS_DIR/collection-team-client-secret-hash"
+    chmod 0444 "$SECRETS_DIR/collection-team-client-secret-hash"
+fi
 
 if [[ ! -f "$SECRETS_DIR/iam-signing-key.pem" ]]; then
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$SECRETS_DIR/iam-signing-key.pem" >/dev/null 2>&1

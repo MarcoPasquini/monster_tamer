@@ -29,6 +29,8 @@ required_secrets=(
     collection-tls-cert.pem
     collection-truststore.p12
     collection-truststore-password
+    collection-team-client-secret
+    collection-team-client-secret-hash
 )
 
 missing_secret=0
@@ -128,6 +130,10 @@ secrets:
     file: $SECRETS_COPY/collection-truststore.p12
   collection_truststore_password:
     file: $SECRETS_COPY/collection-truststore-password
+  collection_team_client_secret:
+    file: $SECRETS_COPY/collection-team-client-secret
+  collection_team_client_secret_hash:
+    file: $SECRETS_COPY/collection-team-client-secret-hash
 YAML
 
 compose_pre() {

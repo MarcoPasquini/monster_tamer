@@ -69,12 +69,16 @@ services:
       IAM_OAUTH_CLIENT_ID: monster-tamer-web
       IAM_OAUTH_REDIRECT_URIS: ${IAM_OAUTH_REDIRECT_URIS:-http://localhost:3000/auth/callback}
       IAM_OAUTH_SCOPES: game:read,game:write
+      SMALLRYE_CONFIG_LOCATIONS: /etc/monster-tamer/service-clients.properties
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
+    volumes:
+      - ./infra/iam/service-clients.properties:/etc/monster-tamer/service-clients.properties:ro
     secrets:
       - source: iam_db_password
         target: db_password
       - iam_signing_key
+      - collection_team_client_secret_hash
       - source: iam_tls_keystore
         target: tls_keystore.p12
       - source: iam_tls_keystore_password
@@ -112,6 +116,7 @@ services:
       IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
       IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
+      CATALOG_INTERNAL_AUDIENCE: monster-catalog-internal
       CATALOG_ASSETS_BASE_URL: ${CATALOG_ASSETS_BASE_URL:-${IAM_JWT_ISSUER:-https://localhost:8443}/api/v1/catalog/assets}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
@@ -159,14 +164,20 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=collection_team
       QUARKUS_DATASOURCE_USERNAME: collection_team
       IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
+      IAM_INTERNAL_URL: https://iam:8443
       IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
+      COLLECTION_INTERNAL_AUDIENCE: collection-team-internal
+      COLLECTION_CATALOG_CLIENT_ID: collection-team
+      COLLECTION_CATALOG_CLIENT_SCOPES: catalog:read
       MONSTER_CATALOG_URL: https://monster-catalog:8443
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     secrets:
       - source: collection_db_password
         target: db_password
+      - source: collection_team_client_secret
+        target: oidc_client_secret
       - source: collection_tls_keystore
         target: tls_keystore.p12
       - source: collection_tls_keystore_password
@@ -332,6 +343,10 @@ secrets:
     file: .local/secrets/collection-truststore.p12
   collection_truststore_password:
     file: .local/secrets/collection-truststore-password
+  collection_team_client_secret:
+    file: .local/secrets/collection-team-client-secret
+  collection_team_client_secret_hash:
+    file: .local/secrets/collection-team-client-secret-hash
   bff_tls_keystore:
     file: .local/secrets/bff-tls-keystore.p12
   bff_tls_keystore_password:

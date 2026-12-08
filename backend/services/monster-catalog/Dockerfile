@@ -9,6 +9,7 @@ COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/p
 COPY backend/services/collection-team/pom.xml backend/services/collection-team/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/libs/monster-stats/src backend/libs/monster-stats/src
+COPY backend/libs/service-auth/src backend/libs/service-auth/src
 COPY backend/services/monster-catalog/src backend/services/monster-catalog/src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/monster-catalog -am -Dmaven.test.skip=true package
 

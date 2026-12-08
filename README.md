@@ -50,7 +50,7 @@ Run the complete HTTPS OAuth smoke test:
 ./infra/scripts/smoke-test.sh
 ```
 
-It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog and BFF access, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
+It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog, Collection, and BFF access, OAuth 2.0 `client_credentials` service-token issuance and audience-isolation checks, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
 
 Test upgrading an existing pre-`collection-team` PostgreSQL volume in place (role/schema provisioning via `postgres-init`, Flyway migration, `/q/health/ready`, idempotent rerun, and password rotation):
 
@@ -148,8 +148,9 @@ backend/
 ├── services/collection-team/    # Owned monsters, teams, recovery, internal workflows, migrations, tests
 └── game-bff/                    # Stateless edge security and API baseline
 infra/
-├── postgres/              # First-start role/schema initialization
-├── scripts/               # Local secrets and HTTPS smoke test
+├── iam/                   # Registered OAuth 2.0 service-client configuration (bcrypt hashes from secrets)
+├── postgres/              # Idempotent role/schema provisioning (`provision-databases.sh`) and legacy init scripts
+├── scripts/               # Local secrets (with pure-JDK bcrypt helper), HTTPS smoke test, upgrade test, CD helper
 └── traefik/               # Static and dynamic gateway configuration
 compose.yaml               # Full production-like local stack
 frontend/                  # React application and unprivileged Nginx image

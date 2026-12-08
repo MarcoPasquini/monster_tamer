@@ -16,6 +16,16 @@ if [ -f /run/secrets/truststore_password ]; then
     export JAVA_OPTS_APPEND
 fi
 
+if [ -f /run/secrets/oidc_client_secret ]; then
+    QUARKUS_OIDC_CLIENT_CREDENTIALS_SECRET="$(cat /run/secrets/oidc_client_secret)"
+    export QUARKUS_OIDC_CLIENT_CREDENTIALS_SECRET
+fi
+
+if [ -f /run/secrets/collection_team_client_secret_hash ]; then
+    COLLECTION_TEAM_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/collection_team_client_secret_hash)"
+    export COLLECTION_TEAM_SERVICE_CLIENT_SECRET_HASH
+fi
+
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE=/run/secrets/tls_keystore.p12
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE_TYPE=PKCS12
 export QUARKUS_HTTP_SSL_PORT=8443

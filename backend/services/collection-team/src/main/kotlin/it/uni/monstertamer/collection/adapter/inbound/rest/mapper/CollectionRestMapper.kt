@@ -193,7 +193,7 @@ object CollectionRestMapper {
         speciesCode = monster.speciesCode,
         speciesName = monster.speciesName,
         elementType = monster.elementType.name,
-        imagePath = monster.imagePath,
+        imageUrl = monster.imageUrl,
         level = monster.level,
         currentHp = monster.currentHp,
         maxHp = monster.maxHp,

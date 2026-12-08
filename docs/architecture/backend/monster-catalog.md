@@ -49,6 +49,7 @@ it.uni.monstertamer.catalog/
     ├── inbound/rest/
     │   ├── CatalogAssetResource.kt
     │   ├── CatalogResource.kt
+    │   ├── InternalCatalogResource.kt
     │   ├── dto/CatalogDtos.kt
     │   ├── error/
     │   │   ├── ApplicationExceptionMappers.kt
@@ -156,16 +157,20 @@ Using `NUMERIC(4, 2)` in PostgreSQL mapped to `BigDecimal` in JPA and validated 
 
 ## REST endpoints & security
 
-All routes are mounted under `/api/v1/catalog` and forwarded unchanged by Traefik. Catalog data endpoints require RS256 JWT validation (via IAM's JWKS endpoint) plus `CatalogScopeFilter` enforcing the `game:read` scope, while static species sprites under `/api/v1/catalog/assets/species/{fileName}` are publicly readable (`GET`) so browser `<img>` tags and external caches can fetch immutable sprites without bearer headers:
+Public catalog routes are mounted under `/api/v1/catalog` and forwarded unchanged by Traefik. Public catalog data endpoints require RS256 JWT validation (via IAM's JWKS endpoint) plus `CatalogScopeFilter` enforcing both the `monster-tamer-api` user audience (`403 FORBIDDEN` for internal service tokens) and the `game:read` scope (`403 INSUFFICIENT_SCOPE`), while static species sprites under `/api/v1/catalog/assets/species/{fileName}` are publicly readable (`GET`) so browser `<img>` tags and external caches can fetch immutable sprites without bearer headers.
+
+Internal service-to-service species lookup routes under `/internal/v1/catalog` are **never** routed publicly by Traefik and are protected by `@RequireServiceClient` (`it.uni.monstertamer:service-auth`), enforcing `audience = "monster-catalog-internal"`, `scope = "catalog:read"`, and the explicit caller allow-list (`clients = ["collection-team"]`), rejecting user JWTs, wrong audiences, wrong scopes, or unlisted callers with `403 FORBIDDEN`:
 
 | Method & Path | Query / Path Parameters | Auth | Success Response | Error Cases (`application/problem+json`) |
 |---|---|---|---|---|
-| `GET /api/v1/catalog/species` | `type` (optional `ElementType`), `name` (optional substring) | Bearer JWT (`game:read`) | `200` `SpeciesCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403 INSUFFICIENT_SCOPE` |
-| `GET /api/v1/catalog/species/{speciesId}` | `speciesId` (UUID) | Bearer JWT (`game:read`) | `200` `SpeciesResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 SPECIES_NOT_FOUND` |
+| `GET /api/v1/catalog/species` | `type` (optional `ElementType`), `name` (optional substring) | User Bearer JWT (`monster-tamer-api`, `game:read`) | `200` `SpeciesCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403 INSUFFICIENT_SCOPE` / `FORBIDDEN` |
+| `GET /api/v1/catalog/species/{speciesId}` | `speciesId` (UUID) | User Bearer JWT (`monster-tamer-api`, `game:read`) | `200` `SpeciesResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 SPECIES_NOT_FOUND` |
 | `GET /api/v1/catalog/assets/species/{fileName}` | `fileName` (`<slug>.(svg\|png\|webp)`) | Public (`GET`) | `200` binary sprite (`image/svg+xml`, `immutable`) | `400 VALIDATION_FAILED`, `404 RESOURCE_NOT_FOUND` |
-| `GET /api/v1/catalog/abilities` | `type` (optional `ElementType`) | Bearer JWT (`game:read`) | `200` `AbilityCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
-| `GET /api/v1/catalog/abilities/{abilityId}` | `abilityId` (UUID) | Bearer JWT (`game:read`) | `200` `AbilityResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 ABILITY_NOT_FOUND` |
-| `GET /api/v1/catalog/type-effectiveness` | `attackingType`, `defendingType` (both optional) | Bearer JWT (`game:read`) | `200` `TypeEffectivenessResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
+| `GET /api/v1/catalog/abilities` | `type` (optional `ElementType`) | User Bearer JWT (`monster-tamer-api`, `game:read`) | `200` `AbilityCatalogResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
+| `GET /api/v1/catalog/abilities/{abilityId}` | `abilityId` (UUID) | User Bearer JWT (`monster-tamer-api`, `game:read`) | `200` `AbilityResponse` | `400 VALIDATION_FAILED`, `401`, `403`, `404 ABILITY_NOT_FOUND` |
+| `GET /api/v1/catalog/type-effectiveness` | `attackingType`, `defendingType` (both optional) | User Bearer JWT (`monster-tamer-api`, `game:read`) | `200` `TypeEffectivenessResponse` | `400 VALIDATION_FAILED`, `401`, `403` |
+| `GET /internal/v1/catalog/species` | — | Service Bearer JWT (`monster-catalog-internal`, `collection-team`, `catalog:read`) | `200` `SpeciesCatalogResponse` | `401`, `403 FORBIDDEN` |
+| `GET /internal/v1/catalog/species/{speciesId}` | `speciesId` (UUID) | Service Bearer JWT (`monster-catalog-internal`, `collection-team`, `catalog:read`) | `200` `SpeciesResponse` | `400 VALIDATION_FAILED`, `401`, `403 FORBIDDEN`, `404 SPECIES_NOT_FOUND` |
 
 Observability & contract endpoints exposed internally on HTTPS port `8443`:
 

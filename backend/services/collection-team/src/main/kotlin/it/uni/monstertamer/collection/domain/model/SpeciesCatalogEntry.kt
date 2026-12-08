@@ -35,7 +35,7 @@ data class SpeciesCatalogEntry(
     val name: String,
     val type: ElementType,
     val description: String,
-    val imagePath: String,
+    val imageUrl: String,
     val baseStats: BaseStats,
     val abilities: List<SpeciesAbility>,
 ) {
@@ -46,8 +46,8 @@ data class SpeciesCatalogEntry(
         if (name.isBlank()) {
             throw DomainValidationException("Species name cannot be blank", "speciesId")
         }
-        if (imagePath.isBlank()) {
-            throw DomainValidationException("Species imagePath cannot be blank", "speciesId")
+        if (imageUrl.isBlank()) {
+            throw DomainValidationException("Species imageUrl cannot be blank", "speciesId")
         }
     }
 }

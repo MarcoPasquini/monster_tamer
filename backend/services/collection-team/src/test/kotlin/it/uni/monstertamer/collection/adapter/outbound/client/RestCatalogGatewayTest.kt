@@ -1,18 +1,15 @@
 package it.uni.monstertamer.collection.adapter.outbound.client
 
+import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.collection.application.port.outbound.ClockPort
 import it.uni.monstertamer.collection.domain.exception.DomainValidationException
-import jakarta.enterprise.inject.Instance
-import jakarta.enterprise.util.TypeLiteral
-import org.eclipse.microprofile.jwt.JsonWebToken
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
-import java.util.Optional
 import java.util.UUID
 
 class RestCatalogGatewayTest {
@@ -36,7 +33,7 @@ class RestCatalogGatewayTest {
         name = "Pyrokit",
         type = "FIRE",
         description = "Fire starter",
-        imagePath = "/species/pyrokit.svg",
+        imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/pyrokit.svg",
         baseStats = CatalogSpeciesStatsDto(hp = 95, attack = 26, speed = 24),
         abilities = listOf(validAbility()),
     )
@@ -48,7 +45,7 @@ class RestCatalogGatewayTest {
             "unknown ability element type" to validSpecies().copy(abilities = listOf(validAbility().copy(type = "SHADOW"))),
             "blank species code" to validSpecies().copy(code = "   "),
             "blank species name" to validSpecies().copy(name = ""),
-            "blank species imagePath" to validSpecies().copy(imagePath = " "),
+            "blank species imageUrl" to validSpecies().copy(imageUrl = " "),
             "blank ability code" to validSpecies().copy(abilities = listOf(validAbility().copy(code = ""))),
             "blank ability name" to validSpecies().copy(abilities = listOf(validAbility().copy(name = "  "))),
             "invalid species UUID" to validSpecies(id = "not-a-uuid"),
@@ -65,10 +62,8 @@ class RestCatalogGatewayTest {
             val client = CountingCatalogRestClient(singleResponse = badDto)
             val gateway = RestCatalogGateway(
                 catalogClient = client,
-                jsonWebToken = UnresolvableJwtInstance,
                 clockPort = FixedClock,
                 cacheTtl = Duration.ZERO,
-                configuredBearerToken = Optional.of("test-token"),
             )
 
             val error = assertThrows(CatalogUnavailableException::class.java, {
@@ -89,10 +84,8 @@ class RestCatalogGatewayTest {
         val client = CountingCatalogRestClient(listResponse = CatalogSpeciesListDto(listOf(validSpecies(), badSpecies)))
         val gateway = RestCatalogGateway(
             catalogClient = client,
-            jsonWebToken = UnresolvableJwtInstance,
             clockPort = FixedClock,
             cacheTtl = Duration.ZERO,
-            configuredBearerToken = Optional.of("test-token"),
         )
 
         val error = assertThrows(CatalogUnavailableException::class.java) {
@@ -103,47 +96,50 @@ class RestCatalogGatewayTest {
         assertTrue(error.cause is DomainValidationException)
     }
 
+    @Test
+    fun `oidc client token acquisition failure translates cleanly to CatalogUnavailableException`() {
+        val client = CountingCatalogRestClient(failure = OidcClientException("IAM token endpoint unavailable"))
+        val gateway = RestCatalogGateway(
+            catalogClient = client,
+            clockPort = FixedClock,
+            cacheTtl = Duration.ZERO,
+        )
+
+        val error = assertThrows(CatalogUnavailableException::class.java) {
+            gateway.findSpeciesById(speciesId1)
+        }
+
+        assertTrue(error.cause is OidcClientException)
+        assertTrue(client.getByIdCalls >= 1)
+    }
+
     private class CountingCatalogRestClient(
         private val singleResponse: CatalogSpeciesDto? = null,
         private val listResponse: CatalogSpeciesListDto = CatalogSpeciesListDto(emptyList()),
+        private val failure: RuntimeException? = null,
     ) : CatalogRestClient {
         var getByIdCalls = 0
         var listCalls = 0
 
         override fun getSpeciesById(
             speciesId: String,
-            authorization: String,
             correlationId: String?,
         ): CatalogSpeciesDto {
             getByIdCalls++
+            failure?.let { throw it }
             return requireNotNull(singleResponse)
         }
 
         override fun listSpecies(
-            authorization: String,
             correlationId: String?,
         ): CatalogSpeciesListDto {
             listCalls++
+            failure?.let { throw it }
             return listResponse
         }
     }
 
     private object FixedClock : ClockPort {
         override fun now(): Instant = Instant.parse("2026-12-07T15:00:00Z")
-    }
-
-    private object UnresolvableJwtInstance : Instance<JsonWebToken> {
-        override fun get(): JsonWebToken = throw UnsupportedOperationException("No active JWT")
-        override fun select(vararg qualifiers: Annotation): Instance<JsonWebToken> = this
-        override fun <U : JsonWebToken> select(subtype: Class<U>, vararg qualifiers: Annotation): Instance<U> =
-            throw UnsupportedOperationException()
-        override fun <U : JsonWebToken> select(subtype: TypeLiteral<U>, vararg qualifiers: Annotation): Instance<U> =
-            throw UnsupportedOperationException()
-        override fun isUnsatisfied(): Boolean = true
-        override fun isAmbiguous(): Boolean = false
-        override fun destroy(instance: JsonWebToken) = Unit
-        override fun getHandle(): Instance.Handle<JsonWebToken> = throw UnsupportedOperationException()
-        override fun handles(): MutableIterable<Instance.Handle<JsonWebToken>> = mutableListOf()
-        override fun iterator(): MutableIterator<JsonWebToken> = mutableListOf<JsonWebToken>().iterator()
     }
 }

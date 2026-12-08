@@ -123,7 +123,7 @@ data class OwnedMonsterResponse(
     val speciesCode: String,
     val speciesName: String,
     val elementType: String,
-    val imagePath: String,
+    val imageUrl: String,
     val level: Int,
     val currentHp: Int,
     val maxHp: Int,
