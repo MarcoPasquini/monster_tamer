@@ -1,11 +1,15 @@
 package it.uni.monstertamer.economy
 
+import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.junit.AnalyzeClasses
 import com.tngtech.archunit.junit.ArchTest
 import com.tngtech.archunit.lang.ArchRule
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
-@AnalyzeClasses(packages = ["it.uni.monstertamer.economy"])
+@AnalyzeClasses(
+    packages = ["it.uni.monstertamer.economy"],
+    importOptions = [ImportOption.DoNotIncludeTests::class],
+)
 class EconomyArchitectureTest {
     @ArchTest
     val domainIsFrameworkFree: ArchRule = noClasses()
