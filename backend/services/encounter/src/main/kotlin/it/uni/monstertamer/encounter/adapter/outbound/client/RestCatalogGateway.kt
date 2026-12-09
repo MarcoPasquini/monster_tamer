@@ -1,6 +1,5 @@
 package it.uni.monstertamer.encounter.adapter.outbound.client
 
-import io.quarkus.arc.Arc
 import it.uni.monstertamer.encounter.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.encounter.application.port.outbound.CatalogGateway
 import it.uni.monstertamer.encounter.application.port.outbound.ClockPort
@@ -11,11 +10,9 @@ import it.uni.monstertamer.encounter.domain.model.SpeciesCatalogSnapshot
 import it.uni.monstertamer.encounter.domain.model.TypeEffectivenessLookup
 import it.uni.monstertamer.stats.BaseStats
 import jakarta.enterprise.context.ApplicationScoped
-import jakarta.enterprise.inject.Instance
 import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.WebApplicationException
 import org.eclipse.microprofile.config.inject.ConfigProperty
-import org.eclipse.microprofile.jwt.JsonWebToken
 import org.eclipse.microprofile.rest.client.inject.RestClient
 import org.jboss.logging.Logger
 import org.jboss.logging.MDC
@@ -28,7 +25,6 @@ import java.util.concurrent.ConcurrentHashMap
 class RestCatalogGateway(
     @RestClient
     private val catalogRestClient: CatalogRestClient,
-    private val jsonWebToken: Instance<JsonWebToken>,
     private val clockPort: ClockPort,
     @ConfigProperty(name = "encounter.catalog.cache-ttl", defaultValue = "PT5M")
     private val cacheTtl: Duration,
@@ -48,8 +44,7 @@ class RestCatalogGateway(
         }
         val fetched = executeWithRetry("listAllSpecies") {
             try {
-                val auth = resolveAuthorizationHeader()
-                val response = catalogRestClient.listSpecies(auth, currentCorrelationId())
+                val response = catalogRestClient.listSpecies(currentCorrelationId())
                 response.species.map(::toDomain)
             } catch (exception: WebApplicationException) {
                 throw CatalogUnavailableException(
@@ -78,8 +73,7 @@ class RestCatalogGateway(
         }
         return executeWithRetry("findSpeciesById") {
             try {
-                val auth = resolveAuthorizationHeader()
-                val dto = catalogRestClient.getSpeciesById(speciesId.toString(), auth, currentCorrelationId())
+                val dto = catalogRestClient.getSpeciesById(speciesId.toString(), currentCorrelationId())
                 val mapped = toDomain(dto)
                 if (cacheTtl > Duration.ZERO) {
                     speciesCache[speciesId] = CachedSpecies(mapped, clockPort.now().plus(cacheTtl))
@@ -106,8 +100,7 @@ class RestCatalogGateway(
         }
         val loaded = executeWithRetry("loadTypeEffectiveness") {
             try {
-                val auth = resolveAuthorizationHeader()
-                val dto = catalogRestClient.getTypeEffectiveness(auth, currentCorrelationId())
+                val dto = catalogRestClient.getTypeEffectiveness(currentCorrelationId())
                 toEffectivenessLookup(dto)
             } catch (exception: WebApplicationException) {
                 throw CatalogUnavailableException(
@@ -151,16 +144,6 @@ class RestCatalogGateway(
         is WebApplicationException -> (cause.response?.status ?: HTTP_INTERNAL_ERROR) >= HTTP_INTERNAL_ERROR
         is ProcessingException -> true
         else -> false
-    }
-
-    private fun resolveAuthorizationHeader(): String {
-        val requestActive = Arc.container()?.requestContext()?.isActive == true
-        val activeToken = if (requestActive && jsonWebToken.isResolvable) jsonWebToken.get() else null
-        val rawJwt = activeToken?.rawToken
-        if (!rawJwt.isNullOrBlank()) {
-            return "Bearer $rawJwt"
-        }
-        throw CatalogUnavailableException("No authenticated bearer token available for Monster Catalog request")
     }
 
     private fun currentCorrelationId(): String? = MDC.get("correlationId")?.toString()

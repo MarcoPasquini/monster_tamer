@@ -1,6 +1,5 @@
 package it.uni.monstertamer.encounter.adapter.outbound.client
 
-import io.quarkus.arc.Arc
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException
 import it.uni.monstertamer.encounter.application.exception.TeamServiceUnavailableException
 import it.uni.monstertamer.encounter.application.port.outbound.TeamGateway
@@ -11,10 +10,8 @@ import it.uni.monstertamer.encounter.domain.model.AbilitySnapshot
 import it.uni.monstertamer.encounter.domain.model.ElementType
 import it.uni.monstertamer.encounter.domain.model.TeamMemberSnapshot
 import jakarta.enterprise.context.ApplicationScoped
-import jakarta.enterprise.inject.Instance
 import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.WebApplicationException
-import org.eclipse.microprofile.jwt.JsonWebToken
 import org.eclipse.microprofile.rest.client.inject.RestClient
 import org.jboss.logging.Logger
 import org.jboss.logging.MDC
@@ -24,7 +21,6 @@ import java.util.UUID
 class RestTeamGateway(
     @RestClient
     private val teamRestClient: TeamRestClient,
-    private val jsonWebToken: Instance<JsonWebToken>,
 ) : TeamGateway {
     override fun fetchAndValidateActiveTeam(playerId: UUID): ValidatedTeamSnapshot {
         val dto = fetchCurrentTeamWithRetry()
@@ -97,8 +93,7 @@ class RestTeamGateway(
         var lastException: Exception? = null
         for (attempt in 0 until MAX_ATTEMPTS) {
             try {
-                val auth = resolveAuthorizationHeader()
-                return teamRestClient.getCurrentTeam(auth, currentCorrelationId())
+                return teamRestClient.getCurrentTeam(currentCorrelationId())
             } catch (exception: WebApplicationException) {
                 lastException = exception
                 val status = exception.response?.status ?: HTTP_INTERNAL_ERROR
@@ -121,16 +116,6 @@ class RestTeamGateway(
             }
         }
         throw TeamServiceUnavailableException("Collection & Team unavailable", lastException)
-    }
-
-    private fun resolveAuthorizationHeader(): String {
-        val requestActive = Arc.container()?.requestContext()?.isActive == true
-        val activeToken = if (requestActive && jsonWebToken.isResolvable) jsonWebToken.get() else null
-        val rawJwt = activeToken?.rawToken
-        if (!rawJwt.isNullOrBlank()) {
-            return "Bearer $rawJwt"
-        }
-        throw TeamServiceUnavailableException("No authenticated bearer token available for Collection & Team request")
     }
 
     private fun currentCorrelationId(): String? = MDC.get("correlationId")?.toString()
