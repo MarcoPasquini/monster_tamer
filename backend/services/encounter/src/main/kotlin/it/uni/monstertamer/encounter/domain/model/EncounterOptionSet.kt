@@ -31,6 +31,13 @@ data class EncounterOptionSet(
                 message = "Cannot refresh an already consumed encounter option",
             )
         }
+        if (recomputedOpponent.speciesId != lockedSpeciesId || recomputedOpponent.threshold != lockedThreshold) {
+            throw DomainRuleException(
+                code = "PREVIEW_LOCK_VIOLATION",
+                title = "Locked preview opponent cannot be rerolled",
+                message = "Refreshed preview must retain locked species '$lockedSpeciesId' and threshold $lockedThreshold",
+            )
+        }
         return copy(
             teamLevelsFingerprint = newTeamLevelsFingerprint,
             teamVersion = newTeamVersion,

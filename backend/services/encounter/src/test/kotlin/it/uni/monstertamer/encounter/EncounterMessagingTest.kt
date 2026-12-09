@@ -75,12 +75,7 @@ class EncounterMessagingTest {
 
     @Test
     fun `completing an encounter persists outbox record and relays EncounterCompletedV1 to RabbitMQ`() {
-        val factory = ConnectionFactory().apply {
-            host = System.getProperty(RabbitMqBrokerTestResource.HOST_PROP)
-            port = System.getProperty(RabbitMqBrokerTestResource.PORT_PROP).toInt()
-            username = System.getProperty(RabbitMqBrokerTestResource.USER_PROP)
-            password = System.getProperty(RabbitMqBrokerTestResource.PASS_PROP)
-        }
+        val factory = createConnectionFactory()
         val queueName = "economy.encounter-settlement.v1.test-${UUID.randomUUID()}"
 
         factory.newConnection().use { conn ->
@@ -91,9 +86,112 @@ class EncounterMessagingTest {
             }
         }
 
+        try {
+            val playerId = UUID.randomUUID()
+            val token = TestJwtTokens.signedToken(playerId)
+            val correlationId = "corr-msg-${UUID.randomUUID()}"
+
+            val optionId = given()
+                .header("Authorization", "Bearer $token")
+                .header("X-Correlation-ID", correlationId)
+                .`when`().post("/api/v1/encounters/options")
+                .then().statusCode(200)
+                .extract().path<String>("optionGenerationId")
+
+            val encounterId = given()
+                .header("Authorization", "Bearer $token")
+                .header("Idempotency-Key", "msg-start-1")
+                .header("X-Correlation-ID", correlationId)
+                .contentType("application/json")
+                .body("""{"optionGenerationId":"$optionId"}""")
+                .`when`().post("/api/v1/encounters")
+                .then().statusCode(201)
+                .extract().path<String>("encounterId")
+
+            // Finish encounter via ATTACK until VICTORY
+            val cmdId = UUID.randomUUID()
+            given()
+                .header("Authorization", "Bearer $token")
+                .header("X-Correlation-ID", correlationId)
+                .contentType("application/json")
+                .body(
+                    """
+                    {
+                      "commandId":"$cmdId",
+                      "expectedVersion":1,
+                      "type":"ATTACK",
+                      "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}"
+                    }
+                    """.trimIndent(),
+                )
+                .`when`().post("/api/v1/encounters/$encounterId/actions")
+                .then().statusCode(200)
+
+            var status = given()
+                .header("Authorization", "Bearer $token")
+                .`when`().get("/api/v1/encounters/$encounterId")
+                .then().statusCode(200)
+                .extract().path<String>("status")
+            var version = 2L
+            while (status == "ACTIVE") {
+                status = given()
+                    .header("Authorization", "Bearer $token")
+                    .header("X-Correlation-ID", correlationId)
+                    .contentType("application/json")
+                    .body(
+                        """
+                        {
+                          "commandId":"${UUID.randomUUID()}",
+                          "expectedVersion":$version,
+                          "type":"ATTACK",
+                          "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}"
+                        }
+                        """.trimIndent(),
+                    )
+                    .`when`().post("/api/v1/encounters/$encounterId/actions")
+                    .then().statusCode(200)
+                    .extract().path("encounter.status")
+                version++
+            }
+            assertEquals("VICTORY", status)
+
+            val relayResult = relayOutboxEventsUseCase.relayPendingBatch()
+            assertEquals(1, relayResult.published)
+            assertEquals(0L, outboxRepository.countPending())
+
+            // Second relay run is a no-op (published events are never claimed again)
+            val secondRelay = relayOutboxEventsUseCase.relayPendingBatch()
+            assertEquals(0, secondRelay.claimed)
+
+            factory.newConnection().use { conn ->
+                conn.createChannel().use { ch ->
+                    val delivery = ch.basicGet(queueName, true)
+                    assertNotNull(delivery, "Expected EncounterCompletedV1 message in RabbitMQ queue")
+                    val bodyJson = String(delivery!!.body, StandardCharsets.UTF_8)
+                    val root = objectMapper.readTree(bodyJson)
+                    assertEquals("encounter.completed.v1", root.get("eventType").asText())
+                    assertEquals(1, root.get("eventVersion").asInt())
+                    assertEquals(encounterId, root.get("aggregateId").asText())
+                    assertEquals(correlationId, root.get("correlationId").asText())
+                    val payload = root.get("payload")
+                    assertEquals(encounterId, payload.get("encounterId").asText())
+                    assertEquals(playerId.toString(), payload.get("playerId").asText())
+                    assertEquals("VICTORY", payload.get("outcome").asText())
+                    assertNotNull(payload.get("defeatedOpponent").get("speciesId"))
+                    assertEquals(2, payload.get("teamMonsters").size())
+                }
+            }
+        } finally {
+            deleteQueueQuietly(factory, queueName)
+        }
+    }
+
+    @Test
+    fun `publishing without a matching binding leaves outbox event pending and delivers once bound`() {
+        val factory = createConnectionFactory()
         val playerId = UUID.randomUUID()
         val token = TestJwtTokens.signedToken(playerId)
-        val correlationId = "corr-msg-${UUID.randomUUID()}"
+        val correlationId = "corr-unrouted-${UUID.randomUUID()}"
 
         val optionId = given()
             .header("Authorization", "Bearer $token")
@@ -104,7 +202,7 @@ class EncounterMessagingTest {
 
         val encounterId = given()
             .header("Authorization", "Bearer $token")
-            .header("Idempotency-Key", "msg-start-1")
+            .header("Idempotency-Key", "msg-start-unrouted")
             .header("X-Correlation-ID", correlationId)
             .contentType("application/json")
             .body("""{"optionGenerationId":"$optionId"}""")
@@ -112,78 +210,73 @@ class EncounterMessagingTest {
             .then().statusCode(201)
             .extract().path<String>("encounterId")
 
-        // Finish encounter via FLIGHT (or one-shot VICTORY)
-        val cmdId = UUID.randomUUID()
         given()
             .header("Authorization", "Bearer $token")
             .header("X-Correlation-ID", correlationId)
             .contentType("application/json")
-            .body(
-                """
-                {
-                  "commandId":"$cmdId",
-                  "expectedVersion":1,
-                  "type":"ATTACK",
-                  "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}"
-                }
-                """.trimIndent(),
-            )
+            .body("""{"commandId":"${UUID.randomUUID()}","expectedVersion":1,"type":"FLIGHT"}""")
             .`when`().post("/api/v1/encounters/$encounterId/actions")
             .then().statusCode(200)
 
-        // Ensure encounter reaches terminal state if opponent survived 1st hit
-        var status = given()
-            .header("Authorization", "Bearer $token")
-            .`when`().get("/api/v1/encounters/$encounterId")
-            .then().statusCode(200)
-            .extract().path<String>("status")
-        var version = 2L
-        while (status == "ACTIVE") {
-            status = given()
-                .header("Authorization", "Bearer $token")
-                .header("X-Correlation-ID", correlationId)
-                .contentType("application/json")
-                .body(
-                    """
-                    {
-                      "commandId":"${UUID.randomUUID()}",
-                      "expectedVersion":$version,
-                      "type":"ATTACK",
-                      "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}"
-                    }
-                    """.trimIndent(),
-                )
-                .`when`().post("/api/v1/encounters/$encounterId/actions")
-                .then().statusCode(200)
-                .extract().path("encounter.status")
-            version++
-        }
-        assertEquals("VICTORY", status)
+        assertEquals(1L, outboxRepository.countPending())
 
-        val relayResult = relayOutboxEventsUseCase.relayPendingBatch()
-        assertEquals(1, relayResult.published)
-        assertEquals(0L, outboxRepository.countPending())
+        // Publish while no queue is bound to monster-tamer.events -> must NOT be marked PUBLISHED
+        val unroutedRelay = relayOutboxEventsUseCase.relayPendingBatch()
+        assertEquals(1, unroutedRelay.claimed)
+        assertEquals(0, unroutedRelay.published)
+        assertEquals(1, unroutedRelay.failed)
+        assertEquals(0, unroutedRelay.permanentlyFailed)
+        assertEquals(1L, outboxRepository.countPending())
 
-        // Second relay run is a no-op (published events are never claimed again)
-        val secondRelay = relayOutboxEventsUseCase.relayPendingBatch()
-        assertEquals(0, secondRelay.claimed)
-
+        // Once a durable consumer queue is bound, retry delivers the pending outbox record
+        val queueName = "economy.encounter-settlement.v1.unrouted-${UUID.randomUUID()}"
         factory.newConnection().use { conn ->
             conn.createChannel().use { ch ->
-                val delivery = ch.basicGet(queueName, true)
-                assertNotNull(delivery, "Expected EncounterCompletedV1 message in RabbitMQ queue")
-                val bodyJson = String(delivery!!.body, StandardCharsets.UTF_8)
-                val root = objectMapper.readTree(bodyJson)
-                assertEquals("encounter.completed.v1", root.get("eventType").asText())
-                assertEquals(1, root.get("eventVersion").asInt())
-                assertEquals(encounterId, root.get("aggregateId").asText())
-                assertEquals(correlationId, root.get("correlationId").asText())
-                val payload = root.get("payload")
-                assertEquals(encounterId, payload.get("encounterId").asText())
-                assertEquals(playerId.toString(), payload.get("playerId").asText())
-                assertEquals("VICTORY", payload.get("outcome").asText())
-                assertNotNull(payload.get("defeatedOpponent").get("speciesId"))
-                assertEquals(2, payload.get("teamMonsters").size())
+                ch.exchangeDeclare(RabbitMqBrokerTestResource.EXCHANGE_NAME, BuiltinExchangeType.TOPIC, true)
+                ch.queueDeclare(queueName, true, false, false, null)
+                ch.queueBind(queueName, RabbitMqBrokerTestResource.EXCHANGE_NAME, "encounter.completed.v1")
+            }
+        }
+
+        try {
+            var delivered = false
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (!delivered && System.currentTimeMillis() < deadline) {
+                val retry = relayOutboxEventsUseCase.relayPendingBatch()
+                if (retry.published == 1) {
+                    delivered = true
+                } else {
+                    Thread.sleep(250L)
+                }
+            }
+            assertEquals(true, delivered, "Expected pending outbox event to be delivered after binding")
+            assertEquals(0L, outboxRepository.countPending())
+
+            factory.newConnection().use { conn ->
+                conn.createChannel().use { ch ->
+                    val delivery = ch.basicGet(queueName, true)
+                    assertNotNull(delivery, "Expected EncounterCompletedV1 message after binding")
+                    val root = objectMapper.readTree(String(delivery!!.body, StandardCharsets.UTF_8))
+                    assertEquals(encounterId, root.get("aggregateId").asText())
+                    assertEquals("FLIGHT", root.get("payload").get("outcome").asText())
+                }
+            }
+        } finally {
+            deleteQueueQuietly(factory, queueName)
+        }
+    }
+
+    private fun createConnectionFactory(): ConnectionFactory = ConnectionFactory().apply {
+        host = System.getProperty(RabbitMqBrokerTestResource.HOST_PROP)
+        port = System.getProperty(RabbitMqBrokerTestResource.PORT_PROP).toInt()
+        username = System.getProperty(RabbitMqBrokerTestResource.USER_PROP)
+        password = System.getProperty(RabbitMqBrokerTestResource.PASS_PROP)
+    }
+
+    private fun deleteQueueQuietly(factory: ConnectionFactory, queueName: String) {
+        factory.newConnection().use { conn ->
+            conn.createChannel().use { ch ->
+                ch.queueDelete(queueName)
             }
         }
     }

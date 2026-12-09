@@ -478,6 +478,47 @@ class EncounterApiTest {
             .then()
             .statusCode(415)
             .body("code", equalTo("UNSUPPORTED_MEDIA_TYPE"))
+
+        // Refreshing or starting a preview whose locked species disappeared returns 409 PREVIEW_SPECIES_UNAVAILABLE (no reroll)
+        val player3 = UUID.randomUUID()
+        val token3 = TestJwtTokens.signedToken(player3)
+        val preview3 = given()
+            .header("Authorization", "Bearer $token3")
+            .`when`().post("/api/v1/encounters/options")
+            .then()
+            .statusCode(200)
+            .extract().response()
+        val option3Id = preview3.path<String>("optionGenerationId")
+        val lockedSpecies3 = preview3.path<String>("options[0].speciesId")
+
+        controlUpstream("HIDE_SPECIES:$lockedSpecies3")
+        controlUpstream(
+            "SET_TEAM:$player3|" + StubUpstreamServicesResource.defaultValidTeamJson(
+                playerId = player3.toString(),
+                level1 = 8,
+                level2 = 8,
+                teamVersion = 2L,
+            ),
+        )
+
+        given()
+            .header("Authorization", "Bearer $token3")
+            .`when`().post("/api/v1/encounters/options")
+            .then()
+            .statusCode(409)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("PREVIEW_SPECIES_UNAVAILABLE"))
+
+        given()
+            .header("Authorization", "Bearer $token3")
+            .header("Idempotency-Key", "start-missing-species")
+            .contentType("application/json")
+            .body("""{"optionGenerationId":"$option3Id"}""")
+            .`when`().post("/api/v1/encounters")
+            .then()
+            .statusCode(409)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("PREVIEW_SPECIES_UNAVAILABLE"))
     }
 
     @Test
@@ -504,6 +545,15 @@ class EncounterApiTest {
         org.junit.jupiter.api.Assertions.assertEquals(
             true,
             openApiJson.getBoolean("paths.'/api/v1/encounters'.post.parameters[0].required"),
+        )
+        org.junit.jupiter.api.Assertions.assertNull(
+            openApiJson.get("paths.'/api/v1/encounters'.post.responses.'200'"),
+        )
+        org.junit.jupiter.api.Assertions.assertEquals(
+            "#/components/schemas/EncounterResponse",
+            openApiJson.getString(
+                "paths.'/api/v1/encounters'.post.responses.'201'.content.'application/json'.schema.\$ref",
+            ),
         )
 
         val openApiYaml = given()

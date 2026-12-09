@@ -467,8 +467,8 @@ class EncounterUseCasesTest {
     }
 
     @Test
-    fun `start encounter rejects preview whose species was removed from catalog before battle start`() {
-        val random = FakeRandomSource(mutableListOf(0, 0))
+    fun `option refresh and start encounter reject preview whose species was removed from catalog without rerolling`() {
+        val random = FakeRandomSource(mutableListOf(0, 0, 2, 1))
         val generateOptions = GenerateEncounterOptionsUseCase(
             optionRepo,
             encounterRepo,
@@ -487,6 +487,20 @@ class EncounterUseCasesTest {
         val preview = generateOptions.execute(GenerateEncounterOptionsCommand(playerA, null))
         val lockedId = preview.options.single().speciesId
         activeCatalogSpecies = activeCatalogSpecies.filterNot { it.id == lockedId }
+
+        // Repeated option generation with unchanged team rejects missing species instead of rerolling
+        assertThrows(PreviewSpeciesUnavailableException::class.java) {
+            generateOptions.execute(GenerateEncounterOptionsCommand(playerA, null))
+        }
+        assertEquals(lockedId, optionRepo.findById(preview.optionGenerationId)?.lockedSpeciesId)
+
+        // Repeated option generation after a team level change also rejects missing species and preserves lockedSpeciesId
+        currentTeamMembers = listOf(buildTeamMember(1, level = 8, hp = 90))
+        currentTeamVersion = 2L
+        assertThrows(PreviewSpeciesUnavailableException::class.java) {
+            generateOptions.execute(GenerateEncounterOptionsCommand(playerA, null))
+        }
+        assertEquals(lockedId, optionRepo.findById(preview.optionGenerationId)?.lockedSpeciesId)
 
         assertThrows(PreviewSpeciesUnavailableException::class.java) {
             startEncounter.execute(StartEncounterCommand(playerA, "start-retired-species", preview.optionGenerationId, null))
