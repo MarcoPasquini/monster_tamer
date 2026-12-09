@@ -30,7 +30,10 @@ import jakarta.ws.rs.Produces
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.eclipse.microprofile.jwt.JsonWebToken
+import org.eclipse.microprofile.openapi.annotations.media.Content
+import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse
 
 @Path("/api/v1/encounters")
 @Authenticated
@@ -59,6 +62,16 @@ class EncounterResource(
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(
+        responseCode = "201",
+        description = "Created",
+        content = [
+            Content(
+                mediaType = MediaType.APPLICATION_JSON,
+                schema = Schema(implementation = EncounterResponse::class),
+            ),
+        ],
+    )
     fun start(
         @Parameter(description = "Required idempotency key preventing duplicate encounter starts", required = true)
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,

@@ -4,6 +4,7 @@ import it.uni.monstertamer.encounter.application.command.GenerateEncounterOption
 import it.uni.monstertamer.encounter.application.exception.ActiveEncounterExistsException
 import it.uni.monstertamer.encounter.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.encounter.application.exception.IdempotencyKeyReusedException
+import it.uni.monstertamer.encounter.application.exception.PreviewSpeciesUnavailableException
 import it.uni.monstertamer.encounter.application.port.outbound.CatalogGateway
 import it.uni.monstertamer.encounter.application.port.outbound.ClockPort
 import it.uni.monstertamer.encounter.application.port.outbound.EncounterOptionRepository
@@ -115,11 +116,10 @@ class GenerateOptionsTransactionCoordinator(
         val existingPending = optionRepository.findPendingByPlayerIdForUpdate(playerId)
         if (existingPending != null) {
             val lockedSpecies = allSpecies.firstOrNull { it.id == existingPending.lockedSpeciesId }
-                ?: OpponentSelectionPolicy.selectSpecies(allSpecies, randomSource)
+                ?: throw PreviewSpeciesUnavailableException(existingPending.lockedSpeciesId)
             val updatedPending = if (
                 existingPending.teamLevelsFingerprint != currentLevelsFingerprint ||
-                existingPending.teamVersion != validatedTeam.version ||
-                lockedSpecies.id != existingPending.lockedSpeciesId
+                existingPending.teamVersion != validatedTeam.version
             ) {
                 val recomputedOpponent = OpponentSelectionPolicy.buildOpponentSnapshot(
                     species = lockedSpecies,
@@ -127,9 +127,7 @@ class GenerateOptionsTransactionCoordinator(
                     threshold = existingPending.lockedThreshold,
                 )
                 optionRepository.save(
-                    existingPending.copy(
-                        lockedSpeciesId = lockedSpecies.id,
-                    ).refreshForTeamLevels(
+                    existingPending.refreshForTeamLevels(
                         newTeamLevelsFingerprint = currentLevelsFingerprint,
                         newTeamVersion = validatedTeam.version,
                         recomputedOpponent = recomputedOpponent,

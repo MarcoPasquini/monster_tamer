@@ -8,18 +8,17 @@ services:
       POSTGRES_DB: monster_tamer
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+    entrypoint: ["/usr/bin/env", "bash", "/infra/postgres/postgres-entrypoint.sh"]
     volumes:
       - postgres-data:/var/lib/postgresql
-      - ./infra/postgres/01-create-iam.sh:/docker-entrypoint-initdb.d/01-create-iam.sh:ro
-      - ./infra/postgres/02-create-monster-catalog.sh:/docker-entrypoint-initdb.d/02-create-monster-catalog.sh:ro
-      - ./infra/postgres/05-create-encounter.sh:/docker-entrypoint-initdb.d/05-create-encounter.sh:ro
+      - ./infra/postgres:/infra/postgres:ro
     secrets:
       - postgres_admin_password
       - iam_db_password
       - catalog_db_password
       - encounter_db_password
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d monster_tamer"]
+      test: ["CMD-SHELL", "test -f /tmp/postgres-provisioned && pg_isready -U postgres -d monster_tamer"]
       interval: 5s
       timeout: 3s
       retries: 20

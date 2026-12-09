@@ -20,6 +20,7 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
         val teamTransientFailures = AtomicInteger(0)
         val teamPersistentFailure = AtomicInteger(0)
         val customTeamsByPlayer = ConcurrentHashMap<String, String>()
+        val hiddenSpeciesIds = ConcurrentHashMap.newKeySet<String>()
 
         httpServer.createContext("/__test/control") { exchange ->
             val body = exchange.requestBody.readAllBytes().toString(StandardCharsets.UTF_8).trim()
@@ -30,7 +31,10 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
                     teamTransientFailures.set(0)
                     teamPersistentFailure.set(0)
                     customTeamsByPlayer.clear()
+                    hiddenSpeciesIds.clear()
                 }
+                body.startsWith("HIDE_SPECIES:") ->
+                    hiddenSpeciesIds.add(body.removePrefix("HIDE_SPECIES:").trim())
                 body.startsWith("CATALOG_TRANSIENT:") ->
                     catalogTransientFailures.set(body.substringAfter(':').toInt())
                 body == "CATALOG_DOWN" -> catalogPersistentFailure.set(1)
@@ -60,10 +64,14 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
             }
             val path = exchange.requestURI.path
             if (path == "/api/v1/catalog/species") {
-                sendJson(exchange, 200, """{"species":[$PYROKIT_JSON,$AQUAFIN_JSON,$SPROUTLING_JSON]}""")
+                val activeSpeciesJson = SPECIES_MAP
+                    .filterKeys { it !in hiddenSpeciesIds }
+                    .values
+                    .joinToString(",")
+                sendJson(exchange, 200, """{"species":[$activeSpeciesJson]}""")
             } else {
                 val id = path.removePrefix("/api/v1/catalog/species/")
-                val found = SPECIES_MAP[id]
+                val found = if (id in hiddenSpeciesIds) null else SPECIES_MAP[id]
                 if (found == null) {
                     sendJson(exchange, 404, """{"code":"SPECIES_NOT_FOUND"}""")
                 } else {

@@ -136,8 +136,8 @@ Flyway owns schema creation under `src/main/resources/db/migration/V1__create_en
 
 | Method & Path | Scope | Purpose | Key Error Codes (`application/problem+json`) |
 |---|---|---|---|
-| `POST /api/v1/encounters/options` | `game:read` + `game:write` | Generate or refresh the locked single-opponent preview for the player's active team | `401`, `403`, `409 ACTIVE_ENCOUNTER_EXISTS` / `IDEMPOTENCY_KEY_REUSED`, `422 TEAM_*`, `503` |
-| `POST /api/v1/encounters` | `game:read` + `game:write` | Revalidate team, snapshot participants, and start the 1v1 encounter (`Idempotency-Key` required) | `400`, `401`, `403 OWNERSHIP_VIOLATION`, `404 OPTION_SET_NOT_FOUND`, `409 ACTIVE_ENCOUNTER_EXISTS` / `TEAM_CHANGED_SINCE_PREVIEW` / `OPTION_SET_ALREADY_USED` / `IDEMPOTENCY_KEY_REUSED`, `422 TEAM_*` |
+| `POST /api/v1/encounters/options` | `game:read` + `game:write` | Generate or refresh the locked single-opponent preview for the player's active team | `401`, `403`, `409 ACTIVE_ENCOUNTER_EXISTS` / `PREVIEW_SPECIES_UNAVAILABLE` / `IDEMPOTENCY_KEY_REUSED`, `422 TEAM_*`, `503` |
+| `POST /api/v1/encounters` | `game:read` + `game:write` | Revalidate team, snapshot participants, and start the 1v1 encounter (`Idempotency-Key` required) | `400`, `401`, `403 OWNERSHIP_VIOLATION`, `404 OPTION_SET_NOT_FOUND`, `409 ACTIVE_ENCOUNTER_EXISTS` / `TEAM_CHANGED_SINCE_PREVIEW` / `PREVIEW_SPECIES_UNAVAILABLE` / `OPTION_SET_ALREADY_USED` / `IDEMPOTENCY_KEY_REUSED`, `422 TEAM_*` |
 | `GET /api/v1/encounters/active` | `game:read` | Retrieve the player's resumable active encounter, if any | `401`, `403 INSUFFICIENT_SCOPE` |
 | `GET /api/v1/encounters/{encounterId}` | `game:read` | Retrieve authoritative active or completed encounter state and immediate result | `400`, `401`, `403 OWNERSHIP_VIOLATION`, `404 ENCOUNTER_NOT_FOUND` |
 | `POST /api/v1/encounters/{encounterId}/actions` | `game:write` | Execute `ATTACK`, `SWITCH`, or `FLIGHT` (`commandId` + `expectedVersion`) | `400`, `401`, `403 OWNERSHIP_VIOLATION`, `404 ENCOUNTER_NOT_FOUND`, `409 ENCOUNTER_VERSION_CONFLICT` / `ENCOUNTER_NOT_ACTIVE` / `COMMAND_ID_REUSED` / `IDEMPOTENCY_KEY_REUSED`, `422 INVALID_ENCOUNTER_ACTION` |
@@ -145,7 +145,7 @@ Flyway owns schema creation under `src/main/resources/db/migration/V1__create_en
 
 The generated OpenAPI 3.1 contract snapshot is stored in [encounter-openapi.yaml](../../openapi/encounter-openapi.yaml).
 
-When an encounter ends, `ExecuteEncounterActionUseCase` writes `EncounterCompletedV1` (`encounter.completed.v1`) to `encounter.outbox_events` in the same local transaction. `OutboxRelayScheduler` claims pending rows with `SELECT ... FOR UPDATE SKIP LOCKED` and publishes them over AMQPS (`5671`, TLS 1.2/1.3 verified) to durable topic exchange `monster-tamer.events` with publisher confirms, backing off exponentially on transient broker errors and transitioning records to `FAILED` (tracked via structured `ERROR` logs and the `encounter.outbox.failed.events` Prometheus gauge) once `encounter.outbox.max-attempts` is reached.
+When an encounter ends, `ExecuteEncounterActionUseCase` writes `EncounterCompletedV1` (`encounter.completed.v1`) to `encounter.outbox_events` in the same local transaction. `OutboxRelayScheduler` claims pending rows with `SELECT ... FOR UPDATE SKIP LOCKED` and publishes them over AMQPS (`5671`, TLS 1.2/1.3 verified) to durable topic exchange `monster-tamer.events` with `mandatory = true`, return handling, and publisher confirms (so unroutable messages stay `PENDING` instead of being marked `PUBLISHED`), backing off exponentially on transient broker errors and transitioning records to `FAILED` (tracked via structured `ERROR` logs and the `encounter.outbox.failed.events` Prometheus gauge) once `encounter.outbox.max-attempts` is reached.
 
 ## Running the Tests
 

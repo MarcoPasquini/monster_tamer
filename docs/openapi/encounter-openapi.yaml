@@ -569,11 +569,12 @@ paths:
               $ref: "#/components/schemas/StartEncounterRequest"
         required: true
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: "#/components/schemas/EncounterResponse"
         "401":
           description: Not Authorized
         "403":

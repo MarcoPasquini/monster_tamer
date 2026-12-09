@@ -2,8 +2,11 @@ package it.uni.monstertamer.encounter.adapter.outbound.messaging
 
 import com.rabbitmq.client.AMQP
 import com.rabbitmq.client.BuiltinExchangeType
+import com.rabbitmq.client.ConfirmListener
 import com.rabbitmq.client.Connection
 import com.rabbitmq.client.ConnectionFactory
+import com.rabbitmq.client.Return
+import com.rabbitmq.client.ShutdownSignalException
 import jakarta.annotation.PreDestroy
 import jakarta.enterprise.context.ApplicationScoped
 import org.eclipse.microprofile.config.inject.ConfigProperty
@@ -12,6 +15,10 @@ import org.jboss.logging.MDC
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Date
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLContext
 import it.uni.monstertamer.encounter.application.port.outbound.CorrelationContextPort
 import it.uni.monstertamer.encounter.application.port.outbound.EventBrokerPublisher
@@ -54,6 +61,32 @@ class RabbitMqEventPublisher(
             channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC, true)
             channel.confirmSelect()
 
+            val confirmLatch = CountDownLatch(1)
+            val returnedMessage = AtomicReference<Return?>()
+            val confirmOutcome = AtomicReference<ConfirmOutcome?>()
+            val shutdownSignal = AtomicReference<ShutdownSignalException?>()
+
+            channel.addReturnListener { returnMessage ->
+                returnedMessage.compareAndSet(null, returnMessage)
+            }
+            channel.addConfirmListener(
+                object : ConfirmListener {
+                    override fun handleAck(deliveryTag: Long, multiple: Boolean) {
+                        confirmOutcome.compareAndSet(null, ConfirmOutcome.ACK)
+                        confirmLatch.countDown()
+                    }
+
+                    override fun handleNack(deliveryTag: Long, multiple: Boolean) {
+                        confirmOutcome.compareAndSet(null, ConfirmOutcome.NACK)
+                        confirmLatch.countDown()
+                    }
+                },
+            )
+            channel.addShutdownListener { cause ->
+                shutdownSignal.compareAndSet(null, cause)
+                confirmLatch.countDown()
+            }
+
             val headers = LinkedHashMap<String, Any>()
             headers["eventVersion"] = record.eventVersion
             headers["aggregateId"] = record.aggregateId.toString()
@@ -74,10 +107,35 @@ class RabbitMqEventPublisher(
             channel.basicPublish(
                 exchangeName,
                 record.eventType,
+                true,
                 properties,
                 record.payloadJson.toByteArray(StandardCharsets.UTF_8),
             )
-            channel.waitForConfirmsOrDie(confirmTimeoutMs)
+
+            if (!confirmLatch.await(confirmTimeoutMs, TimeUnit.MILLISECONDS)) {
+                throw TimeoutException(
+                    "Timed out after ${confirmTimeoutMs}ms waiting for RabbitMQ confirm for event ${record.id}",
+                )
+            }
+
+            returnedMessage.get()?.let { unrouted ->
+                throw IOException(
+                    "RabbitMQ returned unroutable event '${record.eventType}' (id=${record.id}): " +
+                        "replyCode=${unrouted.replyCode} replyText=${unrouted.replyText} " +
+                        "exchange=${unrouted.exchange} routingKey=${unrouted.routingKey}",
+                )
+            }
+
+            when (confirmOutcome.get()) {
+                ConfirmOutcome.ACK -> Unit
+                ConfirmOutcome.NACK -> throw IOException(
+                    "RabbitMQ negatively acknowledged event '${record.eventType}' (id=${record.id})",
+                )
+                null -> throw IOException(
+                    "RabbitMQ channel closed before confirm for event '${record.eventType}' (id=${record.id})",
+                    shutdownSignal.get(),
+                )
+            }
         }
     }
 
@@ -124,6 +182,11 @@ class RabbitMqEventPublisher(
             sharedConnection = created
             return created
         }
+    }
+
+    private enum class ConfirmOutcome {
+        ACK,
+        NACK,
     }
 
     companion object {
