@@ -250,7 +250,10 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Acquisto e applicazione immediata della pozione (anche su mostri in knockdown).
 >
-> **Dato che** un mostro nella collezione ha punti vita inferiori al massimo (compreso un mostro in stato `KNOCKED_DOWN` con `0 HP`) e il giocatore possiede monete sufficienti per il livello di pozione scelto (Livello 1, 2 o 3), **quando** acquista la pozione sulla scheda del mostro, **allora** il sistema scala il costo dal saldo monete, incrementa istantaneamente i punti vita del mostro del valore fisso associato alla pozione (senza superare la vita massima) e, se era in knockdown, lo riporta allo stato `AVAILABLE` rendendolo nuovamente selezionabile in squadra.
+> **Dato che** un mostro nella collezione ha punti vita inferiori al massimo (compreso un mostro in stato `KNOCKED_DOWN` con `0 HP`) e il giocatore possiede monete sufficienti per il livello di pozione scelto (Livello 1, 2 o 3), **quando** acquista la pozione sulla scheda del mostro, **allora** il sistema scala il prezzo configurato dal saldo monete, incrementa istantaneamente i punti vita del mostro del valore fisso configurato (senza superare la vita massima) e, se era in knockdown, lo riporta allo stato `AVAILABLE` rendendolo nuovamente selezionabile in squadra. Il prezzo è sempre quello configurato per la pozione anche quando la cura effettiva è parziale.
+
+>
+> **Regole iniziali configurabili:** pozione base: 100 monete e 25 HP; pozione pro: 200 monete e 50 HP; pozione ultra: 375 monete e 100 HP. Sono valori iniziali modificabili tramite configurazione, non costanti del codice.
 >
 > **Caso 2**: Monete insufficienti per la cura.
 >
@@ -259,7 +262,7 @@
 > **Caso 3**: Mostro già con punti vita al massimo.
 >
 > **Dato che** il mostro selezionato ha già i punti vita pari al valore massimo, **quando** il giocatore tenta di acquistare una pozione per quel mostro, **allora** il sistema impedisce l'operazione per evitare lo spreco di monete.
->
+
 > **Caso 4**: Unico metodo di recupero per i mostri in knockdown.
 >
 > **Dato che** un mostro si trova in stato `KNOCKED_DOWN` (`0 HP`), **quando** il tempo trascorre senza alcun acquisto di pozione, **allora** il mostro non rigenera automaticamente i punti vita; l'acquisto di una pozione è l'unico modo per ripristinarne gli HP e farlo tornare disponibile.

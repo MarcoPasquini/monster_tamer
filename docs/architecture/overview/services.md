@@ -120,7 +120,7 @@ Encounter owns battle rules and state. It does not directly edit wallet balances
 - Own coin balances and the transaction ledger.
 - Grant daily login bonuses and prevent same-day double redemption.
 - Maintain login streaks and calculate streak-based bonus amounts.
-- Price and orchestrate potion purchases and level upgrades.
+- Configure potion price/healing rules and orchestrate healing purchases; level upgrades remain planned.
 - Calculate victory rewards and duplicate-monster bonus coins.
 - Orchestrate encounter reward settlement with Collection & Team.
 
@@ -194,11 +194,11 @@ The workflow uses forward recovery without granting starters or wallets twice. A
 
 ### Healing and level upgrades
 
-1. Economy & Progression creates or loads a persistent purchase operation and validates the request, price and balance.
-2. Collection & Team prevalidates ownership and monster eligibility.
-3. Economy & Progression debits coins, records the ledger transaction and marks the operation debited in one local transaction.
-4. Collection & Team revalidates and applies healing or the level increase through an idempotent operation whose result is stored with the roster change.
-5. Economy & Progression records completion and returns the stored updated balance and monster result.
+1. Economy & Progression creates or loads a persistent purchase operation from the authenticated player, idempotency key, monster ID and potion tier. It snapshots the configured price, fixed heal amount and rule version.
+2. Economy calls Collection's prevalidation endpoint with an IAM client-credentials token for audience `collection-team-internal` and scope `collection:read`. Collection verifies ownership and current eligibility; this check is advisory.
+3. Economy locks the wallet, rechecks funds, debits the full configured price, records the signed ledger entry and marks the operation `DEBITED` in one local transaction.
+4. Economy calls Collection's heal-apply endpoint using scope `collection:write` and the durable purchase operation ID as Collection's idempotency key. Collection rechecks ownership/eligibility and applies the capped fixed heal atomically with its operation record.
+5. Economy stores Collection's result and marks the operation complete, returning the actual HP restored and the post-debit wallet balance.
 
 A definitive post-debit rejection triggers a compensating wallet reversal. A timeout is not definitive: the same Collection operation must be retried until its actual outcome is known. Compensation after a timeout could otherwise reverse coins for a monster change that did commit.
 

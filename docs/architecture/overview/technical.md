@@ -272,6 +272,7 @@ POST /api/v1/encounters
 GET  /api/v1/encounters/{encounterId}
 POST /api/v1/encounters/{encounterId}/actions
 GET  /api/v1/economy/wallet
+GET  /api/v1/economy/potions
 POST /api/v1/economy/daily-bonus/claim
 POST /api/v1/economy/purchases/heal
 POST /api/v1/economy/purchases/upgrade

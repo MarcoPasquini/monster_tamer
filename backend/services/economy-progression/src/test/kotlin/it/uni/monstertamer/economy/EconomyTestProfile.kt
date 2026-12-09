@@ -12,6 +12,16 @@ class EconomyTestProfile : QuarkusTestProfile {
             "mp.jwt.verify.issuer" to "https://iam.test",
             "mp.jwt.verify.audiences" to "monster-tamer-api",
             "economy.game-timezone" to "UTC",
+            "economy.healing.rules-version" to "test-v1",
+            "economy.healing.base.price-coins" to "100",
+            "economy.healing.base.heal-amount-hp" to "25",
+            "economy.healing.pro.price-coins" to "200",
+            "economy.healing.pro.heal-amount-hp" to "50",
+            "economy.healing.ultra.price-coins" to "375",
+            "economy.healing.ultra.heal-amount-hp" to "100",
+            "quarkus.rest-client.collection-team.url" to "http://localhost:9999",
+            "quarkus.oidc-client.auth-server-url" to "http://localhost:9998",
+            "quarkus.oidc-client.credentials.secret" to "test-only-economy-client-secret",
         )
     }
 

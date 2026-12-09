@@ -230,13 +230,13 @@ Transient failure does not require a new status: the operation remains at its la
 
 ### Normal path
 
-1. **Create/load operation.** If the same request has a stored completed result, return it. If it is still running, return its current operation state according to the API contract rather than starting a second purchase.
-2. **Determine price and validate locally.** Economy uses its configured game rules and checks that the balance can support the operation.
-3. **Prevalidate with Collection.** Collection checks ownership and current monster eligibility. This is advisory; Collection must validate again when applying the change.
-4. **Debit in one Economy transaction.** Lock/version the wallet, recheck balance, insert the purchase debit ledger entry, update balance and mark the operation `DEBITED`. Unique operation references prevent a second debit.
-5. **Apply the monster change.** Economy calls Collection with the purchase operation ID. Collection rechecks ownership/eligibility, applies healing or level increase and stores the operation plus response atomically.
-6. **Complete in Economy.** Economy stores the Collection result, updated balance response and operation status `COMPLETED`.
-7. **Return the stored result.** The response includes the updated balance and monster representation obtained from the authoritative steps.
+1. **Create/load operation.** If the same request has a stored completed result, return it. If the operation is pending after an interrupted request, continue its last committed step. A key reused with a different monster or potion tier returns `409`.
+2. **Snapshot rules.** For healing, Economy resolves the configured tier and persists its price, fixed HP amount and rule version. A retry uses this snapshot even if current configuration changes.
+3. **Prevalidate with Collection.** Economy calls the internal prevalidation endpoint with a client-credentials token for audience `collection-team-internal` and scope `collection:read`; the authenticated player UUID is passed as workflow data. Collection checks ownership and current eligibility. This is advisory; Collection validates again during apply.
+4. **Debit in one Economy transaction.** Lock the wallet, recheck balance, insert the signed debit ledger entry, update balance and mark the operation `DEBITED`. Unique operation references prevent a second debit.
+5. **Apply the monster change.** Economy calls Collection's internal apply endpoint with scope `collection:write` and the purchase operation ID as `Idempotency-Key`. Collection rechecks ownership/eligibility, applies the capped heal and stores its result atomically.
+6. **Complete in Economy.** Economy stores the actual healed HP, current/max HP and post-debit balance, then marks `COMPLETED`.
+7. **Return the stored result.** A retry after completion returns the original purchase result without charging or healing again.
 
 ### Failure and compensation
 

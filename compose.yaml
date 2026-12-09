@@ -75,6 +75,8 @@ services:
       IAM_OAUTH_REDIRECT_URIS: ${IAM_OAUTH_REDIRECT_URIS:-http://localhost:3000/auth/callback}
       IAM_OAUTH_SCOPES: game:read,game:write
       SMALLRYE_CONFIG_LOCATIONS: /etc/monster-tamer/service-clients.properties
+      IAM_SERVICE_CLIENTS_CLIENTS_ECONOMY_PROGRESSION_AUDIENCE: collection-team-internal
+      IAM_SERVICE_CLIENTS_CLIENTS_ECONOMY_PROGRESSION_SCOPES: collection:read,collection:write
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     volumes:
@@ -84,6 +86,8 @@ services:
         target: db_password
       - iam_signing_key
       - collection_team_client_secret_hash
+      - source: economy_service_client_secret_hash
+        target: economy_service_client_secret_hash
       - source: iam_tls_keystore
         target: tls_keystore.p12
       - source: iam_tls_keystore_password
@@ -278,6 +282,15 @@ services:
       IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
       ECONOMY_GAME_TIMEZONE: ${ECONOMY_GAME_TIMEZONE:-UTC}
+      ECONOMY_HEALING_RULES_VERSION: ${ECONOMY_HEALING_RULES_VERSION:-1}
+      ECONOMY_HEALING_BASE_PRICE_COINS: ${ECONOMY_HEALING_BASE_PRICE_COINS:-100}
+      ECONOMY_HEALING_BASE_HEAL_AMOUNT_HP: ${ECONOMY_HEALING_BASE_HEAL_AMOUNT_HP:-25}
+      ECONOMY_HEALING_PRO_PRICE_COINS: ${ECONOMY_HEALING_PRO_PRICE_COINS:-200}
+      ECONOMY_HEALING_PRO_HEAL_AMOUNT_HP: ${ECONOMY_HEALING_PRO_HEAL_AMOUNT_HP:-50}
+      ECONOMY_HEALING_ULTRA_PRICE_COINS: ${ECONOMY_HEALING_ULTRA_PRICE_COINS:-375}
+      ECONOMY_HEALING_ULTRA_HEAL_AMOUNT_HP: ${ECONOMY_HEALING_ULTRA_HEAL_AMOUNT_HP:-100}
+      IAM_INTERNAL_URL: https://iam:8443
+      COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     secrets:
@@ -291,6 +304,8 @@ services:
         target: truststore.p12
       - source: economy_truststore_password
         target: truststore_password
+      - source: economy_service_client_secret
+        target: service_client_secret
       - source: economy_tls_cert
         target: public_cert.pem
     healthcheck:
@@ -437,6 +452,10 @@ secrets:
     file: .local/secrets/catalog-db-password
   economy_db_password:
     file: .local/secrets/economy-db-password
+  economy_service_client_secret:
+    file: .local/secrets/economy-service-client-secret
+  economy_service_client_secret_hash:
+    file: .local/secrets/economy-service-client-secret-hash
   catalog_tls_keystore:
     file: .local/secrets/catalog-tls-keystore.p12
   catalog_tls_keystore_password:

@@ -7,7 +7,8 @@ class ServiceClientTestProfile : QuarkusTestProfile {
     override fun getConfigOverrides(): Map<String, String> = mapOf(
         "iam.service-clients.clients.economy-progression.secret-hash" to BcryptUtil.bcryptHash(TEST_SECRET),
         "iam.service-clients.clients.economy-progression.audience" to "collection-team-internal",
-        "iam.service-clients.clients.economy-progression.scopes" to "encounter-consequences:apply,roster:read",
+        "iam.service-clients.clients.economy-progression.scopes" to
+            "collection:read,collection:write,encounter-consequences:apply,roster:read",
     )
 
     companion object {

@@ -7,7 +7,7 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, RabbitMQ, T
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, and rotating user refresh tokens.
 - **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema), JWT verification, and service-owned SVG/ASCII assets.
 - **Collection & Team** (`backend/services/collection-team`): player-owned monster instances, active teams (1–3 distinct living owned monsters), starter initialization, knockdown and potion-based healing, idempotent internal purchase/encounter-consequence workflows, `monster-stats` scaling, `monster-catalog` species integration, Flyway PostgreSQL (`collection_team` schema), and JWT/scope/ownership checks.
-- **Economy & Progression** (`backend/services/economy-progression`): zero-initialized wallets, coin ledger, explicit daily bonus claims, login streaks, and calendar status backed by its own PostgreSQL schema. The first claim in a streak grants 100 coins; each additional consecutive claim increases that day's reward by 25 coins. UTC is the temporary game timezone.
+- **Economy & Progression** (`backend/services/economy-progression`): zero-initialized wallets, coin ledger, explicit daily bonus claims, login streaks, calendar status, and idempotent potion-healing purchase orchestration over Collection & Team. Potion prices and healing amounts are configurable.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
 - **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
 - **Encounter** (`backend/services/encounter`): authoritative 1v1 turn-based battle engine, anti-reroll single-opponent preview, harmonic-mean opponent level scaling, persistent action log for safe reconnection, and transactional outbox publishing `encounter.completed.v1` over RabbitMQ AMQPS/TLS.
@@ -36,7 +36,7 @@ Generate local-only secrets and distinct self-signed TLS certificates:
 ./infra/scripts/generate-local-secrets.sh
 ```
 
-The script is idempotent and writes only to `.local/secrets`, which is ignored by Git. Do not delete these files while retaining the database volume: the database password and JWT signing key must remain stable across restarts. Deployment environments should provide their own certificates, trust roots, and secrets instead.
+The script is idempotent and writes only to `.local/secrets`, which is ignored by Git. It also generates a service-client secret and bcrypt hash for Economy-to-Collection authorization. Do not delete these files while retaining the database volume: database passwords, service credentials, and the JWT signing key must remain stable across restarts. Deployment environments should provide their own certificates, trust roots, and secrets instead.
 
 Build and start everything:
 

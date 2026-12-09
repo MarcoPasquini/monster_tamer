@@ -58,6 +58,8 @@ case "$action" in
             collection-truststore-password
             collection-team-client-secret
             collection-team-client-secret-hash
+            economy-service-client-secret
+            economy-service-client-secret-hash
             encounter-db-password
             encounter-tls-keystore.p12
             encounter-tls-keystore-password

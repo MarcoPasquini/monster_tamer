@@ -104,6 +104,7 @@ POST  /api/v1/encounters/{encounterId}/actions
 GET   /api/v1/economy/wallet
 GET   /api/v1/economy/daily-bonus
 POST  /api/v1/economy/daily-bonus/claim
+GET   /api/v1/economy/potions
 POST  /api/v1/economy/purchases/heal
 POST  /api/v1/economy/purchases/upgrade
 GET   /api/v1/history/encounters
@@ -124,6 +125,7 @@ Conventions:
 - `GET` and `HEAD` are safe: they do not claim bonuses, start encounters, settle rewards or change gameplay state.
 - Public API versioning begins at `/api/v1`. Breaking changes require an explicit versioning decision rather than silently changing existing semantics.
 - Economy's daily-bonus status `GET` is a read-only calendar query; the claim `POST` requires `Idempotency-Key`.
+- Economy's potion catalog `GET` is read-only and reports configured prices/healing. A heal-purchase `POST` accepts the tier and owned-monster ID, derives player identity from the user JWT, and requires `Idempotency-Key`; the client never supplies the amount or price.
 
 Services receive the full `/api/v1/...` path. Traefik does not strip this prefix under the baseline configuration. OAuth 2.0 endpoints use `/oauth2/authorize` and `/oauth2/token`; the authorization-server and JWKS documents use their standard `/.well-known` paths and are likewise forwarded unchanged.
 

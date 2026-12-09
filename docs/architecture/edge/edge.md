@@ -307,6 +307,7 @@ Save team              -> PUT  /api/v1/teams/current
 Start encounter        -> POST /api/v1/encounters
 Execute battle action  -> POST /api/v1/encounters/{encounterId}/actions
 Claim daily bonus      -> POST /api/v1/economy/daily-bonus/claim
+Read potion options    -> GET  /api/v1/economy/potions
 Purchase healing       -> POST /api/v1/economy/purchases/heal
 ```
 

@@ -25,17 +25,33 @@ object ProblemResponses {
         detail: String,
         path: String,
         fieldErrors: Map<String, String>? = null,
+    ): Response = response(
+        statusCode = status.statusCode,
+        code = code,
+        title = title,
+        detail = detail,
+        path = path,
+        fieldErrors = fieldErrors,
+    )
+
+    fun response(
+        statusCode: Int,
+        code: String,
+        title: String,
+        detail: String,
+        path: String,
+        fieldErrors: Map<String, String>? = null,
     ): Response {
         val problem = ProblemDetails(
             type = "https://monster-tamer.example/problems/${code.lowercase().replace('_', '-')}",
             title = title,
-            status = status.statusCode,
+            status = statusCode,
             detail = detail,
             instance = if (path.startsWith("/")) path else "/$path",
             code = code,
             correlationId = MDC.get("correlationId")?.toString().orEmpty(),
             fieldErrors = fieldErrors,
         )
-        return Response.status(status).entity(problem).type("application/problem+json").build()
+        return Response.status(statusCode).entity(problem).type("application/problem+json").build()
     }
 }

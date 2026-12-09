@@ -18,5 +18,5 @@ docs {
 
   ## Flow
 
-  Request 01 reads the wallet balance, request 02 reads the current calendar status and reward preview, and request 03 explicitly claims today's bonus with a newly generated idempotency key. A new key is required for each new daily claim; reuse the same key only when retrying that exact claim.
+  Request 01 reads the wallet balance, request 02 reads the current calendar status and reward preview, and request 03 explicitly claims today's bonus with a newly generated idempotency key. Requests 04 and 05 read configured potion rules and purchase a potion. Set `ownedMonsterId` in the Local Docker environment to an owned-monster UUID before request 05. Use a new idempotency key for each new purchase and reuse that same key only when retrying the exact purchase.
 }

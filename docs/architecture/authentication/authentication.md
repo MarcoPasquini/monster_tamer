@@ -332,7 +332,7 @@ Illustrative IAM properties:
 ```properties
 iam.service-clients.clients.economy-progression.secret-hash=${ECONOMY_SERVICE_CLIENT_SECRET_HASH}
 iam.service-clients.clients.economy-progression.audience=collection-team-internal
-iam.service-clients.clients.economy-progression.scopes=encounter-consequences:apply
+iam.service-clients.clients.economy-progression.scopes=collection:read,collection:write
 ```
 
 No service client is registered by default in `iam-service`'s packaged `application.properties`. In Docker Compose and deployment, active service clients are registered via `infra/iam/service-clients.properties` (loaded through `SMALLRYE_CONFIG_LOCATIONS`)—starting with `collection-team` (`audience=monster-catalog-internal`, `scopes=catalog:read`) for `collection-team-service` -> `monster-catalog-service` species lookups. The raw secret is supplied only to the calling service through deployment secrets; IAM receives only its bcrypt hash. A client that needs tokens for a different internal audience uses a separate registration and named OIDC client configuration.
@@ -346,7 +346,7 @@ POST /oauth2/token
 Authorization: Basic base64(client_id:client_secret)
 Content-Type: application/x-www-form-urlencoded
 
-grant_type=client_credentials&scope=encounter-consequences:apply
+grant_type=client_credentials&scope=collection:read%20collection:write
 ```
 
 The response contains `access_token`, `token_type`, `expires_in`, and `scope`. It contains no `refresh_token`. The service access token defaults to five minutes and contains:
@@ -370,7 +370,7 @@ quarkus.oidc-client.discovery-enabled=false
 quarkus.oidc-client.token-path=/oauth2/token
 quarkus.oidc-client.client-id=economy-progression
 quarkus.oidc-client.credentials.secret=${ECONOMY_SERVICE_CLIENT_SECRET}
-quarkus.oidc-client.scopes=encounter-consequences:apply
+quarkus.oidc-client.scopes=collection:read collection:write
 quarkus.oidc-client.early-tokens-acquisition=false
 ```
 

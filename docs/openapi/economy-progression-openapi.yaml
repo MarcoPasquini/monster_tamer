@@ -82,6 +82,73 @@ components:
           type: integer
           format: int64
           minimum: 1
+    PotionOptionResponse:
+      type: object
+      required:
+      - tier
+      - priceCoins
+      - healAmountHp
+      properties:
+        tier:
+          type: string
+          enum: [BASE, PRO, ULTRA]
+        priceCoins:
+          type: integer
+          format: int64
+          minimum: 1
+        healAmountHp:
+          type: integer
+          minimum: 1
+    HealPurchaseRequest:
+      type: object
+      required:
+      - ownedMonsterId
+      - potionTier
+      properties:
+        ownedMonsterId:
+          type: string
+          format: uuid
+        potionTier:
+          type: string
+          enum: [BASE, PRO, ULTRA]
+    HealPurchaseResponse:
+      type: object
+      required:
+      - operationId
+      - ownedMonsterId
+      - potionTier
+      - coinsSpent
+      - healedAmountHp
+      - currentHp
+      - maxHp
+      - walletBalanceCoins
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        ownedMonsterId:
+          type: string
+          format: uuid
+        potionTier:
+          type: string
+          enum: [BASE, PRO, ULTRA]
+        coinsSpent:
+          type: integer
+          format: int64
+          minimum: 1
+        healedAmountHp:
+          type: integer
+          minimum: 1
+        currentHp:
+          type: integer
+          minimum: 1
+        maxHp:
+          type: integer
+          minimum: 1
+        walletBalanceCoins:
+          type: integer
+          format: int64
+          minimum: 0
   securitySchemes:
     SecurityScheme:
       type: http
@@ -151,6 +218,68 @@ paths:
         "409":
           description: Idempotency key reused for a different request
       summary: Claim today's daily coin bonus
+      tags:
+      - Economy & Progression
+      security:
+      - SecurityScheme: []
+  /api/v1/economy/potions:
+    get:
+      responses:
+        "200":
+          description: Configured potion tiers, prices, and fixed healing values
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PotionOptionResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get the available potion rules
+      tags:
+      - Economy & Progression
+      security:
+      - SecurityScheme: []
+  /api/v1/economy/purchases/heal:
+    post:
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealPurchaseRequest"
+      responses:
+        "200":
+          description: The potion was charged and applied; the result is replayable by idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealPurchaseResponse"
+        "400":
+          description: Missing or invalid idempotency key, monster ID, or potion tier
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: Monster not found or not owned by the authenticated player
+        "409":
+          description: Idempotency key reused for a different request
+        "422":
+          description: Insufficient funds or monster is already full or knocked down
+        "503":
+          description: Purchase result is pending or Collection is unavailable
+      summary: Purchase and apply a healing potion
       tags:
       - Economy & Progression
       security:

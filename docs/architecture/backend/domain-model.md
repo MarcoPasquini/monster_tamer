@@ -231,7 +231,7 @@ Until Player Profile provides a user timezone preference, Economy uses one confi
 
 ### PurchaseOperation
 
-`PurchaseOperation` is a durable orchestration record. It is not an aggregate spanning Economy and Collection. It owns Economy's view of workflow state, request fingerprint, price, idempotency key, current step, result and failure/compensation information.
+`PurchaseOperation` is a durable orchestration record. It is not an aggregate spanning Economy and Collection. For a heal it stores the authenticated player, owned-monster ID, potion tier, snapshotted price/heal amount/rule version, request fingerprint, idempotency key, status, Collection operation reference, resulting HP/balance and failure/compensation information. Collection alone decides ownership, eligibility and the resulting monster state.
 
 ### EncounterSettlement
 

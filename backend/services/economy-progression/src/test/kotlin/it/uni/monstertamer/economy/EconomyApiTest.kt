@@ -141,6 +141,42 @@ class EconomyApiTest {
             .body("code", equalTo("INVALID_IDEMPOTENCY_KEY"))
     }
 
+    @Test
+    fun `potion options expose the configured tiers and prices`() {
+        val token = token()
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .`when`().get("/api/v1/economy/potions")
+            .then()
+            .statusCode(200)
+            .body("size()", equalTo(3))
+            .body("[0].tier", equalTo("BASE"))
+            .body("[0].priceCoins", equalTo(100))
+            .body("[0].healAmountHp", equalTo(25))
+            .body("[1].tier", equalTo("PRO"))
+            .body("[1].priceCoins", equalTo(200))
+            .body("[1].healAmountHp", equalTo(50))
+            .body("[2].tier", equalTo("ULTRA"))
+            .body("[2].priceCoins", equalTo(375))
+            .body("[2].healAmountHp", equalTo(100))
+    }
+
+    @Test
+    fun `healing purchase rejects unknown potion tiers before starting a workflow`() {
+        val token = token()
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType("application/json")
+            .body("""{"ownedMonsterId":"${UUID.randomUUID()}","potionTier":"MEGA"}""")
+            .`when`().post("/api/v1/economy/purchases/heal")
+            .then()
+            .statusCode(400)
+            .body("code", equalTo("INVALID_POTION_TIER"))
+    }
+
     private fun token(
         subject: UUID = UUID.randomUUID(),
         issuer: String = "https://iam.test",

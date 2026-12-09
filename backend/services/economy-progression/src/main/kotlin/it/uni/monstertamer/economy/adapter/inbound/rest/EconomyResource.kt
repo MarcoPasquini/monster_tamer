@@ -3,12 +3,18 @@ package it.uni.monstertamer.economy.adapter.inbound.rest
 import io.quarkus.security.Authenticated
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.ClaimDailyBonusResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.DailyBonusStatusResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.HealPurchaseRequest
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.HealPurchaseResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.PotionOptionResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.WalletResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.mapper.EconomyRestMapper
 import it.uni.monstertamer.economy.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.economy.application.usecase.ClaimDailyBonusUseCase
+import it.uni.monstertamer.economy.application.usecase.GetPotionOptionsUseCase
 import it.uni.monstertamer.economy.application.usecase.GetDailyBonusStatusUseCase
 import it.uni.monstertamer.economy.application.usecase.GetWalletUseCase
+import it.uni.monstertamer.economy.application.usecase.HealOwnedMonsterUseCase
+import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.HeaderParam
 import jakarta.ws.rs.POST
@@ -39,6 +45,8 @@ class EconomyResource(
     private val getWallet: GetWalletUseCase,
     private val getDailyBonusStatus: GetDailyBonusStatusUseCase,
     private val claimDailyBonus: ClaimDailyBonusUseCase,
+    private val getPotionOptions: GetPotionOptionsUseCase,
+    private val healOwnedMonster: HealOwnedMonsterUseCase,
 ) {
     @GET
     @Path("/wallet")
@@ -61,6 +69,28 @@ class EconomyResource(
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
     ): ClaimDailyBonusResponse = EconomyRestMapper.toResponse(
         claimDailyBonus.execute(playerId(), idempotencyKey),
+    )
+
+    @GET
+    @Path("/potions")
+    @Operation(summary = "Get configured potion prices and healing amounts")
+    fun getPotionOptions(): List<PotionOptionResponse> =
+        EconomyRestMapper.toResponse(getPotionOptions.execute())
+
+    @POST
+    @Path("/purchases/heal")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Purchase a potion and apply its healing to an owned monster")
+    fun healOwnedMonster(
+        @HeaderParam("Idempotency-Key") idempotencyKey: String?,
+        request: HealPurchaseRequest,
+    ): HealPurchaseResponse = EconomyRestMapper.toResponse(
+        healOwnedMonster.execute(
+            playerId = playerId(),
+            ownedMonsterId = request.ownedMonsterId,
+            rawPotionTier = request.potionTier,
+            idempotencyKey = idempotencyKey,
+        ),
     )
 
     private fun playerId(): UUID {

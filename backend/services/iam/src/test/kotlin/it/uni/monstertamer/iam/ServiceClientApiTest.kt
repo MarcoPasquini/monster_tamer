@@ -59,7 +59,10 @@ class ServiceClientApiTest {
     @Test
     fun `omitted scope uses only the clients registered scopes`() {
         serviceToken().then().statusCode(200)
-            .body("scope", equalTo("encounter-consequences:apply roster:read"))
+            .body(
+                "scope",
+                equalTo("collection:read collection:write encounter-consequences:apply roster:read"),
+            )
     }
 
     @Test
@@ -94,6 +97,8 @@ class ServiceClientApiTest {
             .body("token_endpoint_auth_methods_supported", hasItem("client_secret_basic"))
             .body("scopes_supported", hasItem("encounter-consequences:apply"))
             .body("scopes_supported", hasItem("roster:read"))
+            .body("scopes_supported", hasItem("collection:read"))
+            .body("scopes_supported", hasItem("collection:write"))
     }
 
     private fun serviceToken(

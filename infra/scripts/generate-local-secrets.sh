@@ -27,6 +27,7 @@ create_password "$SECRETS_DIR/iam-tls-keystore-password"
 create_password "$SECRETS_DIR/catalog-db-password"
 create_password "$SECRETS_DIR/catalog-tls-keystore-password"
 create_password "$SECRETS_DIR/economy-db-password"
+create_password "$SECRETS_DIR/economy-service-client-secret"
 create_password "$SECRETS_DIR/economy-tls-keystore-password"
 create_password "$SECRETS_DIR/economy-truststore-password"
 create_password "$SECRETS_DIR/catalog-truststore-password"
@@ -51,6 +52,13 @@ if [[ ! -f "$SECRETS_DIR/collection-team-client-secret-hash" ]]; then
         < "$SECRETS_DIR/collection-team-client-secret" \
         > "$SECRETS_DIR/collection-team-client-secret-hash"
     chmod 0444 "$SECRETS_DIR/collection-team-client-secret-hash"
+fi
+
+if [[ ! -f "$SECRETS_DIR/economy-service-client-secret-hash" ]]; then
+    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
+        < "$SECRETS_DIR/economy-service-client-secret" \
+        > "$SECRETS_DIR/economy-service-client-secret-hash"
+    chmod 0444 "$SECRETS_DIR/economy-service-client-secret-hash"
 fi
 
 if [[ ! -f "$SECRETS_DIR/iam-signing-key.pem" ]]; then
@@ -118,6 +126,24 @@ import_cert_if_missing "$SECRETS_DIR/catalog-truststore.p12" "$SECRETS_DIR/catal
 
 import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
+if [[ ! -f "$SECRETS_DIR/economy-truststore.p12" ]]; then
+    keytool -importcert -noprompt \
+        -alias iam -file "$SECRETS_DIR/iam-tls-cert.pem" \
+        -keystore "$SECRETS_DIR/economy-truststore.p12" \
+        -storetype PKCS12 \
+        -storepass "$(cat "$SECRETS_DIR/economy-truststore-password")" >/dev/null 2>&1
+    chmod 0444 "$SECRETS_DIR/economy-truststore.p12"
+fi
+if ! keytool -list -keystore "$SECRETS_DIR/economy-truststore.p12" \
+    -storepass "$(cat "$SECRETS_DIR/economy-truststore-password")" \
+    -alias collection-team >/dev/null 2>&1; then
+    keytool -importcert -noprompt \
+        -alias collection-team -file "$SECRETS_DIR/collection-tls-cert.pem" \
+        -keystore "$SECRETS_DIR/economy-truststore.p12" \
+        -storetype PKCS12 \
+        -storepass "$(cat "$SECRETS_DIR/economy-truststore-password")" >/dev/null 2>&1
+    chmod 0444 "$SECRETS_DIR/economy-truststore.p12"
+fi
 
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"

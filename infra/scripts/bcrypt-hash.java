@@ -71,14 +71,18 @@ public final class BcryptHash {
 
         byte[] output = new byte[24];
         for (int i = 0; i < 6; i++) {
-            int w = cdata[i];
-            output[i * 4] = (byte) (w >>> 24);
-            output[i * 4 + 1] = (byte) (w >>> 16);
-            output[i * 4 + 2] = (byte) (w >>> 8);
-            output[i * 4 + 3] = (byte) w;
+            int word = cdata[i];
+            output[i * 4] = (byte) (word >>> 24);
+            output[i * 4 + 1] = (byte) (word >>> 16);
+            output[i * 4 + 2] = (byte) (word >>> 8);
+            output[i * 4 + 3] = (byte) word;
         }
-
-        return String.format("$2a$%02d$%s%s", cost, encodeBase64(salt, SALT_BYTES), encodeBase64(output, HASH_BYTES));
+        return String.format(
+            "$2a$%02d$%s%s",
+            cost,
+            encodeBase64(salt, SALT_BYTES),
+            encodeBase64(output, HASH_BYTES)
+        );
     }
 
     private static void enhanceKey(int[] p, int[][] s, byte[] salt, byte[] key) {
@@ -142,18 +146,18 @@ public final class BcryptHash {
     }
 
     private static void encipher(int[] p, int[][] s, int[] lr, int off) {
-        int l = lr[off];
-        int r = lr[off + 1];
+        int left = lr[off];
+        int right = lr[off + 1];
         for (int i = 0; i < 16; i += 2) {
-            l ^= p[i];
-            r ^= f(s, l);
-            r ^= p[i + 1];
-            l ^= f(s, r);
+            left ^= p[i];
+            right ^= f(s, left);
+            right ^= p[i + 1];
+            left ^= f(s, right);
         }
-        l ^= p[16];
-        r ^= p[17];
-        lr[off] = r;
-        lr[off + 1] = l;
+        left ^= p[16];
+        right ^= p[17];
+        lr[off] = right;
+        lr[off + 1] = left;
     }
 
     private static int f(int[][] s, int x) {
@@ -206,12 +210,8 @@ public final class BcryptHash {
         return out.toString();
     }
 
-    /**
-     * Computes Blowfish's initial P-array and S-boxes from the fractional hexadecimal digits of pi
-     * using Machin's formula: pi / 4 = 4 * arctan(1/5) - arctan(1/239).
-     */
     private static void initPiConstants(int[] p, int[][] s) {
-        int words = 18 + 4 * 256; // 1042 32-bit words
+        int words = 18 + 4 * 256;
         int bits = words * 32;
         int guard = 64;
         BigInteger scale = BigInteger.ONE.shiftLeft(bits + guard);

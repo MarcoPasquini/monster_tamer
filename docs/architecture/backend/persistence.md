@@ -200,12 +200,15 @@ The configured game timezone defines `gameDate`; the current global default is U
 **Purchase operation**
 
 - Operation ID and player ID
-- Type and owned-monster ID
-- Price and status
+- Type, owned-monster ID and selected potion tier
+- Snapshotted price, fixed healing amount and pricing-rule version
+- Status, Collection operation ID and final HP result
 - Idempotency key
 - Timestamps and failure/compensation details
 
 Because Economy & Progression and Collection & Team have separate stores, healing and upgrades require a durable orchestrated operation. A definitive failed monster update after debit must trigger a compensating wallet reversal or a safely retryable continuation. A timeout has an unknown outcome and must be resolved through idempotent retry/status lookup before any compensation.
+
+A purchase debit and its ledger entry are atomic; a reversal uses a distinct transaction type and the same operation reference, with a unique `(player_id, transaction_type, operation_reference)` constraint.
 
 **Encounter settlement**
 

@@ -31,6 +31,7 @@ Il mostro con velocità maggiore esegue il primo attacco, in caso di cambio vien
 Nel caso in cui il mostro del giocatore finisce la vita, il giocatore sceglie il nuovo mostro tra quallei disponibili, se non ce ne sono disponibili, lo scontro termina con esito "sconfitta".
 
 Se un mostro del giocatore muore, questo viene perso e rimosso dalla collezione, a meno che non sia uno degli ultimi 3, nel qual caso entra in stato di knockdown (`0 HP`, inutilizzabile in combattimento). Il knockdown non ha timeout né rigenerazione automatica: l'unico modo per ripristinare i punti vita e rendere il mostro nuovamente disponibile è curarlo con una pozione.
+Se un mostro del giocatore muore, questo viene perso e rimosso dalla collezione, a meno che non sia uno degli ultimi 3, nel qual caso entra in stato di knockdown (`0 HP`, inutilizzabile in combattimento). Il knockdown non ha timeout né rigenerazione automatica: l'unico modo per ripristinare i punti vita e rendere il mostro nuovamente disponibile è curarlo con una pozione.
 
 Se il mostro nemico finisce la vita lo scontro termina con esito "vittoria".
 
