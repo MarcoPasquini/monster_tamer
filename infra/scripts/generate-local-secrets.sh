@@ -26,6 +26,7 @@ create_password "$SECRETS_DIR/iam-db-password"
 create_password "$SECRETS_DIR/iam-tls-keystore-password"
 create_password "$SECRETS_DIR/catalog-db-password"
 create_password "$SECRETS_DIR/catalog-tls-keystore-password"
+create_password "$SECRETS_DIR/collection-tls-keystore-password"
 create_password "$SECRETS_DIR/economy-db-password"
 create_password "$SECRETS_DIR/economy-service-client-secret"
 create_password "$SECRETS_DIR/economy-tls-keystore-password"
@@ -132,11 +133,11 @@ if [[ ! -f "$SECRETS_DIR/economy-truststore.p12" ]]; then
         -keystore "$SECRETS_DIR/economy-truststore.p12" \
         -storetype PKCS12 \
         -storepass "$(cat "$SECRETS_DIR/economy-truststore-password")" >/dev/null 2>&1
-    chmod 0444 "$SECRETS_DIR/economy-truststore.p12"
 fi
 if ! keytool -list -keystore "$SECRETS_DIR/economy-truststore.p12" \
     -storepass "$(cat "$SECRETS_DIR/economy-truststore-password")" \
     -alias collection-team >/dev/null 2>&1; then
+    chmod u+w "$SECRETS_DIR/economy-truststore.p12"
     keytool -importcert -noprompt \
         -alias collection-team -file "$SECRETS_DIR/collection-tls-cert.pem" \
         -keystore "$SECRETS_DIR/economy-truststore.p12" \
