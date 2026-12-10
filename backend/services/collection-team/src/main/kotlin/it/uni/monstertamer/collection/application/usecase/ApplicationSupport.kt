@@ -6,7 +6,6 @@ import it.uni.monstertamer.collection.application.port.outbound.CatalogGateway
 import it.uni.monstertamer.collection.application.port.outbound.ClockPort
 import it.uni.monstertamer.collection.application.port.outbound.CollectionOperationRepository
 import it.uni.monstertamer.collection.application.port.outbound.OperationPayloadCodec
-import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepository
 import it.uni.monstertamer.collection.application.result.OwnedMonsterResult
 import it.uni.monstertamer.collection.application.result.TeamResult
 import it.uni.monstertamer.collection.application.result.TeamSlotResult
@@ -18,7 +17,6 @@ import it.uni.monstertamer.collection.domain.model.Team
 import it.uni.monstertamer.collection.domain.policy.TeamValidationPolicy
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.transaction.Transactional
-import java.time.Instant
 import java.util.UUID
 
 /**
@@ -43,8 +41,6 @@ internal class UnresolvedSpeciesInTransactionException(
 @ApplicationScoped
 class MonsterViewAssembler(
     private val catalogGateway: CatalogGateway,
-    private val ownedMonsterRepository: OwnedMonsterRepository,
-    private val clockPort: ClockPort,
 ) {
     fun resolveSpecies(speciesIds: Set<UUID>): Map<UUID, SpeciesCatalogEntry> {
         if (speciesIds.isEmpty()) {
@@ -56,60 +52,6 @@ class MonsterViewAssembler(
             throw CatalogUnavailableException("Monster species '$missing' could not be resolved from Monster Catalog")
         }
         return species
-    }
-
-    /**
-     * Read-only projection returning the effective recovered state of monsters whose knockdown rest
-     * deadline has elapsed without mutating PostgreSQL (preserves HTTP safe-GET semantics).
-     */
-    fun effectiveRecovered(
-        monsters: List<OwnedMonster>,
-        speciesById: Map<UUID, SpeciesCatalogEntry>,
-        now: Instant = clockPort.now(),
-    ): List<OwnedMonster> {
-        if (monsters.none { it.isRecoveryDue(now) }) {
-            return monsters
-        }
-        return monsters.map { monster ->
-            if (monster.isRecoveryDue(now)) {
-                val species = speciesById[monster.speciesId]
-                    ?: throw CatalogUnavailableException("Species '${monster.speciesId}' missing for monster recovery")
-                monster.recoverIfElapsed(species.baseStats, now)
-            } else {
-                monster
-            }
-        }
-    }
-
-    /**
-     * Persists elapsed knockdown recoveries inside mutating write commands.
-     */
-    fun recoverDueMonsters(
-        monsters: List<OwnedMonster>,
-        speciesById: Map<UUID, SpeciesCatalogEntry>,
-        now: Instant = clockPort.now(),
-    ): List<OwnedMonster> {
-        if (monsters.none { it.isRecoveryDue(now) }) {
-            return monsters
-        }
-        val toSave = mutableListOf<OwnedMonster>()
-        val result = monsters.map { monster ->
-            if (monster.isRecoveryDue(now)) {
-                val species = speciesById[monster.speciesId]
-                    ?: throw CatalogUnavailableException("Species '${monster.speciesId}' missing for monster recovery")
-                val recovered = monster.recoverIfElapsed(species.baseStats, now)
-                toSave.add(recovered)
-                recovered
-            } else {
-                monster
-            }
-        }
-        val savedById = if (toSave.isNotEmpty()) {
-            ownedMonsterRepository.saveAll(toSave).associateBy { it.id }
-        } else {
-            emptyMap()
-        }
-        return result.map { savedById[it.id] ?: it }
     }
 
     fun toResult(

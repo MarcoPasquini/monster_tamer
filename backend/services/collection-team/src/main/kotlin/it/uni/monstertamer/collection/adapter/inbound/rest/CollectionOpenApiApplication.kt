@@ -14,7 +14,7 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
     info = Info(
         title = "collection-team-service API",
         version = "1.0.0-SNAPSHOT",
-        description = "Manages player-owned monster instances, active teams, knockdown recovery, and internal collection workflows.",
+        description = "Manages player-owned monster instances, active teams, knockdown/healing state, and internal collection workflows.",
     ),
     security = [SecurityRequirement(name = "bearerAuth")],
     components = Components(

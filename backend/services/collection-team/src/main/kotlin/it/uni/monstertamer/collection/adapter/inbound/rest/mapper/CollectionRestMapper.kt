@@ -200,7 +200,6 @@ object CollectionRestMapper {
         attack = monster.attack,
         speed = monster.speed,
         status = monster.status.name,
-        knockdownUntil = monster.knockdownUntil,
         inTeam = monster.inTeam,
         teamSlotPosition = monster.teamSlotPosition,
         abilities = monster.abilities.map { toResponse(it) },

@@ -18,7 +18,6 @@ object CollectionPersistenceMapper {
         level = entity.level,
         currentHp = entity.currentHp,
         status = entity.status,
-        knockdownUntil = entity.knockdownUntil,
         acquiredAt = entity.acquiredAt,
         updatedAt = entity.updatedAt,
         version = entity.version,
@@ -31,7 +30,6 @@ object CollectionPersistenceMapper {
         level = domain.level
         currentHp = domain.currentHp
         status = domain.status
-        knockdownUntil = domain.knockdownUntil
         acquiredAt = domain.acquiredAt
         updatedAt = domain.updatedAt
         version = domain.version
@@ -41,7 +39,6 @@ object CollectionPersistenceMapper {
         entity.level = domain.level
         entity.currentHp = domain.currentHp
         entity.status = domain.status
-        entity.knockdownUntil = domain.knockdownUntil
         entity.updatedAt = domain.updatedAt
     }
 

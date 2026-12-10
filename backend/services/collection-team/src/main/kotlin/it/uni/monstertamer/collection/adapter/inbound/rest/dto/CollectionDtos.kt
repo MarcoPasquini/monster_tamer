@@ -130,7 +130,6 @@ data class OwnedMonsterResponse(
     val attack: Int,
     val speed: Int,
     val status: String,
-    val knockdownUntil: Instant?,
     val inTeam: Boolean,
     val teamSlotPosition: Int?,
     val abilities: List<MonsterAbilityResponse>,

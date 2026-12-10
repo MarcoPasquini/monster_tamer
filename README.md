@@ -6,7 +6,7 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, Traefik, an
 
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, and rotating user refresh tokens.
 - **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema) and JWT verification.
-- **Collection & Team** (`backend/services/collection-team`): player-owned monster instances, active teams (1–3 distinct living owned monsters), starter initialization, knockdown/rest recovery, idempotent internal purchase/encounter-consequence workflows, `monster-stats` scaling, `monster-catalog` species integration, Flyway PostgreSQL (`collection_team` schema), and JWT/scope/ownership checks.
+- **Collection & Team** (`backend/services/collection-team`): player-owned monster instances, active teams (1–3 distinct living owned monsters), starter initialization, knockdown and potion-based healing, idempotent internal purchase/encounter-consequence workflows, `monster-stats` scaling, `monster-catalog` species integration, Flyway PostgreSQL (`collection_team` schema), and JWT/scope/ownership checks.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
 - **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
 - **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
@@ -145,7 +145,7 @@ backend/
 ├── libs/service-auth/           # Internal service JWT authorization policy
 ├── services/iam/                # Domain, application, adapters, migrations, tests
 ├── services/monster-catalog/    # Species, abilities, type effectiveness, migrations, tests
-├── services/collection-team/    # Owned monsters, teams, recovery, internal workflows, migrations, tests
+├── services/collection-team/    # Owned monsters, teams, knockdown/healing, internal workflows, migrations, tests
 └── game-bff/                    # Stateless edge security and API baseline
 infra/
 ├── iam/                   # Registered OAuth 2.0 service-client configuration (bcrypt hashes from secrets)

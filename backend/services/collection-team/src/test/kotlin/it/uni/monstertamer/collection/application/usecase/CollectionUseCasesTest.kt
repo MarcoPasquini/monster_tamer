@@ -8,14 +8,12 @@ import it.uni.monstertamer.collection.application.command.DefeatedOpponentInput
 import it.uni.monstertamer.collection.application.command.GrantStartersCommand
 import it.uni.monstertamer.collection.application.command.PrevalidatePurchaseCommand
 import it.uni.monstertamer.collection.application.command.PurchaseKind
-import it.uni.monstertamer.collection.application.command.RecoverKnockedDownMonsterCommand
 import it.uni.monstertamer.collection.application.command.SaveTeamCommand
 import it.uni.monstertamer.collection.application.command.ValidateTeamForEncounterCommand
 import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.collection.application.exception.MonsterLevelConflictException
 import it.uni.monstertamer.collection.application.exception.MonsterNotFoundException
-import it.uni.monstertamer.collection.application.exception.MonsterStillRestingException
 import it.uni.monstertamer.collection.application.exception.OwnershipViolationException
 import it.uni.monstertamer.collection.application.exception.StarterAlreadyGrantedException
 import it.uni.monstertamer.collection.application.exception.TeamVersionConflictException
@@ -80,7 +78,6 @@ class CollectionUseCasesTest {
     private lateinit var grantStarters: GrantStartersUseCase
     private lateinit var listMonsters: ListOwnedMonstersUseCase
     private lateinit var getMonster: GetOwnedMonsterUseCase
-    private lateinit var recoverMonster: RecoverKnockedDownMonsterUseCase
     private lateinit var getTeam: GetCurrentTeamUseCase
     private lateinit var saveTeam: SaveTeamUseCase
     private lateinit var validateTeam: ValidateTeamForEncounterUseCase
@@ -109,21 +106,17 @@ class CollectionUseCasesTest {
             timeline = timeline,
         )
         codec = InMemoryPayloadCodec()
-        assembler = MonsterViewAssembler(catalogGateway, monstersRepo, clock)
+        assembler = MonsterViewAssembler(catalogGateway)
         opStore = IdempotentOperationStore(opsRepo, codec, clock)
-        settings = MutablePolicySettings(
-            knockdownDuration = Duration.ofMinutes(5),
-            maxStarterCount = 1,
-        )
+        settings = MutablePolicySettings(maxStarterCount = 1)
 
         grantStarters = GrantStartersUseCase(monstersRepo, opsRepo, catalogGateway, opStore, settings, txRunner, clock)
-        listMonsters = ListOwnedMonstersUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
-        getMonster = GetOwnedMonsterUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
-        recoverMonster = RecoverKnockedDownMonsterUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
-        getTeam = GetCurrentTeamUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
+        listMonsters = ListOwnedMonstersUseCase(monstersRepo, teamsRepo, assembler, txRunner)
+        getMonster = GetOwnedMonsterUseCase(monstersRepo, teamsRepo, assembler, txRunner)
+        getTeam = GetCurrentTeamUseCase(monstersRepo, teamsRepo, assembler, txRunner)
         saveTeam = SaveTeamUseCase(monstersRepo, teamsRepo, opsRepo, assembler, txRunner, clock)
-        validateTeam = ValidateTeamForEncounterUseCase(monstersRepo, teamsRepo, assembler, txRunner, clock)
-        prevalidatePurchase = PrevalidatePurchaseUseCase(monstersRepo, assembler, txRunner, clock)
+        validateTeam = ValidateTeamForEncounterUseCase(monstersRepo, teamsRepo, assembler, txRunner)
+        prevalidatePurchase = PrevalidatePurchaseUseCase(monstersRepo, assembler, txRunner)
         applyHeal = ApplyHealPurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, txRunner, clock)
         applyUpgrade = ApplyLevelUpgradePurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, txRunner, clock)
         applyConsequences = ApplyEncounterConsequencesUseCase(
@@ -133,7 +126,6 @@ class CollectionUseCasesTest {
             catalogGateway,
             assembler,
             opStore,
-            settings,
             txRunner,
             clock,
         )
@@ -277,7 +269,7 @@ class CollectionUseCasesTest {
         }
         assertEquals("MONSTER_KNOCKED_DOWN", upgErr.code)
 
-        // Defeating a higher-level pyrokit while starter is knocked down upgrades level without breaking knockdown state
+        // Defeating a higher-level pyrokit while starter is knocked down upgrades level while keeping 0 HP / KNOCKED_DOWN until healed
         val kdUpgradeWin = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
@@ -291,7 +283,6 @@ class CollectionUseCasesTest {
         assertEquals(5, kdUpgradeWin.upgradedMonster!!.level)
         assertEquals(MonsterStatus.KNOCKED_DOWN, kdUpgradeWin.upgradedMonster.status)
         assertEquals(0, kdUpgradeWin.upgradedMonster.currentHp)
-        assertNotNull(kdUpgradeWin.upgradedMonster.knockdownUntil)
     }
 
     @Test
@@ -359,7 +350,7 @@ class CollectionUseCasesTest {
     }
 
     @Test
-    fun `encounter consequences handle deletion knockdown recovery and duplicate victory rules`() {
+    fun `encounter consequences handle deletion knockdown healing revival flight penalty and duplicate victory rules`() {
         val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters[0]
         val m2 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -420,7 +411,7 @@ class CollectionUseCasesTest {
         )
         assertEquals(win1, win1Replay)
 
-        // 2. Defeat with 4 monsters where 2 hit 0 HP -> 1st deleted (4->3), 2nd knocked down (<=3)!
+        // 2. Defeat with 4 monsters where 3 hit 0 HP -> 1st deleted (4->3), 2nd & 3rd knocked down (<=3)!
         val enc2 = UUID.randomUUID()
         val defeat1 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -447,48 +438,42 @@ class CollectionUseCasesTest {
             validateTeam.execute(ValidateTeamForEncounterCommand(playerA))
         }
 
-        // Still resting before rest duration elapses
-        assertThrows(MonsterStillRestingException::class.java) {
-            recoverMonster.execute(RecoverKnockedDownMonsterCommand(playerA, m2.id))
-        }
+        // Advancing time has NO effect: knockdown has no timeout
+        clock.advance(Duration.ofHours(24))
 
-        // Advance clock by 5 minutes -> read queries project effective recovery WITHOUT persisting to repository
-        val m2BeforeReads = monstersRepo.findById(m2.id)!!
-        clock.advance(Duration.ofMinutes(5))
+        val rosterAfterWaiting = listMonsters.execute(ListOwnedMonstersQuery(playerA))
+        assertEquals(1, rosterAfterWaiting.availableCount)
+        assertEquals(2, rosterAfterWaiting.knockedDownCount)
 
-        val rosterAfterRest = listMonsters.execute(ListOwnedMonstersQuery(playerA))
-        assertEquals(3, rosterAfterRest.availableCount)
-        assertEquals(0, rosterAfterRest.knockedDownCount)
+        val m2StillKnockedDown = getMonster.execute(GetOwnedMonsterQuery(playerA, m2.id))
+        assertEquals(MonsterStatus.KNOCKED_DOWN, m2StillKnockedDown.status)
+        assertEquals(0, m2StillKnockedDown.currentHp)
+        assertFalse(getTeam.execute(GetCurrentTeamQuery(playerA)).valid)
 
-        val m2ViewAfterRest = getMonster.execute(GetOwnedMonsterQuery(playerA, m2.id))
-        assertEquals(MonsterStatus.AVAILABLE, m2ViewAfterRest.status)
-        assertEquals(m2ViewAfterRest.maxHp, m2ViewAfterRest.currentHp)
-        assertNull(m2ViewAfterRest.knockdownUntil)
-
-        val currentTeamAfterRest = getTeam.execute(GetCurrentTeamQuery(playerA))
-        assertTrue(currentTeamAfterRest.valid)
-
-        val preUpgradeAfterRest = prevalidatePurchase.execute(
-            PrevalidatePurchaseCommand(playerA, m2.id, PurchaseKind.LEVEL_UPGRADE),
+        // Healing via potion is the ONLY way to restore HP & revive knocked-down monsters
+        val preHealM2 = prevalidatePurchase.execute(
+            PrevalidatePurchaseCommand(playerA, m2.id, PurchaseKind.HEAL, healAmount = 42),
         )
-        assertTrue(preUpgradeAfterRest.eligible)
-        assertEquals(105, preUpgradeAfterRest.currentHp)
+        assertTrue(preHealM2.eligible)
+        assertEquals(0, preHealM2.currentHp)
 
-        val teamAfterRest = validateTeam.execute(ValidateTeamForEncounterCommand(playerA))
-        assertTrue(teamAfterRest.valid)
-        assertTrue(teamAfterRest.slots.all { it.monster.currentHp == it.monster.maxHp })
+        val healedM2 = applyHeal.execute(ApplyHealPurchaseCommand(playerA, "revive-m2", m2.id, 42))
+        assertEquals(42, healedM2.healedAmount)
+        assertEquals(42, healedM2.monster.currentHp)
+        assertEquals(MonsterStatus.AVAILABLE, healedM2.monster.status)
 
-        // Repository row and version remain completely untouched by safe read/validation calls
-        val m2PersistedAfterReads = monstersRepo.findById(m2.id)!!
-        assertEquals(MonsterStatus.KNOCKED_DOWN, m2PersistedAfterReads.status)
-        assertEquals(0, m2PersistedAfterReads.currentHp)
-        assertEquals(m2BeforeReads.knockdownUntil, m2PersistedAfterReads.knockdownUntil)
-        assertEquals(m2BeforeReads.version, m2PersistedAfterReads.version)
+        val healedM3 = applyHeal.execute(ApplyHealPurchaseCommand(playerA, "revive-m3", m3.id, 60))
+        assertEquals(60, healedM3.healedAmount)
+        assertEquals(60, healedM3.monster.currentHp)
+        assertEquals(MonsterStatus.AVAILABLE, healedM3.monster.status)
 
-        // 3. Victory against owned species (aquafin) at higher level -> upgrades keeping current HP
-        // First damage m2 in a flight (protected since total = 3!)
+        val teamAfterHealing = validateTeam.execute(ValidateTeamForEncounterCommand(playerA))
+        assertTrue(teamAfterHealing.valid)
+        assertEquals(listOf(42, 60), teamAfterHealing.slots.map { it.monster.currentHp })
+
+        // 3. Flight with <= 3 monsters and flightPenaltyMonsterId -> knocked down instead of removed from collection!
         val enc3 = UUID.randomUUID()
-        val flightProtected = applyConsequences.execute(
+        val flightKnockdown = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = enc3,
@@ -500,8 +485,32 @@ class CollectionUseCasesTest {
                 flightPenaltyMonsterId = m2.id,
             ),
         )
-        assertTrue(flightProtected.lostMonsterIds.isEmpty())
+        assertTrue(flightKnockdown.lostMonsterIds.isEmpty())
+        assertEquals(listOf(m2.id), flightKnockdown.knockedDownMonsters.map { it.id })
+        assertEquals(0, flightKnockdown.knockedDownMonsters.single().currentHp)
+        assertEquals(MonsterStatus.KNOCKED_DOWN, flightKnockdown.knockedDownMonsters.single().status)
+        assertEquals(3, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
+        assertFalse(getTeam.execute(GetCurrentTeamQuery(playerA)).valid)
 
+        // Flight without penalty (42% safe case) leaves monsters intact
+        val healedM2Again = applyHeal.execute(ApplyHealPurchaseCommand(playerA, "revive-m2-after-flight", m2.id, 42))
+        assertEquals(42, healedM2Again.monster.currentHp)
+        val safeFlight = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.FLIGHT,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m2.id, 42),
+                    BattleMonsterOutcomeInput(m3.id, 60),
+                ),
+                flightPenaltyMonsterId = null,
+            ),
+        )
+        assertTrue(safeFlight.lostMonsterIds.isEmpty())
+        assertTrue(safeFlight.knockedDownMonsters.isEmpty())
+
+        // 4. Victory against owned species (aquafin) at higher level -> scales HP proportionally (42/105 -> 66/165)
         val enc4 = UUID.randomUUID()
         val upgradeWin = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -520,7 +529,7 @@ class CollectionUseCasesTest {
         assertEquals(66, upgradeWin.upgradedMonster.currentHp)
         assertTrue(upgradeWin.upgradedMonster.currentHp >= 1)
 
-        // 4. Victory against owned species (aquafin) at <= level -> duplicate bonus eligible
+        // 5. Victory against owned species (aquafin) at <= level -> duplicate bonus eligible
         val enc5 = UUID.randomUUID()
         val dupWin = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -538,6 +547,76 @@ class CollectionUseCasesTest {
         assertEquals(aquafinId, dupWin.duplicateSpeciesId)
         assertNull(dupWin.acquiredMonster)
         assertNull(dupWin.upgradedMonster)
+
+        // 6. Capture a 4th monster (puffpaw), then flight with penalty while > 3 monsters -> PERMANENT_LOSS!
+        val m5 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m2.id, 42)),
+                defeatedOpponent = DefeatedOpponentInput(puffpawId, 1),
+            ),
+        ).acquiredMonster!!
+        assertEquals(4, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
+
+        val flightLoss = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.FLIGHT,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m5.id, 20)),
+                flightPenaltyMonsterId = m5.id,
+            ),
+        )
+        assertEquals(listOf(m5.id), flightLoss.lostMonsterIds)
+        assertTrue(flightLoss.knockedDownMonsters.isEmpty())
+        assertEquals(3, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
+
+        // 7. Sequential 4->3 battle loss + flight penalty on surviving teammate -> teammate enters KNOCKED_DOWN instead of being removed
+        val m6 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m2.id, 42)),
+                defeatedOpponent = DefeatedOpponentInput(puffpawId, 1),
+            ),
+        ).acquiredMonster!!
+        assertEquals(4, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
+
+        val mixedFlight = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.FLIGHT,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m6.id, 0),
+                    BattleMonsterOutcomeInput(m3.id, 50),
+                ),
+                flightPenaltyMonsterId = m3.id,
+            ),
+        )
+        assertEquals(listOf(m6.id), mixedFlight.lostMonsterIds)
+        assertEquals(listOf(m3.id), mixedFlight.knockedDownMonsters.map { it.id })
+        assertEquals(0, mixedFlight.knockedDownMonsters.single().currentHp)
+        assertEquals(MonsterStatus.KNOCKED_DOWN, mixedFlight.knockedDownMonsters.single().status)
+        assertEquals(3, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
+
+        // 8. If flightPenaltyMonsterId already hit 0 HP and was knocked down in the same flight (<= 3), it is not duplicated
+        val healedM3ForDup = applyHeal.execute(ApplyHealPurchaseCommand(playerA, "heal-m3-dup", m3.id, 50))
+        assertEquals(MonsterStatus.AVAILABLE, healedM3ForDup.monster.status)
+        val sameTargetFlight = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.FLIGHT,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m3.id, 0)),
+                flightPenaltyMonsterId = m3.id,
+            ),
+        )
+        assertTrue(sameTargetFlight.lostMonsterIds.isEmpty())
+        assertEquals(listOf(m3.id), sameTargetFlight.knockedDownMonsters.map { it.id })
     }
 
     @Test
@@ -583,20 +662,6 @@ class CollectionUseCasesTest {
         timeline.clear()
         applyUpgrade.execute(ApplyLevelUpgradePurchaseCommand(playerA, "order-upg", starter.id, expectedCurrentLevel = 1))
         assertCatalogPrecedesLocks("applyUpgrade")
-
-        // 6. RecoverKnockedDownMonsterUseCase
-        applyConsequences.execute(
-            ApplyEncounterConsequencesCommand(
-                playerId = playerA,
-                encounterId = UUID.randomUUID(),
-                outcome = EncounterOutcome.DEFEAT,
-                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 0)),
-            ),
-        )
-        clock.advance(Duration.ofMinutes(5))
-        timeline.clear()
-        recoverMonster.execute(RecoverKnockedDownMonsterCommand(playerA, starter.id))
-        assertCatalogPrecedesLocks("recoverMonster")
     }
 
     @Test
@@ -612,7 +677,6 @@ class CollectionUseCasesTest {
             level = 2,
             currentHp = 50,
             status = MonsterStatus.AVAILABLE,
-            knockdownUntil = null,
             acquiredAt = now.plusSeconds(1),
             updatedAt = now.plusSeconds(1),
         )
@@ -631,7 +695,6 @@ class CollectionUseCasesTest {
             level = 1,
             currentHp = 40,
             status = MonsterStatus.AVAILABLE,
-            knockdownUntil = null,
             acquiredAt = now.plusSeconds(2),
             updatedAt = now.plusSeconds(2),
         )
@@ -691,10 +754,8 @@ class CollectionUseCasesTest {
     )
 
     private class MutablePolicySettings(
-        var knockdownDuration: Duration,
         var maxStarterCount: Int,
     ) : CollectionPolicySettings {
-        override fun knockdownRestDuration(): Duration = knockdownDuration
         override fun starterMaxCount(): Int = maxStarterCount
     }
 

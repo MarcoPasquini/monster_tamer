@@ -14,11 +14,6 @@ data class SaveTeamCommand(
     val expectedVersion: Long? = null,
 )
 
-data class RecoverKnockedDownMonsterCommand(
-    val playerId: UUID,
-    val ownedMonsterId: UUID,
-)
-
 data class GrantStartersCommand(
     val playerId: UUID,
     val idempotencyKey: String,

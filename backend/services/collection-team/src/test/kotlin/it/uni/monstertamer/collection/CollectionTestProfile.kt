@@ -380,7 +380,6 @@ class CollectionTestProfile : QuarkusTestProfile {
             "mp.jwt.verify.publickey" to System.getProperty(PUBLIC_KEY_PROPERTY),
             "mp.jwt.verify.issuer" to "https://iam.test",
             "mp.jwt.verify.audiences" to "monster-tamer-api,collection-team-internal",
-            "collection.knockdown.rest-duration" to "PT5M",
             "collection.catalog.cache-ttl" to "PT0S",
         )
     }

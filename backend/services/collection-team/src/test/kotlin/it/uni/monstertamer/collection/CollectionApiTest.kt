@@ -15,7 +15,6 @@ import jakarta.inject.Inject
 import org.hamcrest.CoreMatchers.containsString
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.CoreMatchers.notNullValue
-import org.hamcrest.CoreMatchers.nullValue
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -504,9 +503,9 @@ class CollectionApiTest {
             .body("knockedDownMonsters", hasSize<Any>(1))
             .body("knockedDownMonsters[0].id", equalTo(m2))
             .body("knockedDownMonsters[0].status", equalTo("KNOCKED_DOWN"))
-            .body("knockedDownMonsters[0].knockdownUntil", notNullValue())
+            .body("knockedDownMonsters[0].currentHp", equalTo(0))
 
-        // Team now has m2 (knocked down) & m3 -> invalid for encounter & potion heal rejected on m2
+        // Team now has m2 (knocked down) & m3 -> invalid for encounter; removed /recover endpoint returns 404
         given()
             .header("Authorization", "Bearer $encounterToken")
             .contentType(ContentType.JSON)
@@ -515,61 +514,58 @@ class CollectionApiTest {
             .then().statusCode(422).body("code", equalTo("TEAM_MONSTER_INELIGIBLE"))
 
         given()
-            .header("Authorization", "Bearer $economyToken")
-            .header("Idempotency-Key", "heal-kd")
-            .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","ownedMonsterId":"$m2","healAmount":20}""")
-            .`when`().post("/internal/v1/collection/purchases/heal")
-            .then().statusCode(422).body("code", equalTo("MONSTER_KNOCKED_DOWN"))
-
-        // Explicit recovery before rest period fails with 409 MONSTER_STILL_RESTING
-        given()
             .header("Authorization", "Bearer $userToken")
             .`when`().post("/api/v1/roster/monsters/$m2/recover")
-            .then().statusCode(409).body("code", equalTo("MONSTER_STILL_RESTING"))
+            .then().statusCode(404).body("code", equalTo("RESOURCE_NOT_FOUND"))
 
-        // Advance controllable test clock by 5 minutes:
-        // 1) Safe GETs return the effective recovered state WITHOUT persisting to PostgreSQL
+        // Advancing clock by 24 hours does NOT recover m2 (knockdown has no timeout)
         val m2Uuid = UUID.fromString(m2)
-        val m2BeforeGet = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
-        assertEquals(MonsterStatus.KNOCKED_DOWN, m2BeforeGet.status)
+        val m2BeforeHeal = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
+        assertEquals(MonsterStatus.KNOCKED_DOWN, m2BeforeHeal.status)
 
-        testClock.advance(Duration.ofMinutes(5))
+        testClock.advance(Duration.ofHours(24))
         given()
             .header("Authorization", "Bearer $userToken")
             .`when`().get("/api/v1/roster/monsters/$m2")
             .then()
             .statusCode(200)
-            .body("status", equalTo("AVAILABLE"))
-            .body("currentHp", equalTo(105))
-            .body("knockdownUntil", nullValue())
+            .body("status", equalTo("KNOCKED_DOWN"))
+            .body("currentHp", equalTo(0))
 
         given()
             .header("Authorization", "Bearer $userToken")
             .`when`().get("/api/v1/teams/current")
             .then()
             .statusCode(200)
-            .body("valid", equalTo(true))
+            .body("valid", equalTo(false))
 
-        val m2AfterGets = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
-        assertEquals(MonsterStatus.KNOCKED_DOWN, m2AfterGets.status)
-        assertEquals(0, m2AfterGets.currentHp)
-        assertEquals(m2BeforeGet.version, m2AfterGets.version)
-
-        // 2) Explicit recovery write command persists the recovery and bumps the row version
+        // Potion healing is the ONLY way to restore HP to a knocked-down monster and revive it to AVAILABLE
         given()
-            .header("Authorization", "Bearer $userToken")
-            .`when`().post("/api/v1/roster/monsters/$m2/recover")
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m2","operationType":"HEAL","healAmount":80}""")
+            .`when`().post("/internal/v1/collection/purchases/prevalidate")
             .then()
             .statusCode(200)
-            .body("status", equalTo("AVAILABLE"))
-            .body("currentHp", equalTo(105))
-            .body("knockdownUntil", nullValue())
+            .body("eligible", equalTo(true))
+            .body("currentHp", equalTo(0))
 
-        val m2AfterRecover = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
-        assertEquals(MonsterStatus.AVAILABLE, m2AfterRecover.status)
-        assertEquals(105, m2AfterRecover.currentHp)
-        assertEquals(m2BeforeGet.version + 1L, m2AfterRecover.version)
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .header("Idempotency-Key", "heal-kd-revive")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m2","healAmount":80}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then()
+            .statusCode(200)
+            .body("healedAmount", equalTo(80))
+            .body("monster.status", equalTo("AVAILABLE"))
+            .body("monster.currentHp", equalTo(80))
+
+        val m2AfterHeal = QuarkusTransaction.requiringNew().call { ownedMonsterRepository.findById(m2Uuid)!! }
+        assertEquals(MonsterStatus.AVAILABLE, m2AfterHeal.status)
+        assertEquals(80, m2AfterHeal.currentHp)
+        assertEquals(m2BeforeHeal.version + 1L, m2AfterHeal.version)
 
         given()
             .header("Authorization", "Bearer $encounterToken")
@@ -577,6 +573,41 @@ class CollectionApiTest {
             .body("""{"playerId":"$playerId"}""")
             .`when`().post("/internal/v1/collection/teams/validate")
             .then().statusCode(200).body("valid", equalTo(true))
+
+        // Flight penalty with <= 3 monsters knocks down m2 instead of deleting it; healing revives it again
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"FLIGHT",
+                  "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80},{"ownedMonsterId":"$m3","remainingHp":15}],
+                  "flightPenaltyMonsterId":"$m2"
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("lostMonsterIds", hasSize<Any>(0))
+            .body("knockedDownMonsters", hasSize<Any>(1))
+            .body("knockedDownMonsters[0].id", equalTo(m2))
+            .body("knockedDownMonsters[0].status", equalTo("KNOCKED_DOWN"))
+            .body("knockedDownMonsters[0].currentHp", equalTo(0))
+
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .header("Idempotency-Key", "heal-after-flight-kd")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m2","healAmount":80}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then()
+            .statusCode(200)
+            .body("monster.status", equalTo("AVAILABLE"))
+            .body("monster.currentHp", equalTo(80))
 
         // 5. Victory vs existing owned species (voltclaw) at >= level -> duplicate bonus eligible
         val encounter3 = UUID.randomUUID().toString()
@@ -630,6 +661,49 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $userToken")
             .`when`().get("/api/v1/roster/monsters/$m4")
             .then().statusCode(200).body("speciesCode", equalTo("voltclaw"))
+
+        // 7. Capture 4th monster (puffpaw), then flight penalty with > 3 monsters permanently removes it (4 -> 3)
+        val m5 = given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":100}],
+                  "defeatedOpponent":{"speciesId":"$puffpawId","level":1}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
+
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"FLIGHT",
+                  "teamMonsters":[{"ownedMonsterId":"$m5","remainingHp":20}],
+                  "flightPenaltyMonsterId":"$m5"
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("lostMonsterIds", hasItem(m5))
+            .body("knockedDownMonsters", hasSize<Any>(0))
+
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/roster/monsters")
+            .then().statusCode(200).body("totalCount", equalTo(3))
     }
 
     @Test
@@ -1001,7 +1075,7 @@ class CollectionApiTest {
             .contentType("application/problem+json")
             .body("code", equalTo("MONSTER_KNOCKED_DOWN"))
 
-        // Duplicate species victory vs higher-level pyrokit raises knocked-down monster level while preserving 0 HP & rest timer
+        // Duplicate species victory vs higher-level pyrokit raises knocked-down monster level while preserving 0 HP / KNOCKED_DOWN until healed
         given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
@@ -1024,7 +1098,6 @@ class CollectionApiTest {
             .body("upgradedMonster.level", equalTo(5))
             .body("upgradedMonster.status", equalTo("KNOCKED_DOWN"))
             .body("upgradedMonster.currentHp", equalTo(0))
-            .body("upgradedMonster.knockdownUntil", notNullValue())
     }
 
     @Test
@@ -1146,6 +1219,7 @@ class CollectionApiTest {
         val monsterProps = schemas.path("OwnedMonsterResponse").path("properties")
         assertFalse(monsterProps.path("imageUrl").isMissingNode, "OwnedMonsterResponse must expose imageUrl")
         assertTrue(monsterProps.path("imagePath").isMissingNode, "OwnedMonsterResponse must not expose legacy imagePath")
+        assertTrue(monsterProps.path("knockdownUntil").isMissingNode, "OwnedMonsterResponse must not expose removed knockdownUntil")
 
         val securitySchemes = root.path("components").path("securitySchemes")
         val bearerScheme = securitySchemes.path("bearerAuth")
@@ -1197,9 +1271,10 @@ class CollectionApiTest {
         assertResponseSchema(getMonsterOp, "200", "application/json", "#/components/schemas/OwnedMonsterResponse")
         assertProblemResponses(getMonsterOp, listOf("400", "401", "403", "404", "503"))
 
-        val recoverOp = paths.path("/api/v1/roster/monsters/{ownedMonsterId}/recover").path("post")
-        assertResponseSchema(recoverOp, "200", "application/json", "#/components/schemas/OwnedMonsterResponse")
-        assertProblemResponses(recoverOp, listOf("400", "401", "403", "404", "409", "503"))
+        assertTrue(
+            paths.path("/api/v1/roster/monsters/{ownedMonsterId}/recover").isMissingNode,
+            "Timed recovery endpoint must not be exposed in OpenAPI",
+        )
 
         val getTeamOp = paths.path("/api/v1/teams/current").path("get")
         assertResponseSchema(getTeamOp, "200", "application/json", "#/components/schemas/TeamResponse")

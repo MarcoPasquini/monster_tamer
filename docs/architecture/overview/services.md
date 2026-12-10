@@ -88,8 +88,7 @@ The catalog contains global game definitions, not player-owned monster instances
 
 - Grant starter monsters exactly once.
 - Store and query player-owned monsters, levels, HP and status.
-- Apply monster acquisition, level increases, healing, deletion and knockdown.
-- Recover knocked-down monsters after their rest period.
+- Apply monster acquisition, level increases, healing (including reviving knocked-down monsters), deletion and knockdown (for `0 HP` defeats and flight penalties when the player has 3 or fewer monsters).
 - Create and edit the current team.
 - Validate team ownership, size, uniqueness and monster health.
 - Validate the active team when an encounter starts.
@@ -221,5 +220,5 @@ Collection consequences are confirmed before the single final wallet credit so d
 - No separate Social service: US-28 belongs to Player Profile.
 - No separate Reward service: Economy & Progression owns reward calculation and settlement.
 - No Inventory or Shop service: potions and upgrades apply immediately.
-- No Rest service: Collection & Team owns knockdown timestamps and recovery.
+- No Rest service: knockdown has no automatic timeout, and Collection & Team owns knockdown status and potion-based HP restoration.
 - No friend-challenge or matchmaking service: US-29 is outside the current scope.

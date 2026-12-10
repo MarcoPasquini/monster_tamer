@@ -83,10 +83,7 @@ class SaveTeamUseCase(
                         throw UnresolvedSpeciesInTransactionException(missingSpeciesIds)
                     }
 
-                    val recoveredMonsters = assembler.recoverDueMonsters(playerMonsters, speciesById, now)
-                    val recoveredById = recoveredMonsters.associateBy { it.id }
-
-                    TeamValidationPolicy.validateSelection(command.monsterIds, recoveredById)
+                    TeamValidationPolicy.validateSelection(command.monsterIds, playerMonsterById)
 
                     val updatedTeam = existingTeam?.replaceMonsters(command.monsterIds, now)
                         ?: Team.create(UUID.randomUUID(), command.playerId, command.monsterIds, now)
@@ -95,7 +92,7 @@ class SaveTeamUseCase(
                     assembler.toTeamResult(
                         playerId = command.playerId,
                         team = savedTeam,
-                        monstersById = recoveredById,
+                        monstersById = playerMonsterById,
                         speciesById = speciesById,
                     )
                 }
@@ -123,7 +120,6 @@ class ValidateTeamForEncounterUseCase(
     private val teamRepository: TeamRepository,
     private val assembler: MonsterViewAssembler,
     private val transactionRunner: TransactionRunner,
-    private val clockPort: ClockPort,
 ) {
     fun execute(command: ValidateTeamForEncounterCommand): TeamResult {
         val (team, playerMonsters) = transactionRunner.inNewTransaction {
@@ -135,11 +131,10 @@ class ValidateTeamForEncounterUseCase(
             foundTeam to ownedMonsterRepository.findByPlayerId(command.playerId)
         }
         val speciesById = assembler.resolveSpecies(playerMonsters.map { it.speciesId }.toSet())
-        val recoveredMonsters = assembler.effectiveRecovered(playerMonsters, speciesById, clockPort.now())
         val result = assembler.toTeamResult(
             playerId = command.playerId,
             team = team,
-            monstersById = recoveredMonsters.associateBy { it.id },
+            monstersById = playerMonsters.associateBy { it.id },
             speciesById = speciesById,
         )
         if (!result.valid) {

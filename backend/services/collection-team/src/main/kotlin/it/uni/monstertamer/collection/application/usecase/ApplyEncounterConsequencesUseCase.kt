@@ -9,7 +9,6 @@ import it.uni.monstertamer.collection.application.exception.UnknownSpeciesExcept
 import it.uni.monstertamer.collection.application.port.outbound.CatalogGateway
 import it.uni.monstertamer.collection.application.port.outbound.ClockPort
 import it.uni.monstertamer.collection.application.port.outbound.CollectionOperationRepository
-import it.uni.monstertamer.collection.application.port.outbound.CollectionPolicySettings
 import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepository
 import it.uni.monstertamer.collection.application.port.outbound.TeamRepository
 import it.uni.monstertamer.collection.application.result.EncounterConsequencesResult
@@ -50,7 +49,6 @@ class ApplyEncounterConsequencesUseCase(
     private val catalogGateway: CatalogGateway,
     private val assembler: MonsterViewAssembler,
     private val operationStore: IdempotentOperationStore,
-    private val policySettings: CollectionPolicySettings,
     private val transactionRunner: TransactionRunner,
     private val clockPort: ClockPort,
 ) {
@@ -135,8 +133,7 @@ class ApplyEncounterConsequencesUseCase(
                         throw UnresolvedSpeciesInTransactionException(missingSpeciesIds)
                     }
 
-                    val recoveredMonsters = assembler.recoverDueMonsters(lockedMonsters, speciesById, now)
-                    val rosterState = applyAllChanges(command, recoveredMonsters, speciesById, now)
+                    val rosterState = applyAllChanges(command, lockedMonsters, speciesById, now)
 
                     val updatedTeam = persistChanges(initialTeam, rosterState, now)
                     val result = buildResult(command, rosterState, updatedTeam, speciesById)
@@ -254,11 +251,11 @@ class ApplyEncounterConsequencesUseCase(
 
     private fun applyAllChanges(
         command: ApplyEncounterConsequencesCommand,
-        recoveredMonsters: List<OwnedMonster>,
+        playerMonsters: List<OwnedMonster>,
         speciesById: Map<UUID, SpeciesCatalogEntry>,
         now: Instant,
     ): ConsequenceState {
-        val collection = recoveredMonsters.associateBy { it.id }.toMutableMap()
+        val collection = playerMonsters.associateBy { it.id }.toMutableMap()
         val modified = mutableMapOf<UUID, OwnedMonster>()
         val lostIds = mutableListOf<UUID>()
         val knockedDownIds = mutableListOf<UUID>()
@@ -287,7 +284,7 @@ class ApplyEncounterConsequencesUseCase(
                         remainingCollectionSize--
                     }
                     DefeatOutcome.KNOCKDOWN -> {
-                        val knocked = monster.knockDown(now.plus(policySettings.knockdownRestDuration()), now)
+                        val knocked = monster.knockDown(now)
                         collection[knocked.id] = knocked
                         modified[knocked.id] = knocked
                         knockedDownIds.add(knocked.id)
@@ -297,15 +294,24 @@ class ApplyEncounterConsequencesUseCase(
         }
 
         val flightPenaltyId = command.flightPenaltyMonsterId
-        if (command.outcome == EncounterOutcome.FLIGHT &&
-            flightPenaltyId != null &&
-            flightPenaltyId in collection &&
-            DefeatConsequencePolicy.canLoseMonsterOnFlight(remainingCollectionSize)
-        ) {
-            collection.remove(flightPenaltyId)
-            modified.remove(flightPenaltyId)
-            lostIds.add(flightPenaltyId)
-            remainingCollectionSize--
+        if (command.outcome == EncounterOutcome.FLIGHT && flightPenaltyId != null) {
+            val penaltyTarget = collection[flightPenaltyId]
+            if (penaltyTarget != null && penaltyTarget.status != MonsterStatus.KNOCKED_DOWN) {
+                when (DefeatConsequencePolicy.decideOnFlightPenalty(remainingCollectionSize)) {
+                    DefeatOutcome.PERMANENT_LOSS -> {
+                        collection.remove(flightPenaltyId)
+                        modified.remove(flightPenaltyId)
+                        lostIds.add(flightPenaltyId)
+                        remainingCollectionSize--
+                    }
+                    DefeatOutcome.KNOCKDOWN -> {
+                        val knocked = penaltyTarget.knockDown(now)
+                        collection[knocked.id] = knocked
+                        modified[knocked.id] = knocked
+                        knockedDownIds.add(knocked.id)
+                    }
+                }
+            }
         }
 
         var acquisitionOutcome = AcquisitionOutcome.NONE

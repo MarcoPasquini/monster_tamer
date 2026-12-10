@@ -33,9 +33,6 @@ class OwnedMonsterJpaEntity {
     @Column(name = "status", nullable = false, length = 32)
     lateinit var status: MonsterStatus
 
-    @Column(name = "knockdown_until")
-    var knockdownUntil: Instant? = null
-
     @Column(name = "acquired_at", nullable = false)
     lateinit var acquiredAt: Instant
 

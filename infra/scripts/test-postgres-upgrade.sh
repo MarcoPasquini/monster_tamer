@@ -233,9 +233,17 @@ python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="UP", d
 
 flyway_status="$(compose_upgrade exec -T -e PGPASSWORD="$collection_pw" postgres \
     psql -v ON_ERROR_STOP=1 -At -h 127.0.0.1 -U collection_team -d monster_tamer \
-    -c "SELECT version || '|' || script || '|' || success FROM flyway_schema_history WHERE version = '1';")"
-[[ "$flyway_status" == "1|db/migration/V1__create_collection_team_tables.sql|true" || "$flyway_status" == "1|V1__create_collection_team_tables.sql|true" ]] || {
-    echo "Unexpected Flyway migration status: '$flyway_status'" >&2
+    -c "SELECT count(*) FROM flyway_schema_history WHERE version IN ('1', '2') AND success = true;")"
+[[ "$flyway_status" == "2" ]] || {
+    echo "Unexpected Flyway migration count (expected V1 and V2 succeeded): '$flyway_status'" >&2
+    exit 1
+}
+
+knockdown_col_count="$(compose_upgrade exec -T -e PGPASSWORD="$collection_pw" postgres \
+    psql -v ON_ERROR_STOP=1 -At -h 127.0.0.1 -U collection_team -d monster_tamer \
+    -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'collection_team' AND table_name = 'owned_monsters' AND column_name = 'knockdown_until';")"
+[[ "$knockdown_col_count" == "0" ]] || {
+    echo "Expected V2 migration to remove knockdown_until column, found count=$knockdown_col_count" >&2
     exit 1
 }
 

@@ -65,7 +65,7 @@ architecture/
     Monster Catalog schema, endpoints, logical `imageKey` to public `imageUrl` asset strategy, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
 
 12. **[Collection & Team Service](backend/collection-team.md)**
-    Collection & Team schema (`collection_team`), Clean Architecture layout, REST/internal endpoints, JWT/scope/ownership enforcement, knockdown/recovery rules, Monster Catalog integration, and test guide.
+    Collection & Team schema (`collection_team`), Clean Architecture layout, REST/internal endpoints, JWT/scope/ownership enforcement, knockdown/healing rules, Monster Catalog integration, and test guide.
 
 ## Document ownership
 

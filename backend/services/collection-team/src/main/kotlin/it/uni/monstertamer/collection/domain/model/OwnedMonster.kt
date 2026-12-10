@@ -21,7 +21,6 @@ data class OwnedMonster(
     val level: Int,
     val currentHp: Int,
     val status: MonsterStatus,
-    val knockdownUntil: Instant?,
     val acquiredAt: Instant,
     val updatedAt: Instant,
     val version: Long = 0L,
@@ -43,16 +42,10 @@ data class OwnedMonster(
                 if (currentHp != 0) {
                     throw DomainValidationException("Knocked-down monster must have 0 HP, was $currentHp", "currentHp")
                 }
-                if (knockdownUntil == null) {
-                    throw DomainValidationException("Knocked-down monster must define knockdownUntil", "knockdownUntil")
-                }
             }
             MonsterStatus.AVAILABLE -> {
                 if (currentHp <= 0) {
                     throw DomainValidationException("Available monster must have positive HP, was $currentHp", "currentHp")
-                }
-                if (knockdownUntil != null) {
-                    throw DomainValidationException("Available monster cannot have knockdownUntil", "knockdownUntil")
                 }
             }
         }
@@ -65,32 +58,9 @@ data class OwnedMonster(
 
     fun isEligibleForTeam(): Boolean = status == MonsterStatus.AVAILABLE && currentHp > 0
 
-    fun isRecoveryDue(now: Instant): Boolean =
-        status == MonsterStatus.KNOCKED_DOWN && knockdownUntil != null && !now.isBefore(knockdownUntil)
-
-    fun recoverIfElapsed(baseStats: BaseStats, now: Instant): OwnedMonster {
-        if (!isRecoveryDue(now)) {
-            return this
-        }
-        val maxHp = scaledStats(baseStats).maxHp
-        return copy(
-            currentHp = maxHp,
-            status = MonsterStatus.AVAILABLE,
-            knockdownUntil = null,
-            updatedAt = now,
-        )
-    }
-
     fun heal(healAmount: Int, baseStats: BaseStats, now: Instant): HealOutcome {
         if (healAmount <= 0) {
             throw DomainValidationException("Heal amount must be positive, was $healAmount", "healAmount")
-        }
-        if (status == MonsterStatus.KNOCKED_DOWN) {
-            throw DomainRuleException(
-                code = "MONSTER_KNOCKED_DOWN",
-                title = "Monster cannot be healed while knocked down",
-                message = "Monster '$id' is knocked down until '$knockdownUntil' and must complete its rest period",
-            )
         }
         val maxHp = scaledStats(baseStats).maxHp
         if (currentHp >= maxHp) {
@@ -103,7 +73,11 @@ data class OwnedMonster(
         val effectiveHealed = minOf(healAmount, maxHp - currentHp)
         val targetHp = currentHp + effectiveHealed
         return HealOutcome(
-            monster = copy(currentHp = targetHp, updatedAt = now),
+            monster = copy(
+                currentHp = targetHp,
+                status = MonsterStatus.AVAILABLE,
+                updatedAt = now,
+            ),
             healedAmount = effectiveHealed,
             maxHp = maxHp,
         )
@@ -114,7 +88,7 @@ data class OwnedMonster(
             throw DomainRuleException(
                 code = "MONSTER_KNOCKED_DOWN",
                 title = "Monster cannot be upgraded while knocked down",
-                message = "Monster '$id' is knocked down until '$knockdownUntil' and must complete its rest period before upgrading",
+                message = "Monster '$id' is knocked down and must be healed before upgrading",
             )
         }
         if (level >= MonsterStatCalculator.MAX_LEVEL) {
@@ -171,22 +145,15 @@ data class OwnedMonster(
         return copy(
             currentHp = remainingHp,
             status = MonsterStatus.AVAILABLE,
-            knockdownUntil = null,
             updatedAt = now,
         )
     }
 
-    fun knockDown(restUntil: Instant, now: Instant): OwnedMonster {
-        if (!restUntil.isAfter(now)) {
-            throw DomainValidationException("knockdownUntil must be strictly after current timestamp", "knockdownUntil")
-        }
-        return copy(
-            currentHp = 0,
-            status = MonsterStatus.KNOCKED_DOWN,
-            knockdownUntil = restUntil,
-            updatedAt = now,
-        )
-    }
+    fun knockDown(now: Instant): OwnedMonster = copy(
+        currentHp = 0,
+        status = MonsterStatus.KNOCKED_DOWN,
+        updatedAt = now,
+    )
 
     companion object {
         fun createStarter(
@@ -203,7 +170,6 @@ data class OwnedMonster(
                 level = MonsterStatCalculator.MIN_LEVEL,
                 currentHp = scaled.maxHp,
                 status = MonsterStatus.AVAILABLE,
-                knockdownUntil = null,
                 acquiredAt = now,
                 updatedAt = now,
                 version = 0L,
@@ -225,7 +191,6 @@ data class OwnedMonster(
                 level = level,
                 currentHp = MonsterStatCalculator.captureHp(scaled.maxHp),
                 status = MonsterStatus.AVAILABLE,
-                knockdownUntil = null,
                 acquiredAt = now,
                 updatedAt = now,
                 version = 0L,

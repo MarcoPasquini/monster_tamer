@@ -7,9 +7,7 @@ import it.uni.monstertamer.collection.domain.policy.DefeatConsequencePolicy
 import it.uni.monstertamer.collection.domain.policy.TeamValidationPolicy
 import it.uni.monstertamer.stats.BaseStats
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
@@ -34,7 +32,7 @@ class TeamAndPoliciesTest {
             abilities = emptyList(),
         )
         val base = OwnedMonster.createStarter(UUID.randomUUID(), playerId, species, t0).copy(level = level)
-        return if (knockedDown) base.knockDown(t0.plusSeconds(300), t0) else base
+        return if (knockedDown) base.knockDown(t0) else base
     }
 
     @Test
@@ -118,12 +116,13 @@ class TeamAndPoliciesTest {
     }
 
     @Test
-    fun `defeat and acquisition policies follow game rules`() {
+    fun `defeat flight and acquisition policies follow game rules`() {
         assertEquals(DefeatOutcome.PERMANENT_LOSS, DefeatConsequencePolicy.decideOnZeroHp(4))
         assertEquals(DefeatOutcome.KNOCKDOWN, DefeatConsequencePolicy.decideOnZeroHp(3))
         assertEquals(DefeatOutcome.KNOCKDOWN, DefeatConsequencePolicy.decideOnZeroHp(1))
-        assertTrue(DefeatConsequencePolicy.canLoseMonsterOnFlight(4))
-        assertFalse(DefeatConsequencePolicy.canLoseMonsterOnFlight(3))
+        assertEquals(DefeatOutcome.PERMANENT_LOSS, DefeatConsequencePolicy.decideOnFlightPenalty(4))
+        assertEquals(DefeatOutcome.KNOCKDOWN, DefeatConsequencePolicy.decideOnFlightPenalty(3))
+        assertEquals(DefeatOutcome.KNOCKDOWN, DefeatConsequencePolicy.decideOnFlightPenalty(1))
 
         val lvl3 = monster(1, level = 3)
         assertEquals(VictoryAcquisitionDecision.ACQUIRE_NEW, AcquisitionPolicy.decide(null, 3))

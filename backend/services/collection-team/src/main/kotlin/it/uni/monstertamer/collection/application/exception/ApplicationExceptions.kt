@@ -1,6 +1,5 @@
 package it.uni.monstertamer.collection.application.exception
 
-import java.time.Instant
 import java.util.UUID
 
 class AuthenticationRequiredException(message: String = "Authenticated player identity is missing or invalid") :
@@ -26,9 +25,6 @@ class TeamVersionConflictException(expectedVersion: Long, actualVersion: Long) :
 
 class MonsterLevelConflictException(monsterId: UUID, expectedLevel: Int, actualLevel: Int) :
     RuntimeException("Monster '$monsterId' level conflict: expected $expectedLevel but current level is $actualLevel")
-
-class MonsterStillRestingException(monsterId: UUID, val knockdownUntil: Instant) :
-    RuntimeException("Monster '$monsterId' is still resting until $knockdownUntil")
 
 class CatalogUnavailableException(message: String, cause: Throwable? = null) :
     RuntimeException(message, cause)

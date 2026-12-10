@@ -98,8 +98,12 @@ object DefeatConsequencePolicy {
             DefeatOutcome.KNOCKDOWN
         }
 
-    fun canLoseMonsterOnFlight(currentCollectionSize: Int): Boolean =
-        currentCollectionSize > PROTECTED_COLLECTION_SIZE
+    fun decideOnFlightPenalty(currentCollectionSize: Int): DefeatOutcome =
+        if (currentCollectionSize > PROTECTED_COLLECTION_SIZE) {
+            DefeatOutcome.PERMANENT_LOSS
+        } else {
+            DefeatOutcome.KNOCKDOWN
+        }
 }
 
 object AcquisitionPolicy {

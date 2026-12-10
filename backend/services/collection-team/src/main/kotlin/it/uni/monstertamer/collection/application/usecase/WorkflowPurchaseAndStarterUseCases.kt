@@ -170,10 +170,9 @@ class PrevalidatePurchaseUseCase(
     private val ownedMonsterRepository: OwnedMonsterRepository,
     private val assembler: MonsterViewAssembler,
     private val transactionRunner: TransactionRunner,
-    private val clockPort: ClockPort,
 ) {
     fun execute(command: PrevalidatePurchaseCommand): PurchasePrevalidationResult {
-        val monster = transactionRunner.inNewTransaction {
+        val current = transactionRunner.inNewTransaction {
             val found = ownedMonsterRepository.findById(command.ownedMonsterId)
                 ?: throw MonsterNotFoundException(command.ownedMonsterId)
             if (found.playerId != command.playerId) {
@@ -183,9 +182,8 @@ class PrevalidatePurchaseUseCase(
             }
             found
         }
-        val speciesById = assembler.resolveSpecies(setOf(monster.speciesId))
-        val species = speciesById.getValue(monster.speciesId)
-        val current = assembler.effectiveRecovered(listOf(monster), speciesById, clockPort.now()).first()
+        val speciesById = assembler.resolveSpecies(setOf(current.speciesId))
+        val species = speciesById.getValue(current.speciesId)
         val maxHp = current.scaledStats(species.baseStats).maxHp
 
         when (command.operationType) {
@@ -194,13 +192,6 @@ class PrevalidatePurchaseUseCase(
                     ?: throw DomainValidationException("healAmount is required for HEAL prevalidation", "healAmount")
                 if (healAmount <= 0) {
                     throw DomainValidationException("healAmount must be positive", "healAmount")
-                }
-                if (current.status == MonsterStatus.KNOCKED_DOWN) {
-                    throw DomainRuleException(
-                        code = "MONSTER_KNOCKED_DOWN",
-                        title = "Monster cannot be healed while knocked down",
-                        message = "Monster '${current.id}' is knocked down until '${current.knockdownUntil}'",
-                    )
                 }
                 if (current.currentHp >= maxHp) {
                     throw DomainRuleException(
@@ -215,7 +206,7 @@ class PrevalidatePurchaseUseCase(
                     throw DomainRuleException(
                         code = "MONSTER_KNOCKED_DOWN",
                         title = "Monster cannot be upgraded while knocked down",
-                        message = "Monster '${current.id}' is knocked down until '${current.knockdownUntil}'",
+                        message = "Monster '${current.id}' is knocked down and must be healed before upgrading",
                     )
                 }
                 if (command.expectedCurrentLevel != null && current.level != command.expectedCurrentLevel) {
@@ -309,8 +300,7 @@ class ApplyHealPurchaseUseCase(
             }
 
             val now = clockPort.now()
-            val current = assembler.recoverDueMonsters(listOf(monster), speciesById, now).first()
-            val healOutcome = current.heal(command.healAmount, species.baseStats, now)
+            val healOutcome = monster.heal(command.healAmount, species.baseStats, now)
             val savedMonster = ownedMonsterRepository.save(healOutcome.monster)
             val team = teamRepository.findByPlayerId(command.playerId)
 
@@ -411,14 +401,13 @@ class ApplyLevelUpgradePurchaseUseCase(
             }
 
             val now = clockPort.now()
-            val current = assembler.recoverDueMonsters(listOf(monster), speciesById, now).first()
 
-            if (command.expectedCurrentLevel != null && current.level != command.expectedCurrentLevel) {
-                throw MonsterLevelConflictException(current.id, command.expectedCurrentLevel, current.level)
+            if (command.expectedCurrentLevel != null && monster.level != command.expectedCurrentLevel) {
+                throw MonsterLevelConflictException(monster.id, command.expectedCurrentLevel, monster.level)
             }
 
-            val previousLevel = current.level
-            val upgraded = current.upgradeLevel(species.baseStats, now)
+            val previousLevel = monster.level
+            val upgraded = monster.upgradeLevel(species.baseStats, now)
             val savedMonster = ownedMonsterRepository.save(upgraded)
             val team = teamRepository.findByPlayerId(command.playerId)
 

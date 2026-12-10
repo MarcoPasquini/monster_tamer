@@ -7,12 +7,10 @@ import it.uni.monstertamer.stats.BaseStats
 import it.uni.monstertamer.stats.MonsterStatScalingPolicy
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 class OwnedMonsterTest {
@@ -45,7 +43,6 @@ class OwnedMonsterTest {
         assertEquals(1, monster.level)
         assertEquals(95, monster.currentHp)
         assertEquals(MonsterStatus.AVAILABLE, monster.status)
-        assertNull(monster.knockdownUntil)
         assertTrue(monster.isEligibleForTeam())
 
         val scaled = monster.scaledStats(pyrokit.baseStats)
@@ -65,7 +62,7 @@ class OwnedMonsterTest {
     }
 
     @Test
-    fun `healing restores up to maxHp and rejects full HP or knocked-down monsters`() {
+    fun `healing restores injured and knocked-down monsters up to maxHp and rejects full HP`() {
         val injured = OwnedMonster.createStarter(UUID.randomUUID(), playerId, pyrokit, t0)
             .applyBattleRemainingHp(40, pyrokit.baseStats, t0)
 
@@ -73,6 +70,7 @@ class OwnedMonsterTest {
         assertEquals(70, partialHeal.monster.currentHp)
         assertEquals(30, partialHeal.healedAmount)
         assertEquals(95, partialHeal.maxHp)
+        assertEquals(MonsterStatus.AVAILABLE, partialHeal.monster.status)
 
         val maxIntHeal = injured.heal(Int.MAX_VALUE, pyrokit.baseStats, t0.plusSeconds(15))
         assertEquals(95, maxIntHeal.monster.currentHp)
@@ -88,11 +86,22 @@ class OwnedMonsterTest {
         }
         assertEquals("MONSTER_ALREADY_FULL_HP", fullHpError.code)
 
-        val knockedDown = injured.knockDown(t0.plus(5, ChronoUnit.MINUTES), t0)
-        val knockedDownError = assertThrows(DomainRuleException::class.java) {
-            knockedDown.heal(20, pyrokit.baseStats, t0.plusSeconds(60))
-        }
-        assertEquals("MONSTER_KNOCKED_DOWN", knockedDownError.code)
+        // Healing a knocked-down monster (0 HP) restores HP and transitions status back to AVAILABLE
+        val knockedDown = injured.knockDown(t0)
+        assertEquals(0, knockedDown.currentHp)
+        assertEquals(MonsterStatus.KNOCKED_DOWN, knockedDown.status)
+        assertFalse(knockedDown.isEligibleForTeam())
+
+        val revivedPartial = knockedDown.heal(25, pyrokit.baseStats, t0.plusSeconds(60))
+        assertEquals(25, revivedPartial.monster.currentHp)
+        assertEquals(25, revivedPartial.healedAmount)
+        assertEquals(MonsterStatus.AVAILABLE, revivedPartial.monster.status)
+        assertTrue(revivedPartial.monster.isEligibleForTeam())
+
+        val revivedCapped = knockedDown.heal(Int.MAX_VALUE, pyrokit.baseStats, t0.plusSeconds(90))
+        assertEquals(95, revivedCapped.monster.currentHp)
+        assertEquals(95, revivedCapped.healedAmount)
+        assertEquals(MonsterStatus.AVAILABLE, revivedCapped.monster.status)
 
         assertThrows(DomainValidationException::class.java) {
             injured.heal(0, pyrokit.baseStats, t0)
@@ -116,11 +125,7 @@ class OwnedMonsterTest {
             .upgradeLevel(pyrokit.baseStats, t0.plusSeconds(5))
         assertEquals(1, oneHpUpgraded.currentHp)
 
-        val knockedDown = starter.copy(
-            status = MonsterStatus.KNOCKED_DOWN,
-            currentHp = 0,
-            knockdownUntil = t0.plusSeconds(60),
-        )
+        val knockedDown = starter.knockDown(t0)
         val kdError = assertThrows(DomainRuleException::class.java) {
             knockedDown.upgradeLevel(pyrokit.baseStats, t0.plusSeconds(5))
         }
@@ -134,7 +139,6 @@ class OwnedMonsterTest {
         assertEquals(7, kdEncounterUpgraded.level)
         assertEquals(MonsterStatus.KNOCKED_DOWN, kdEncounterUpgraded.status)
         assertEquals(0, kdEncounterUpgraded.currentHp)
-        assertEquals(t0.plusSeconds(60), kdEncounterUpgraded.knockdownUntil)
 
         val maxLevelMonster = starter.copy(level = MonsterStatCalculator.MAX_LEVEL)
         val maxError = assertThrows(DomainRuleException::class.java) {
@@ -144,31 +148,7 @@ class OwnedMonsterTest {
     }
 
     @Test
-    fun `knockdown and deterministic recovery respect knockdownUntil boundary`() {
-        val restUntil = t0.plus(5, ChronoUnit.MINUTES)
-        val starter = OwnedMonster.createStarter(UUID.randomUUID(), playerId, pyrokit, t0)
-        val knockedDown = starter.knockDown(restUntil, t0)
-
-        assertEquals(0, knockedDown.currentHp)
-        assertEquals(MonsterStatus.KNOCKED_DOWN, knockedDown.status)
-        assertEquals(restUntil, knockedDown.knockdownUntil)
-        assertFalse(knockedDown.isEligibleForTeam())
-
-        // 1 millisecond before deadline -> still knocked down
-        val beforeDeadline = knockedDown.recoverIfElapsed(pyrokit.baseStats, restUntil.minusMillis(1))
-        assertEquals(MonsterStatus.KNOCKED_DOWN, beforeDeadline.status)
-        assertEquals(0, beforeDeadline.currentHp)
-
-        // Exactly at deadline -> recovers to full scaled HP
-        val atDeadline = knockedDown.recoverIfElapsed(pyrokit.baseStats, restUntil)
-        assertEquals(MonsterStatus.AVAILABLE, atDeadline.status)
-        assertEquals(95, atDeadline.currentHp)
-        assertNull(atDeadline.knockdownUntil)
-        assertTrue(atDeadline.isEligibleForTeam())
-    }
-
-    @Test
-    fun `monster invariants reject invalid hp knockdown combinations and battle overflow`() {
+    fun `monster invariants reject invalid hp status combinations and battle overflow`() {
         assertThrows(DomainValidationException::class.java) {
             OwnedMonster(
                 id = UUID.randomUUID(),
@@ -177,7 +157,6 @@ class OwnedMonsterTest {
                 level = 1,
                 currentHp = 0,
                 status = MonsterStatus.AVAILABLE,
-                knockdownUntil = null,
                 acquiredAt = t0,
                 updatedAt = t0,
             )
@@ -190,7 +169,6 @@ class OwnedMonsterTest {
                 level = 1,
                 currentHp = 10,
                 status = MonsterStatus.KNOCKED_DOWN,
-                knockdownUntil = t0.plusSeconds(60),
                 acquiredAt = t0,
                 updatedAt = t0,
             )

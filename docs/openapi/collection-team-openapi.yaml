@@ -246,7 +246,6 @@ components:
       - attack
       - speed
       - status
-      - knockdownUntil
       - inTeam
       - teamSlotPosition
       - abilities
@@ -284,10 +283,6 @@ components:
           format: int32
         status:
           type: string
-        knockdownUntil:
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
         inTeam:
           type: boolean
         teamSlotPosition:
@@ -537,8 +532,8 @@ components:
       scheme: bearer
       bearerFormat: JWT
 info:
-  description: "Manages player-owned monster instances, active teams, knockdown recovery,\
-    \ and internal collection workflows."
+  description: "Manages player-owned monster instances, active teams, knockdown/healing\
+    \ state, and internal collection workflows."
   title: collection-team-service API
   version: 1.0.0-SNAPSHOT
 security:
@@ -548,7 +543,7 @@ tags:
   description: Service-to-service collection workflow endpoints (never routed publicly
     via Traefik)
 - name: Roster
-  description: Public authenticated player roster and monster recovery endpoints
+  description: Public authenticated player roster query endpoints
 - name: Team
   description: Public authenticated active-team management endpoints
 paths:
@@ -662,65 +657,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
-  /api/v1/roster/monsters/{ownedMonsterId}/recover:
-    post:
-      summary: Recover knocked-down monster
-      description: Explicitly recovers a knocked-down monster once its rest deadline
-        has elapsed. Requires game:write scope.
-      tags:
-      - Roster
-      parameters:
-      - description: Owned monster UUID
-        required: true
-        name: ownedMonsterId
-        in: path
-        schema:
-          type: string
-      responses:
-        "200":
-          description: Recovered monster state
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OwnedMonsterResponse"
-        "400":
-          description: Invalid ownedMonsterId UUID
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "401":
-          description: "Missing, expired, or invalid JWT"
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "403":
-          description: Missing game:write scope or monster owned by another player
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "404":
-          description: Owned monster not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "409":
-          description: Monster knockdown rest period has not yet elapsed (MONSTER_STILL_RESTING)
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "503":
-          description: Monster Catalog unavailable
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-      security:
-      - bearerAuth: []
   /api/v1/teams/current:
     put:
       summary: Replace current active team
@@ -816,9 +752,10 @@ paths:
   /internal/v1/collection/encounters/consequences:
     post:
       summary: Apply encounter consequences
-      description: "Atomically applies battle HP updates, knockdowns/losses, team\
-        \ compaction, and capture/duplicate-upgrade outcomes using encounterId as\
-        \ the natural idempotency key. Requires service token for audience collection-team-internal\
+      description: "Atomically applies battle HP updates, permanent losses (> 3 monsters)\
+        \ or knockdowns (<= 3 monsters, including flight penalties), team compaction,\
+        \ and capture/duplicate-upgrade outcomes using encounterId as the natural\
+        \ idempotency key. Requires service token for audience collection-team-internal\
         \ with collection:write scope from economy-progression."
       tags:
       - Internal Collection Workflows
@@ -889,9 +826,11 @@ paths:
   /internal/v1/collection/purchases/heal:
     post:
       summary: Apply heal purchase
-      description: Idempotently heals an active owned monster up to its scaled maxHp.
-        Requires service token for audience collection-team-internal with collection:write
-        scope from economy-progression and Idempotency-Key header.
+      description: "Idempotently heals an injured or knocked-down owned monster up\
+        \ to its scaled maxHp, restoring KNOCKED_DOWN monsters to AVAILABLE. This\
+        \ is the only way to restore HP to a knocked-down monster. Requires service\
+        \ token for audience collection-team-internal with collection:write scope\
+        \ from economy-progression and Idempotency-Key header."
       tags:
       - Internal Collection Workflows
       parameters:
@@ -948,7 +887,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
-          description: Monster ineligible for healing (MONSTER_KNOCKED_DOWN or MONSTER_ALREADY_FULL_HP)
+          description: Monster ineligible for healing (MONSTER_ALREADY_FULL_HP)
           content:
             application/problem+json:
               schema:
@@ -1013,8 +952,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
-          description: "Monster ineligible for purchase (MONSTER_KNOCKED_DOWN, MONSTER_ALREADY_FULL_HP,\
-            \ MAX_LEVEL_REACHED)"
+          description: Monster ineligible for purchase (MONSTER_ALREADY_FULL_HP for
+            HEAL; MONSTER_KNOCKED_DOWN or MAX_LEVEL_REACHED for LEVEL_UPGRADE)
           content:
             application/problem+json:
               schema:

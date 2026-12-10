@@ -5,7 +5,6 @@ import it.uni.monstertamer.collection.domain.model.CollectionOperationType
 import it.uni.monstertamer.collection.domain.model.OwnedMonster
 import it.uni.monstertamer.collection.domain.model.SpeciesCatalogEntry
 import it.uni.monstertamer.collection.domain.model.Team
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -49,7 +48,6 @@ interface ClockPort {
 }
 
 interface CollectionPolicySettings {
-    fun knockdownRestDuration(): Duration
     fun starterMaxCount(): Int
 }
 

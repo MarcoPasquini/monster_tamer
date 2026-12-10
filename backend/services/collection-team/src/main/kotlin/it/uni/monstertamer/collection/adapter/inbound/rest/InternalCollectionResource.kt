@@ -166,7 +166,7 @@ class InternalCollectionResource(
             ),
             APIResponse(
                 responseCode = "422",
-                description = "Monster ineligible for purchase (MONSTER_KNOCKED_DOWN, MONSTER_ALREADY_FULL_HP, MAX_LEVEL_REACHED)",
+                description = "Monster ineligible for purchase (MONSTER_ALREADY_FULL_HP for HEAL; MONSTER_KNOCKED_DOWN or MAX_LEVEL_REACHED for LEVEL_UPGRADE)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(
@@ -188,7 +188,7 @@ class InternalCollectionResource(
     )
     @Operation(
         summary = "Apply heal purchase",
-        description = "Idempotently heals an active owned monster up to its scaled maxHp. Requires service token for audience collection-team-internal with collection:write scope from economy-progression and Idempotency-Key header.",
+        description = "Idempotently heals an injured or knocked-down owned monster up to its scaled maxHp, restoring KNOCKED_DOWN monsters to AVAILABLE. This is the only way to restore HP to a knocked-down monster. Requires service token for audience collection-team-internal with collection:write scope from economy-progression and Idempotency-Key header.",
     )
     @APIResponses(
         value = [
@@ -224,7 +224,7 @@ class InternalCollectionResource(
             ),
             APIResponse(
                 responseCode = "422",
-                description = "Monster ineligible for healing (MONSTER_KNOCKED_DOWN or MONSTER_ALREADY_FULL_HP)",
+                description = "Monster ineligible for healing (MONSTER_ALREADY_FULL_HP)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(
@@ -324,7 +324,7 @@ class InternalCollectionResource(
     )
     @Operation(
         summary = "Apply encounter consequences",
-        description = "Atomically applies battle HP updates, knockdowns/losses, team compaction, and capture/duplicate-upgrade outcomes using encounterId as the natural idempotency key. Requires service token for audience collection-team-internal with collection:write scope from economy-progression.",
+        description = "Atomically applies battle HP updates, permanent losses (> 3 monsters) or knockdowns (<= 3 monsters, including flight penalties), team compaction, and capture/duplicate-upgrade outcomes using encounterId as the natural idempotency key. Requires service token for audience collection-team-internal with collection:write scope from economy-progression.",
     )
     @APIResponses(
         value = [

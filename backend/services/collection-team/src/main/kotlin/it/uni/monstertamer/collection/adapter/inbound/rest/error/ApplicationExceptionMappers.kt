@@ -6,7 +6,6 @@ import it.uni.monstertamer.collection.application.exception.CatalogUnavailableEx
 import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.collection.application.exception.MonsterLevelConflictException
 import it.uni.monstertamer.collection.application.exception.MonsterNotFoundException
-import it.uni.monstertamer.collection.application.exception.MonsterStillRestingException
 import it.uni.monstertamer.collection.application.exception.OwnershipViolationException
 import it.uni.monstertamer.collection.application.exception.StarterAlreadyGrantedException
 import it.uni.monstertamer.collection.application.exception.TeamVersionConflictException
@@ -248,20 +247,6 @@ class MonsterLevelConflictExceptionMapper : ExceptionMapper<MonsterLevelConflict
         Response.Status.CONFLICT,
         "MONSTER_LEVEL_CONFLICT",
         "Monster level changed",
-        exception.message.orEmpty(),
-        uriInfo.path,
-    )
-}
-
-@Provider
-class MonsterStillRestingExceptionMapper : ExceptionMapper<MonsterStillRestingException> {
-    @Context
-    lateinit var uriInfo: UriInfo
-
-    override fun toResponse(exception: MonsterStillRestingException): Response = ProblemResponses.response(
-        Response.Status.CONFLICT,
-        "MONSTER_STILL_RESTING",
-        "Monster is still resting",
         exception.message.orEmpty(),
         uriInfo.path,
     )
