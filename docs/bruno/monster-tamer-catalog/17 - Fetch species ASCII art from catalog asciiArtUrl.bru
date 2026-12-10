@@ -1,0 +1,28 @@
+meta {
+  name: 17 - Fetch species ASCII art from catalog asciiArtUrl
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{firstAsciiArtUrl}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("versioned ASCII art is served through the returned catalog link", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(String(res.getHeader("content-type"))).to.include("application/json");
+    expect(String(res.getHeader("cache-control"))).to.include("immutable");
+    const body = res.getBody();
+    expect(body.schemaVersion).to.equal(1);
+    expect(body.views.front).to.be.an("array").that.is.not.empty;
+    expect(body.views.back).to.be.an("array").that.is.not.empty;
+    expect(body.animations.idle.frames).to.be.an("array").with.lengthOf(2);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

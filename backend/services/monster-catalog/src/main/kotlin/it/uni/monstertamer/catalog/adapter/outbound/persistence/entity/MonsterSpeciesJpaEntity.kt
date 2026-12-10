@@ -34,6 +34,9 @@ class MonsterSpeciesJpaEntity {
     @Column(name = "image_key", nullable = false, length = 255)
     lateinit var imageKey: String
 
+    @Column(name = "ascii_art_key", nullable = false, length = 255)
+    lateinit var asciiArtKey: String
+
     @Column(name = "base_hp", nullable = false)
     var baseHp: Int = 0
 

@@ -60,10 +60,19 @@ class CatalogDomainModelsTest {
             type = ElementType.FIRE,
             description = "An agile ember fox.",
             imageKey = "species/pyrokit.svg",
+            asciiArtKey = "species/pyrokit.ascii.v1.json",
             baseStats = SpeciesStats(hp = 95, attack = 26, speed = 24),
             abilities = listOf(sampleAbility),
         )
         assertEquals("species/pyrokit.svg", validSpecies.imageKey)
+        assertEquals("species/pyrokit.ascii.v1.json", validSpecies.asciiArtKey)
+
+        assertThrows(DomainValidationException::class.java) {
+            validSpecies.copy(asciiArtKey = "species/pyrokit.json")
+        }
+        assertThrows(DomainValidationException::class.java) {
+            validSpecies.copy(asciiArtKey = "/species/pyrokit.ascii.v1.json")
+        }
 
         assertThrows(DomainValidationException::class.java) {
             validSpecies.copy(imageKey = "https://cdn.example.com/pyrokit.png")

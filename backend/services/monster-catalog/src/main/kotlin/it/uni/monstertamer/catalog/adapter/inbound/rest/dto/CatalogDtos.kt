@@ -23,6 +23,7 @@ data class SpeciesResponse(
     val type: String,
     val description: String,
     val imageUrl: String,
+    val asciiArtUrl: String,
     val baseStats: SpeciesStatsResponse,
     val abilities: List<AbilityResponse>,
 )

@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import type { Species } from "@/features/catalog/domain/model/species";
+import { SpeciesArtwork } from "./species-artwork";
 import { speciesStyle } from "./species-theme";
 
 interface SpeciesCardProps {
@@ -35,13 +36,11 @@ export function SpeciesCard({ species, index, onSelect }: SpeciesCardProps) {
 						className="absolute size-[78%] rounded-full bg-[var(--species-accent)]/10 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100"
 						aria-hidden="true"
 					/>
-					<img
-						src={species.imageUrl}
-						alt=""
-						loading="lazy"
-						decoding="async"
-						draggable={false}
-						className="relative size-full object-contain transition-transform duration-500 ease-out group-hover:-translate-y-1.5 group-hover:scale-110 group-hover:-rotate-2 group-focus-visible:-translate-y-1.5 group-focus-visible:scale-110 motion-reduce:transition-none motion-reduce:group-hover:transform-none"
+					<SpeciesArtwork
+						species={species}
+						decorative
+						className="relative text-[clamp(0.45rem,1.15vw,0.95rem)] leading-[1.05] text-foreground transition-transform duration-500 ease-out group-hover:-translate-y-1.5 group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:transform-none"
+						fallbackClassName="relative size-full object-contain transition-transform duration-500 ease-out group-hover:-translate-y-1.5 group-hover:scale-110 group-hover:-rotate-2 group-focus-visible:-translate-y-1.5 group-focus-visible:scale-110 motion-reduce:transition-none motion-reduce:group-hover:transform-none"
 					/>
 					<span
 						className="catalog-card-scan absolute right-[8%] left-[8%] h-px bg-[var(--species-accent)] opacity-0 group-hover:opacity-70"

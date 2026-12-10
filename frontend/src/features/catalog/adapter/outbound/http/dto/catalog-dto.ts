@@ -20,6 +20,7 @@ const speciesResponseSchema = z.object({
 	type: elementTypeSchema,
 	description: z.string(),
 	imageUrl: z.string().url(),
+	asciiArtUrl: z.string().url(),
 	baseStats: z.object({
 		hp: z.number().int(),
 		attack: z.number().int(),
@@ -30,4 +31,20 @@ const speciesResponseSchema = z.object({
 
 export const speciesCatalogResponseSchema = z.object({
 	species: z.array(speciesResponseSchema),
+});
+
+const asciiFrameSchema = z.object({
+	front: z.array(z.string()).min(1),
+	back: z.array(z.string()).min(1),
+});
+
+export const speciesAsciiArtResponseSchema = z.object({
+	schemaVersion: z.literal(1),
+	views: asciiFrameSchema,
+	animations: z.object({
+		idle: z.object({
+			frameDurationMs: z.number().int().positive(),
+			frames: z.array(asciiFrameSchema).min(1),
+		}),
+	}),
 });

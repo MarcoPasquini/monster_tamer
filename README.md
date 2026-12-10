@@ -5,7 +5,7 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, RabbitMQ, T
 ## Current services
 
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, and rotating user refresh tokens.
-- **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema) and JWT verification.
+- **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema), JWT verification, and service-owned SVG/ASCII assets.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
 - **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
 - **Encounter** (`backend/services/encounter`): authoritative 1v1 turn-based battle engine, anti-reroll single-opponent preview, harmonic-mean opponent level scaling, persistent action log for safe reconnection, and transactional outbox publishing `encounter.completed.v1` over RabbitMQ AMQPS/TLS.
@@ -51,7 +51,7 @@ Run the complete HTTPS OAuth smoke test:
 ./infra/scripts/smoke-test.sh
 ```
 
-It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog and BFF access, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
+It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog and BFF access, static species SVG/ASCII asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
 
 Stop the stack while preserving accounts and signing keys:
 

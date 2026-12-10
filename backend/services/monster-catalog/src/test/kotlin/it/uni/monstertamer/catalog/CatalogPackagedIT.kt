@@ -39,6 +39,15 @@ class CatalogPackagedIT {
             .contentType(containsString("image/svg+xml"))
             .body(containsString("<svg"))
 
+        val firstAsciiArtUrl = speciesResponse.jsonPath().getString("species[0].asciiArtUrl")
+        given()
+            .`when`().get(firstAsciiArtUrl)
+            .then()
+            .statusCode(200)
+            .contentType(containsString("application/json"))
+            .body("schemaVersion", equalTo(1))
+            .body("animations.idle.frames", hasSize<Any>(2))
+
         given()
             .header("Authorization", "Bearer $token")
             .queryParam("attackingType", "WATER")
