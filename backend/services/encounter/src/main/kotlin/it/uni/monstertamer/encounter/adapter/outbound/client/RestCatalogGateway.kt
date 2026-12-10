@@ -32,15 +32,16 @@ class RestCatalogGateway(
     private val speciesCache = ConcurrentHashMap<UUID, CachedSpecies>()
 
     @Volatile
-    private var allSpeciesExpiresAt: Instant = Instant.EPOCH
+    private var cachedSpeciesList: CachedSpeciesList? = null
 
     @Volatile
     private var cachedMatrix: CachedMatrix? = null
 
     override fun listAllSpecies(): List<SpeciesCatalogSnapshot> {
         val now = clockPort.now()
-        if (cacheTtl > Duration.ZERO && now.isBefore(allSpeciesExpiresAt) && speciesCache.isNotEmpty()) {
-            return speciesCache.values.map { it.species }.sortedBy { it.code }
+        val current = cachedSpeciesList
+        if (cacheTtl > Duration.ZERO && current != null && now.isBefore(current.expiresAt)) {
+            return current.species
         }
         val fetched = executeWithRetry("listAllSpecies") {
             try {
@@ -53,14 +54,16 @@ class RestCatalogGateway(
                 )
             }
         }
+        val sorted = fetched.sortedBy { it.code }
         if (cacheTtl > Duration.ZERO) {
             val expiresAt = clockPort.now().plus(cacheTtl)
-            for (species in fetched) {
+            speciesCache.keys.retainAll(sorted.mapTo(mutableSetOf()) { it.id })
+            for (species in sorted) {
                 speciesCache[species.id] = CachedSpecies(species, expiresAt)
             }
-            allSpeciesExpiresAt = expiresAt
+            cachedSpeciesList = CachedSpeciesList(sorted, expiresAt)
         }
-        return fetched.sortedBy { it.code }
+        return sorted
     }
 
     override fun findSpeciesById(speciesId: UUID): SpeciesCatalogSnapshot? {
@@ -194,6 +197,11 @@ class RestCatalogGateway(
 
     private data class CachedSpecies(
         val species: SpeciesCatalogSnapshot,
+        val expiresAt: Instant,
+    )
+
+    private data class CachedSpeciesList(
+        val species: List<SpeciesCatalogSnapshot>,
         val expiresAt: Instant,
     )
 

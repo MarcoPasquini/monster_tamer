@@ -57,6 +57,8 @@ jobs:
           java-version: "25"
       - name: Generate ephemeral test secrets
         run: ./infra/scripts/generate-local-secrets.sh
+      - name: Test PostgreSQL provisioning from an existing volume
+        run: ./infra/scripts/test-postgres-upgrade.sh
       - name: Validate Compose configuration
         run: docker compose config --quiet
       - name: Lint shell scripts

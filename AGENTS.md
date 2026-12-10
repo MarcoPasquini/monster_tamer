@@ -22,13 +22,14 @@ Currently implemented deployables/libraries are:
 
 - `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, refresh rotation and logout.
 - `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
+- `backend/services/encounter`: locked opponent previews, authoritative 1v1 battle state/actions, and a transactional outbox publishing completion events through RabbitMQ.
 - `backend/libs/monster-stats`: pure-Kotlin deterministic stat scaling.
 - `backend/libs/service-auth`: internal service JWT authorization policy; outbound token management uses standard Quarkus OIDC client extensions.
 - `backend/game-bff`: stateless JWT/API baseline; game aggregation is not implemented yet.
 - `frontend`: React SPA with the authentication flow.
-- `infra`, `compose.yaml`: PostgreSQL, Traefik, NGINX/frontend and the current backend stack.
+- `infra`, `compose.yaml`: PostgreSQL, RabbitMQ, Traefik, NGINX/frontend and the current backend stack.
 
-Player Profile, Collection & Team, Encounter, Economy & Progression and Encounter History are target services, not existing implementations. RabbitMQ workflows, Redis, social sign-on and BFF game aggregation are also planned, not current behavior. Update this section when implementation status changes.
+Player Profile, Collection & Team, Economy & Progression and Encounter History are target services, not existing implementations. Encounter completion publication is implemented, but downstream settlement and history consumers are not. Redis, social sign-on and BFF game aggregation are also planned, not current behavior. Update this section when implementation status changes.
 
 Do not scaffold the entire roadmap, add a service, or expose a planned endpoint merely because it appears in the architecture docs. Implement the requested slice and make unimplemented behavior explicit.
 
