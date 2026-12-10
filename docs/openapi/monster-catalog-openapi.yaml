@@ -56,6 +56,7 @@ components:
       - type
       - description
       - imageUrl
+      - asciiArtUrl
       - baseStats
       - abilities
       properties:
@@ -70,6 +71,8 @@ components:
         description:
           type: string
         imageUrl:
+          type: string
+        asciiArtUrl:
           type: string
         baseStats:
           $ref: "#/components/schemas/SpeciesStatsResponse"
@@ -182,7 +185,7 @@ paths:
   /api/v1/catalog/assets/species/{fileName}:
     get:
       parameters:
-      - description: Static species asset file name
+      - description: Static species sprite or versioned ASCII manifest file name
         name: fileName
         in: path
         required: true

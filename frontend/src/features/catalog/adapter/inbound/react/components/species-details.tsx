@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type { Species } from "@/features/catalog/domain/model/species";
+import { SpeciesInteractiveArtwork } from "./species-interactive-artwork";
 import { speciesStyle } from "./species-theme";
 
 interface SpeciesDetailsProps {
@@ -57,18 +58,15 @@ export function SpeciesDetails({
 										aria-hidden="true"
 									/>
 									<span className="absolute top-4 left-5 text-[0.5625rem] tracking-[0.14em] text-foreground/50 uppercase">
-										Visual record / Front
+										Visual record / ASCII
 									</span>
 									<span
 										className="absolute top-4 right-5 size-2 bg-[var(--species-accent)] signal-dot"
 										aria-hidden="true"
 									/>
-									<img
-										src={species.imageUrl}
-										alt={species.name}
-										decoding="async"
-										draggable={false}
-										className="specimen-frame relative mx-auto aspect-square w-full max-w-[25rem] object-contain p-12 sm:p-14"
+									<SpeciesInteractiveArtwork
+										key={species.id}
+										species={species}
 									/>
 									<div className="absolute right-5 bottom-4 left-5 flex items-center justify-between text-[0.5rem] tracking-[0.13em] text-foreground/50 uppercase">
 										<span>Signal acquired</span>

@@ -128,7 +128,7 @@ Three.js presents authoritative transitions; it never calculates damage, speed o
 - Keep per-frame changes out of React state. Load assets asynchronously with an accessible 2D loading/fallback state.
 - Provide HTML controls for every battle action and respect reduced motion/page visibility.
 - Dispose renderer, geometries, materials, textures and animation mixers on teardown. Avoid effect setup that survives route changes.
-- Catalog images come from the catalog's returned `imageUrl`; do not duplicate sprites into the frontend bundle or derive private storage paths in components.
+- **Catalog images and ASCII manifests** use absolute `imageUrl` and `asciiArtUrl` values returned by Monster Catalog. The SPA does not bundle species art or derive private storage paths. In development only, the catalog HTTP adapter converts `/api/v1/catalog/assets/*` URLs to same-origin paths so the Vite proxy handles the local self-signed backend; production and external CDN URLs remain untouched. Versioned ASCII manifests contain front/back stills and idle frames; the shared text renderer respects reduced motion and the SVG remains the loading/error fallback.
 
 ## Verification and UI evidence
 

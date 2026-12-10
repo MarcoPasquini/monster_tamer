@@ -10,6 +10,7 @@ data class MonsterSpecies(
     val type: ElementType,
     val description: String,
     val imageKey: String,
+    val asciiArtKey: String,
     val baseStats: SpeciesStats,
     val abilities: List<Ability>,
 ) {
@@ -32,6 +33,12 @@ data class MonsterSpecies(
                 "imageKey",
             )
         }
+        if (!ASCII_ART_KEY_PATTERN.matches(asciiArtKey)) {
+            throw DomainValidationException(
+                "Species asciiArtKey must be a versioned logical asset key matching species/<slug>.ascii.v<version>.json",
+                "asciiArtKey",
+            )
+        }
         if (abilities.isEmpty()) {
             throw DomainValidationException("Species must define at least one ability", "abilities")
         }
@@ -43,6 +50,7 @@ data class MonsterSpecies(
     companion object {
         private val CODE_PATTERN = Regex("^[a-z0-9-]{2,64}$")
         private val IMAGE_KEY_PATTERN = Regex("^species/[a-z0-9-]+\\.(svg|png|webp)$")
+        private val ASCII_ART_KEY_PATTERN = Regex("^species/[a-z0-9-]+\\.ascii\\.v[0-9]+\\.json$")
         private const val MAX_NAME_LENGTH = 100
         private const val MAX_DESCRIPTION_LENGTH = 500
     }
