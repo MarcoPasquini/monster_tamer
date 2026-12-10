@@ -58,11 +58,18 @@ class ServiceClientApiTest {
 
     @Test
     fun `omitted scope uses only the clients registered scopes`() {
-        serviceToken().then().statusCode(200)
-            .body(
-                "scope",
-                equalTo("collection:read collection:write encounter-consequences:apply roster:read"),
-            )
+        val scopes = serviceToken().then().statusCode(200)
+            .extract().path<String>("scope")
+            .split(" ")
+        val registeredScopes = setOf(
+            "collection:read",
+            "collection:write",
+            "encounter-consequences:apply",
+            "roster:read",
+        )
+
+        assertEquals(registeredScopes, scopes.toSet())
+        assertEquals(scopes.size, scopes.toSet().size)
     }
 
     @Test
