@@ -1,4 +1,4 @@
-import type { AuthGateway } from "@/features/auth/application/port/outbound/auth-gateway";
+import type { AuthorizationRedirector } from "@/features/auth/application/port/outbound/authorization-ports";
 import type {
 	AuthorizationTransactionStore,
 	LocalSessionIndicator,
@@ -6,22 +6,23 @@ import type {
 } from "@/features/auth/application/port/outbound/session-store";
 
 interface Dependencies {
-	gateway: AuthGateway;
+	redirector: AuthorizationRedirector;
 	tokens: TokenStore;
 	transactions: AuthorizationTransactionStore;
 	localSession: LocalSessionIndicator;
 }
 
 export function createLogoutAccountUseCase({
-	gateway,
+	redirector,
 	tokens,
 	transactions,
 	localSession,
 }: Dependencies) {
 	return async () => {
-		await gateway.logout(tokens.get()?.refreshToken);
+		const idToken = tokens.get()?.idToken;
 		tokens.clear();
 		transactions.clear();
 		localSession.clear();
+		redirector.logout(idToken);
 	};
 }

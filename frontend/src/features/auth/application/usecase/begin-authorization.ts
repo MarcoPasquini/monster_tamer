@@ -15,9 +15,9 @@ export function createBeginAuthorizationUseCase({
 	transactions,
 	redirector,
 }: Dependencies) {
-	return async (returnTo = "/") => {
+	return async (returnTo = "/", silent = false) => {
 		const transaction = await generator.create(returnTo);
 		transactions.save(transaction);
-		redirector.redirect(transaction);
+		redirector.redirect(transaction, silent);
 	};
 }

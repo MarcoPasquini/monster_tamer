@@ -11,6 +11,7 @@ import type { AuthorizationTransaction } from "@/features/auth/domain/model/auth
 const accountId = "4f2ee126-012e-4ae3-a2ca-1d3c546c84f6";
 const transaction: AuthorizationTransaction = {
 	state: "s".repeat(43),
+	nonce: "n".repeat(43),
 	verifier: "v".repeat(64),
 	challenge: "c".repeat(43),
 	returnTo: "/collection",
@@ -19,8 +20,10 @@ const transaction: AuthorizationTransaction = {
 
 function tokenSet() {
 	const encode = (value: object) => btoa(JSON.stringify(value));
+	const token = `${encode({ alg: "RS256" })}.${encode({ sub: accountId, nonce: transaction.nonce })}.signature`;
 	return {
-		accessToken: `${encode({ alg: "RS256" })}.${encode({ sub: accountId })}.signature`,
+		accessToken: token,
+		idToken: token,
 		refreshToken: "refresh-token",
 		expiresIn: 900,
 		scope: "game:read game:write",
@@ -50,9 +53,6 @@ function setup() {
 		},
 	};
 	const gateway: AuthGateway = {
-		register: async () => ({ id: accountId, username: "field.user" }),
-		login: async () => undefined,
-		logout: async () => undefined,
 		exchangeAuthorizationCode: async () => {
 			exchanges += 1;
 			return tokenSet();
@@ -108,13 +108,13 @@ describe("complete authorization", () => {
 		expect(context.getTransaction()).toEqual(transaction);
 	});
 
-	it("returns to login and clears the stale session marker when IAM requires authentication", async () => {
+	it("returns to login and clears the stale session marker when Keycloak requires authentication", async () => {
 		const context = setup();
 		context.markLocalSession();
 
 		const result = await context.complete({
 			error: "login_required",
-			error_description: "A valid IAM session is required",
+			error_description: "A valid Keycloak session is required",
 			state: transaction.state,
 		});
 

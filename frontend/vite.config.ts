@@ -14,7 +14,11 @@ const config = defineConfig({
 				target: process.env.VITE_DEV_API_TARGET ?? "https://localhost:8443",
 				secure: false,
 			},
-			"/oauth2": {
+			"/realms": {
+				target: process.env.VITE_DEV_API_TARGET ?? "https://localhost:8443",
+				secure: false,
+			},
+			"/resources": {
 				target: process.env.VITE_DEV_API_TARGET ?? "https://localhost:8443",
 				secure: false,
 			},

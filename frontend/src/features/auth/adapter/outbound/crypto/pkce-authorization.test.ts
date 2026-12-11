@@ -8,6 +8,8 @@ describe("PKCE authorization transactions", () => {
 		const second = await generator.create("/collection");
 
 		expect(first.state).toHaveLength(43);
+		expect(first.nonce).toHaveLength(43);
+		expect(first.nonce).not.toBe(first.state);
 		expect(first.verifier).toHaveLength(86);
 		expect(first.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
 		expect(first.challenge).not.toBe(first.verifier);

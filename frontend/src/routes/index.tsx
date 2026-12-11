@@ -1,10 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import {
-	createFileRoute,
-	Link,
-	redirect,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { getAuthErrorMessage } from "@/features/auth/adapter/inbound/react/auth-error-message";
 import { useAuth } from "@/features/auth/adapter/inbound/react/auth-provider";
@@ -21,7 +16,7 @@ export const Route = createFileRoute("/")({
 		}
 
 		if (context.auth.hasLocalSession()) {
-			await context.auth.beginAuthorization("/");
+			await context.auth.beginAuthorization("/", true);
 			return;
 		}
 		throw redirect({ to: "/login", search: { redirect: "/" } });
@@ -31,15 +26,11 @@ export const Route = createFileRoute("/")({
 
 function Home() {
 	const { session, useCases } = useAuth();
-	const navigate = useNavigate();
 	const refreshMutation = useMutation({
 		mutationFn: useCases.refreshAccessToken,
 	});
 	const logoutMutation = useMutation({
 		mutationFn: useCases.logoutAccount,
-		onSuccess: () => {
-			void navigate({ to: "/login", replace: true });
-		},
 	});
 
 	if (!session) {
@@ -47,7 +38,7 @@ function Home() {
 			<main className="flex min-h-svh items-center px-6 sm:px-12">
 				<div>
 					<p className="mb-5 text-[0.625rem] tracking-[0.16em] text-muted-foreground uppercase">
-						Existing IAM session detected
+						Existing Keycloak session detected
 					</p>
 					<h1 className="text-4xl tracking-[-0.06em]">
 						Restoring your field session…

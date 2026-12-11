@@ -12,11 +12,7 @@ function LoginPage() {
 	const search = Route.useSearch();
 	return (
 		<AuthShell mode="login">
-			<LoginForm
-				registered={search.registered}
-				initialUsername={search.username}
-				returnTo={search.redirect}
-			/>
+			<LoginForm returnTo={search.redirect} />
 		</AuthShell>
 	);
 }

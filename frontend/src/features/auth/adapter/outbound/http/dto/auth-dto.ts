@@ -1,15 +1,11 @@
 import { z } from "zod";
 
-export const accountResponseSchema = z.object({
-	id: z.string().uuid(),
-	username: z.string(),
-});
-
 export const tokenResponseSchema = z.object({
 	access_token: z.string().min(1),
 	token_type: z.literal("Bearer"),
 	expires_in: z.number().positive(),
 	refresh_token: z.string().min(1),
+	id_token: z.string().min(1).optional(),
 	scope: z.string(),
 });
 

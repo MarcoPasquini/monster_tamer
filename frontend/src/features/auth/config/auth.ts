@@ -10,10 +10,8 @@ import type { AuthUseCases } from "@/features/auth/application/auth-use-cases";
 import { createBeginAuthorizationUseCase } from "@/features/auth/application/usecase/begin-authorization";
 import { createCompleteAuthorizationUseCase } from "@/features/auth/application/usecase/complete-authorization";
 import { createGetValidSessionUseCase } from "@/features/auth/application/usecase/get-valid-session";
-import { createLoginAccountUseCase } from "@/features/auth/application/usecase/login-account";
 import { createLogoutAccountUseCase } from "@/features/auth/application/usecase/logout-account";
 import { createRefreshAccessTokenUseCase } from "@/features/auth/application/usecase/refresh-access-token";
-import { createRegisterAccountUseCase } from "@/features/auth/application/usecase/register-account";
 
 function normalizeBaseUrl(value: string | undefined) {
 	return value?.replace(/\/$/, "") ?? "";
@@ -21,14 +19,20 @@ function normalizeBaseUrl(value: string | undefined) {
 
 export function createAuthUseCases(): AuthUseCases {
 	const baseUrl = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL);
+	const realm = import.meta.env.VITE_KEYCLOAK_REALM ?? "monster-tamer";
 	const clientId = import.meta.env.VITE_OAUTH_CLIENT_ID ?? "monster-tamer-web";
 	const redirectUri =
 		import.meta.env.VITE_OAUTH_REDIRECT_URI ??
 		`${window.location.origin}/auth/callback`;
-	const scope = import.meta.env.VITE_OAUTH_SCOPE ?? "game:read game:write";
+	const logoutRedirectUri =
+		import.meta.env.VITE_OAUTH_LOGOUT_REDIRECT_URI ??
+		`${window.location.origin}/login`;
+	const scope =
+		import.meta.env.VITE_OAUTH_SCOPE ?? "openid game:read game:write";
 
 	const gateway = createAuthHttpGateway({
 		baseUrl,
+		realm,
 		clientId,
 		redirectUri,
 		scope,
@@ -39,8 +43,10 @@ export function createAuthUseCases(): AuthUseCases {
 	const generator = new PkceAuthorizationTransactionGenerator();
 	const redirector = new BrowserAuthorizationRedirector({
 		baseUrl,
+		realm,
 		clientId,
 		redirectUri,
+		logoutRedirectUri,
 		scope,
 	});
 
@@ -56,12 +62,6 @@ export function createAuthUseCases(): AuthUseCases {
 	});
 
 	return {
-		registerAccount: createRegisterAccountUseCase(gateway),
-		loginAccount: createLoginAccountUseCase({
-			gateway,
-			localSession,
-			beginAuthorization,
-		}),
 		beginAuthorization,
 		completeAuthorization: createCompleteAuthorizationUseCase({
 			gateway,
@@ -71,7 +71,7 @@ export function createAuthUseCases(): AuthUseCases {
 		}),
 		refreshAccessToken,
 		logoutAccount: createLogoutAccountUseCase({
-			gateway,
+			redirector,
 			tokens,
 			transactions,
 			localSession,

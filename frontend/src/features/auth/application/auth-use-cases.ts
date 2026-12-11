@@ -1,10 +1,5 @@
 import type { AuthSession } from "@/features/auth/domain/model/auth-session";
 import type { AuthorizationCallback } from "@/features/auth/domain/model/authorization";
-import type {
-	Account,
-	LoginCommand,
-	RegisterAccountCommand,
-} from "@/features/auth/domain/model/credentials";
 
 export type AuthorizationCompletion =
 	| {
@@ -18,9 +13,7 @@ export type AuthorizationCompletion =
 	  };
 
 export interface AuthUseCases {
-	registerAccount(command: RegisterAccountCommand): Promise<Account>;
-	loginAccount(command: LoginCommand, returnTo?: string): Promise<void>;
-	beginAuthorization(returnTo?: string): Promise<void>;
+	beginAuthorization(returnTo?: string, silent?: boolean): Promise<void>;
 	completeAuthorization(
 		callback: AuthorizationCallback,
 	): Promise<AuthorizationCompletion>;

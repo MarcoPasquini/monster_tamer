@@ -10,6 +10,7 @@ const internalPathSchema = z
 
 export const authorizationTransactionSchema = z.object({
 	state: z.string().min(43).max(128),
+	nonce: z.string().min(43).max(128),
 	verifier: z.string().min(43).max(128),
 	challenge: z.string().length(43),
 	returnTo: internalPathSchema,
