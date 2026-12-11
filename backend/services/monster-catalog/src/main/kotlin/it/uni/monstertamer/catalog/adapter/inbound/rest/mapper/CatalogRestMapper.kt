@@ -24,6 +24,7 @@ object CatalogRestMapper {
         type = result.type.name,
         description = result.description,
         imageUrl = resolveAssetUrl(assetsBaseUrl, result.imageKey),
+        asciiArtUrl = resolveAssetUrl(assetsBaseUrl, result.asciiArtKey),
         baseStats = SpeciesStatsResponse(
             hp = result.baseStats.hp,
             attack = result.baseStats.attack,

@@ -1,0 +1,27 @@
+meta {
+  name: 14 - Get active encounter for reconnection
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/v1/encounters/active
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("active encounter is returned for safe reconnection", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().active).to.equal(true);
+    expect(res.getBody().encounter.encounterId).to.equal(bru.getVar("encounterId"));
+  });
+}
+
+settings {
+  encodeUrl: true
+}

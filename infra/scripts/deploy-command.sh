@@ -58,6 +58,15 @@ case "$action" in
             collection-truststore-password
             collection-team-client-secret
             collection-team-client-secret-hash
+            encounter-db-password
+            encounter-tls-keystore.p12
+            encounter-tls-keystore-password
+            encounter-tls-cert.pem
+            encounter-truststore.p12
+            encounter-truststore-password
+            rabbitmq-password
+            rabbitmq-tls-cert.pem
+            rabbitmq-tls-key.pem
             bff-tls-keystore.p12
             bff-tls-keystore-password
             bff-tls-cert.pem
@@ -95,6 +104,11 @@ case "$action" in
         docker compose pull iam monster-catalog collection-team game-bff frontend
         docker compose up --detach --wait postgres
         docker compose up --force-recreate --no-deps --exit-code-from postgres-init postgres-init
+        export ENCOUNTER_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-encounter-service"
+        export GAME_BFF_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-game-bff"
+        export FRONTEND_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-frontend"
+        docker login ghcr.io --username "$registry_actor" --password-stdin
+        docker compose pull iam monster-catalog encounter game-bff frontend
         docker compose up --detach --wait --remove-orphans
         docker compose ps
         ;;

@@ -15,13 +15,13 @@ class CatalogAssetResource {
     @GET
     @Path("/species/{fileName}")
     fun getSpeciesAsset(
-        @Parameter(description = "Static species asset file name", required = true)
+        @Parameter(description = "Static species sprite or versioned ASCII manifest file name", required = true)
         @PathParam("fileName") fileName: String,
     ): Response {
         val normalized = fileName.trim()
         if (!ASSET_FILE_PATTERN.matches(normalized)) {
             throw DomainValidationException(
-                "Asset fileName must match ^[a-z0-9-]+\\.(svg|png|webp)$",
+                "Asset fileName must be an SVG, PNG, WebP, or versioned ASCII JSON species asset",
                 "fileName",
             )
         }
@@ -37,13 +37,14 @@ class CatalogAssetResource {
     }
 
     companion object {
-        private val ASSET_FILE_PATTERN = Regex("^[a-z0-9-]+\\.(svg|png|webp)$")
+        private val ASSET_FILE_PATTERN = Regex("^[a-z0-9-]+(?:(?:\\.(?:svg|png|webp))|(?:\\.ascii\\.v[0-9]+\\.json))$")
         private const val IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
-        private fun mediaTypeFor(fileName: String): String = when (fileName.substringAfterLast('.')) {
-            "svg" -> "image/svg+xml"
-            "png" -> "image/png"
-            "webp" -> "image/webp"
+        private fun mediaTypeFor(fileName: String): String = when {
+            fileName.endsWith(".svg") -> "image/svg+xml"
+            fileName.endsWith(".png") -> "image/png"
+            fileName.endsWith(".webp") -> "image/webp"
+            fileName.endsWith(".json") -> "application/json"
             else -> "application/octet-stream"
         }
     }

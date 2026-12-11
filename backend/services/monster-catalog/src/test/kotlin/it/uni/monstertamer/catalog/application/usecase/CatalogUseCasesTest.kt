@@ -48,6 +48,7 @@ class CatalogUseCasesTest {
         type = ElementType.FIRE,
         description = "Ember fox.",
         imageKey = "species/pyrokit.svg",
+        asciiArtKey = "species/pyrokit.ascii.v1.json",
         baseStats = SpeciesStats(hp = 95, attack = 26, speed = 24),
         abilities = listOf(emberClaw),
     )
@@ -58,6 +59,7 @@ class CatalogUseCasesTest {
         type = ElementType.WATER,
         description = "Tide otter.",
         imageKey = "species/aquafin.svg",
+        asciiArtKey = "species/aquafin.ascii.v1.json",
         baseStats = SpeciesStats(hp = 105, attack = 22, speed = 23),
         abilities = listOf(aquaJet),
     )

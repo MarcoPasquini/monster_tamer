@@ -19,6 +19,7 @@
         <module>services/iam</module>
         <module>services/monster-catalog</module>
         <module>services/collection-team</module>
+        <module>services/encounter</module>
         <module>game-bff</module>
     </modules>
 

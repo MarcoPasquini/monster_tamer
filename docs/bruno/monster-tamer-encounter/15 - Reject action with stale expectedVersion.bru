@@ -1,0 +1,43 @@
+meta {
+  name: 15 - Reject action with stale expectedVersion
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/v1/encounters/{{encounterId}}/actions
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "commandId": "{{staleCommandId}}",
+    "expectedVersion": 999,
+    "type": "FLIGHT"
+  }
+}
+
+script:pre-request {
+  const crypto = require("crypto");
+  bru.setVar("staleCommandId", crypto.randomUUID());
+}
+
+tests {
+  test("stale expectedVersion returns 409 ENCOUNTER_VERSION_CONFLICT", function () {
+    expect(res.getStatus()).to.equal(409);
+    expect(res.getBody().code).to.equal("ENCOUNTER_VERSION_CONFLICT");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

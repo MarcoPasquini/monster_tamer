@@ -2,8 +2,8 @@
 
 ## Pipeline behavior
 
-- **CI** runs on every push and pull request. It checks the backend with Detekt and Maven `verify`, the frontend with Biome, TypeScript, Bun tests and a production build, and the infrastructure with ShellCheck, Hadolint and Compose validation. A disposable full-stack smoke test covers HTTPS, OAuth, the API gateway and the frontend, and `./infra/scripts/test-postgres-upgrade.sh` verifies in-place PostgreSQL volume upgrades, Flyway migration, idempotent provisioning, and database password rotation.
-- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The application images are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server pulls the commit-tagged images, runs `postgres-init` to converge database roles/schemas idempotently, and recreates changed containers.
+- **CI** runs on every push and pull request. It checks the backend with Detekt and Maven `verify`, the frontend with Biome, TypeScript, Bun tests and a production build, and the infrastructure with ShellCheck, Hadolint and Compose validation. A disposable PostgreSQL test provisions a pre-Encounter volume and repeats provisioning to verify upgrade safety and idempotency. A disposable full-stack smoke test also covers HTTPS, OAuth, the API gateway and the frontend.
+- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The three application images are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server pulls the commit-tagged images and recreates changed containers.
 
 The CD workflow uses the `production` GitHub environment. Optional environment protection rules can require approval before deployment.
 
@@ -121,7 +121,7 @@ GHCR authentication uses the workflow's `GITHUB_TOKEN`; no long-lived registry P
 
 ## Deployment and recovery
 
-A normal deployment requires no server command: merge or push the tested commit to `master`. CD uploads the exact Compose and `infra` files from that commit, pulls images tagged with its full SHA, runs `postgres-init` (`infra/postgres/provision-databases.sh`) to provision any newly added service roles/schemas or rotated database passwords on the existing `postgres-data` volume, and waits for container health checks.
+A normal deployment requires no server command: merge or push the tested commit to `master`. CD uploads the exact Compose and `infra` files from that commit, pulls images tagged with its full SHA, and waits for container health checks. On every startup, including upgrades with an existing `postgres-data` volume, PostgreSQL runs the idempotent role/schema provisioning scripts before reporting healthy; dependent services wait for that health check.
 
 To roll back, set the image variables to the GHCR image names and `IMAGE_TAG` to a previously published commit SHA, then run:
 

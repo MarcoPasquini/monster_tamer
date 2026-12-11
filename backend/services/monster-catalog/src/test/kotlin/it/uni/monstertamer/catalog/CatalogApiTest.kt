@@ -53,6 +53,26 @@ class CatalogApiTest {
                 .body(containsString("<svg"))
         }
 
+        val asciiArtUrls = allResponse.jsonPath().getList<String>("species.asciiArtUrl")
+        asciiArtUrls.forEach { asciiArtUrl ->
+            assertTrue(
+                ASCII_ART_URL_PATTERN.matches(asciiArtUrl),
+                "Expected full versioned ASCII art link, got $asciiArtUrl",
+            )
+            given()
+                .`when`().get(asciiArtUrl)
+                .then()
+                .statusCode(200)
+                .contentType(containsString("application/json"))
+                .header("Cache-Control", containsString("immutable"))
+                .body("schemaVersion", equalTo(1))
+                .body("views.front.size()", equalTo(7))
+                .body("views.back.size()", equalTo(7))
+                .body("animations.idle.frames", hasSize<Any>(2))
+                .body("animations.idle.frames[0].front", hasSize<Any>(7))
+                .body("animations.idle.frames[0].back", hasSize<Any>(7))
+        }
+
         given()
             .header("Authorization", "Bearer $token")
             .queryParam("type", "FIRE")
@@ -89,6 +109,7 @@ class CatalogApiTest {
             .body("code", equalTo("pyrokit"))
             .body("type", equalTo("FIRE"))
             .body("imageUrl", endsWith("/api/v1/catalog/assets/species/pyrokit.svg"))
+            .body("asciiArtUrl", endsWith("/api/v1/catalog/assets/species/pyrokit.ascii.v1.json"))
     }
 
     @Test
@@ -100,6 +121,15 @@ class CatalogApiTest {
             .contentType(containsString("image/svg+xml"))
             .header("Cache-Control", equalTo("public, max-age=31536000, immutable"))
             .body(containsString("<svg"))
+
+        given()
+            .`when`().get("/api/v1/catalog/assets/species/pyrokit.ascii.v1.json")
+            .then()
+            .statusCode(200)
+            .contentType(containsString("application/json"))
+            .header("Cache-Control", equalTo("public, max-age=31536000, immutable"))
+            .body("schemaVersion", equalTo(1))
+            .body("animations.idle.frames", hasSize<Any>(2))
 
         given()
             .`when`().get("/api/v1/catalog/assets/species/INVALID_NAME.txt")
@@ -421,5 +451,8 @@ class CatalogApiTest {
 
     companion object {
         private val IMAGE_URL_PATTERN = Regex("^https?://[^/]+/api/v1/catalog/assets/species/[a-z0-9-]+\\.svg$")
+        private val ASCII_ART_URL_PATTERN = Regex(
+            "^https?://[^/]+/api/v1/catalog/assets/species/[a-z0-9-]+\\.ascii\\.v[0-9]+\\.json$",
+        )
     }
 }

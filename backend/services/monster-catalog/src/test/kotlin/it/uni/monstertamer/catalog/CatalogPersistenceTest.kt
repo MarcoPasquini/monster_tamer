@@ -41,6 +41,7 @@ class CatalogPersistenceTest {
         species.forEach { entry ->
             assertTrue(entry.abilities.size == 4, "Expected 4 abilities for ${entry.code}")
             assertEquals("species/${entry.code}.svg", entry.imageKey)
+            assertEquals("species/${entry.code}.ascii.v1.json", entry.asciiArtKey)
         }
 
         val abilities = abilityRepository.findAll()
@@ -81,33 +82,41 @@ class CatalogPersistenceTest {
         assertConstraintFailure(
             """
             INSERT INTO monster_catalog.monster_species
-                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
+                (id, code, name, element_type, description, image_key, ascii_art_key, base_hp, base_attack, base_speed)
             VALUES
-                ('${UUID.randomUUID()}', 'bad-image', 'Bad Image', 'FIRE', 'Desc', 'https://evil.test/a.png', 50, 10, 10)
+                ('${UUID.randomUUID()}', 'bad-image', 'Bad Image', 'FIRE', 'Desc', 'https://evil.test/a.png', 'species/bad-image.ascii.v1.json', 50, 10, 10)
             """.trimIndent(),
         )
         assertConstraintFailure(
             """
             INSERT INTO monster_catalog.monster_species
-                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
+                (id, code, name, element_type, description, image_key, ascii_art_key, base_hp, base_attack, base_speed)
             VALUES
-                ('${UUID.randomUUID()}', 'leading-slash', 'Leading Slash', 'FIRE', 'Desc', '/species/pyrokit.svg', 50, 10, 10)
+                ('${UUID.randomUUID()}', 'leading-slash', 'Leading Slash', 'FIRE', 'Desc', '/species/pyrokit.svg', 'species/leading-slash.ascii.v1.json', 50, 10, 10)
             """.trimIndent(),
         )
         assertConstraintFailure(
             """
             INSERT INTO monster_catalog.monster_species
-                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
+                (id, code, name, element_type, description, image_key, ascii_art_key, base_hp, base_attack, base_speed)
             VALUES
-                ('${UUID.randomUUID()}', 'zero-hp', 'Zero HP', 'FIRE', 'Desc', 'species/pyrokit.svg', 0, 10, 10)
+                ('${UUID.randomUUID()}', 'bad-ascii', 'Bad ASCII', 'FIRE', 'Desc', 'species/bad-ascii.svg', 'species/bad-ascii.json', 50, 10, 10)
             """.trimIndent(),
         )
         assertConstraintFailure(
             """
             INSERT INTO monster_catalog.monster_species
-                (id, code, name, element_type, description, image_key, base_hp, base_attack, base_speed)
+                (id, code, name, element_type, description, image_key, ascii_art_key, base_hp, base_attack, base_speed)
             VALUES
-                ('${UUID.randomUUID()}', 'pyrokit', 'Duplicate Code', 'FIRE', 'Desc', 'species/pyrokit.svg', 80, 10, 10)
+                ('${UUID.randomUUID()}', 'zero-hp', 'Zero HP', 'FIRE', 'Desc', 'species/pyrokit.svg', 'species/zero-hp.ascii.v1.json', 0, 10, 10)
+            """.trimIndent(),
+        )
+        assertConstraintFailure(
+            """
+            INSERT INTO monster_catalog.monster_species
+                (id, code, name, element_type, description, image_key, ascii_art_key, base_hp, base_attack, base_speed)
+            VALUES
+                ('${UUID.randomUUID()}', 'pyrokit', 'Duplicate Code', 'FIRE', 'Desc', 'species/pyrokit.svg', 'species/duplicate-code.ascii.v1.json', 80, 10, 10)
             """.trimIndent(),
         )
         assertConstraintFailure(

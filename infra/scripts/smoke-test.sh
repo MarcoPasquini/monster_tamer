@@ -88,6 +88,15 @@ actual_url = pyrokit["imageUrl"]
 assert actual_url == expected_url, f"Expected {expected_url}, got {actual_url}"
 print(actual_url)
 ' "$BASE_URL" < "$TEMP_DIR/species.json")"
+pyrokit_ascii_art_url="$(python3 -c '
+import json, sys
+base_url = sys.argv[1].rstrip("/")
+pyrokit = next(s for s in json.load(sys.stdin)["species"] if s["code"] == "pyrokit")
+expected_url = f"{base_url}/api/v1/catalog/assets/species/pyrokit.ascii.v1.json"
+actual_url = pyrokit["asciiArtUrl"]
+assert actual_url == expected_url, f"Expected {expected_url}, got {actual_url}"
+print(actual_url)
+' "$BASE_URL" < "$TEMP_DIR/species.json")"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
@@ -211,6 +220,38 @@ sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert 
 [[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }
 grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Catalog species image is not SVG" >&2; exit 1; }
 
+ascii_art_status="$(curl -sS -o "$TEMP_DIR/pyrokit.ascii.v1.json" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_ascii_art_url")"
+[[ "$ascii_art_status" == "200" ]] || { echo "Catalog species ASCII art failed with status $ascii_art_status" >&2; exit 1; }
+python3 -c '
+import json, sys
+art = json.load(sys.stdin)
+assert art["schemaVersion"] == 1
+assert art["views"]["front"] and art["views"]["back"]
+frames = art["animations"]["idle"]["frames"]
+assert len(frames) == 2
+assert all(frame["front"] and frame["back"] for frame in frames)
+' < "$TEMP_DIR/pyrokit.ascii.v1.json"
+
+encounter_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/encounters/active")"
+[[ "$encounter_unauth_status" == "401" ]] || { echo "Unauthenticated encounter route did not return 401" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/encounters/active" > "$TEMP_DIR/encounter-active.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["active"] is False' < "$TEMP_DIR/encounter-active.json"
+
+encounter_bad_id_status="$(curl -sS -o "$TEMP_DIR/encounter-bad-id.json" -w '%{http_code}' --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" "$BASE_URL/api/v1/encounters/not-a-uuid")"
+[[ "$encounter_bad_id_status" == "400" && "$(json_field code < "$TEMP_DIR/encounter-bad-id.json")" == "VALIDATION_FAILED" ]] || {
+    echo "Invalid encounter UUID did not return 400 VALIDATION_FAILED" >&2
+    exit 1
+}
+
+encounter_missing_idem_status="$(curl -sS -o "$TEMP_DIR/encounter-no-idem.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' -d '{"optionGenerationId":"11111111-1111-4111-8111-111111111111"}' "$BASE_URL/api/v1/encounters")"
+[[ "$encounter_missing_idem_status" == "400" && "$(json_field code < "$TEMP_DIR/encounter-no-idem.json")" == "MISSING_IDEMPOTENCY_KEY" ]] || {
+    echo "Encounter start without Idempotency-Key did not return 400 MISSING_IDEMPOTENCY_KEY" >&2
+    exit 1
+}
+
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode 'grant_type=refresh_token' \
@@ -219,6 +260,13 @@ curl -sS --fail-with-body --cacert "$CA_CERT" \
     --data-urlencode 'scope=game:read' \
     "$BASE_URL/oauth2/token" > "$TEMP_DIR/refreshed.json"
 [[ "$(json_field scope < "$TEMP_DIR/refreshed.json")" == "game:read" ]] || { echo "Refresh scope narrowing failed" >&2; exit 1; }
+readonly_token="$(json_field access_token < "$TEMP_DIR/refreshed.json")"
+
+encounter_scope_status="$(curl -sS -o "$TEMP_DIR/encounter-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $readonly_token" "$BASE_URL/api/v1/encounters/options")"
+[[ "$encounter_scope_status" == "403" && "$(json_field code < "$TEMP_DIR/encounter-scope.json")" == "INSUFFICIENT_SCOPE" ]] || {
+    echo "Encounter POST with read-only scope did not return 403 INSUFFICIENT_SCOPE" >&2
+    exit 1
+}
 
 replay_status="$(curl -sS -o "$TEMP_DIR/replay.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H 'Content-Type: application/x-www-form-urlencoded' \

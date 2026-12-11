@@ -336,17 +336,17 @@
 > **Come** giocatore, **voglio** visualizzare gli incontri disponibili e le loro caratteristiche, **in modo da** poter scegliere una sfida adatta.
 >
 > ### Criteri di accettazione:
->  **Caso 1**: Generazione delle opzioni di incontro.
+>  **Caso 1**: Generazione dell'opzione di incontro.
 > 
-> **Dato che** il giocatore si trova nella fase di preparazione con una squadra valida, **quando** accede alla selezione dell'incontro, **allora** il sistema mostra esattamente 3 mostri avversari generati casualmente.
+> **Dato che** il giocatore si trova nella fase di preparazione con una squadra valida, **quando** accede alla selezione dell'incontro, **allora** il sistema mostra esattamente 1 mostro avversario generato casualmente (vincolato fino all'avvio dello scontro per impedire reroll gratuiti della specie o della difficoltà).
 > 
 > **Caso 2**: Visualizzazione delle caratteristiche avversarie.
 > 
-> **Dato** che i 3 mostri avversari sono stati generati, **quando** il giocatore li consulta, **allora** per ciascuno sono visibili tipo, statistiche e livello.
+> **Dato** che il mostro avversario è stato generato, **quando** il giocatore lo consulta, **allora** sono visibili specie, immagine, tipo, abilità, statistiche scalate, livello e soglia di difficoltà (`threshold`).
 >
 > **Caso 3**: Calcolo del livello avversario.
 > 
-> **Dato che** la squadra del giocatore ha dei livelli specifici, **quando** vengono generati i 3 avversari, **allora** il livello di ciascun avversario è coerente con la media 1-armonica dei livelli della squadra più una soglia (threshold) nel range previsto.
+> **Dato che** la squadra del giocatore ha dei livelli specifici, **quando** viene generato l'avversario, **allora** il suo livello è coerente con la media 1-armonica arrotondata (`HALF_UP`) dei livelli della squadra più una soglia (`threshold`) nel range configurato (`[0..+2]`, con livello limitato a `1..100`).
 >
 > **Dipendenze**: US-16
 
@@ -359,7 +359,7 @@
 > 
 > **Caso 1**: Avvio con successo.
 > 
-> **Dato che** il giocatore ha una squadra valida e ha selezionato 1 dei 3 mostri avversari, **quando** clicca su "Avvia incontro", **allora** si apre la schermata di scontro 1 contro 1 contro il mostro scelto.
+> **Dato che** il giocatore ha una squadra valida e ha consultato l'avversario proposto, **quando** clicca su "Avvia incontro", **allora** si apre la schermata di scontro 1 contro 1 contro il mostro generato.
 > 
 > **Caso 2**: Blocco avvio con squadra non valida.
 > 
@@ -642,7 +642,7 @@
 >
 > **Caso 3**: Preparazione della squadra e dell'incontro.
 >
-> **Dato che** il giocatore si trova nella fase di preparazione, **quando** visualizza la collezione e le opzioni disponibili, **allora** l'interfaccia mostra le informazioni necessarie per scegliere la squadra, curare o potenziare i mostri e selezionare uno dei tre avversari proposti.
+> **Dato che** il giocatore si trova nella fase di preparazione, **quando** visualizza la collezione e l'incontro disponibile, **allora** l'interfaccia mostra le informazioni necessarie per scegliere la squadra, curare o potenziare i mostri e consultare l'avversario proposto prima di avviare lo scontro.
 >
 > **Caso 4**: Azioni durante lo scontro.
 >

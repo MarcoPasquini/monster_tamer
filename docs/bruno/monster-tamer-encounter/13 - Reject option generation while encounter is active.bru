@@ -1,0 +1,26 @@
+meta {
+  name: 13 - Reject option generation while encounter is active
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/encounters/options
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("cannot generate options while an encounter is ACTIVE", function () {
+    expect(res.getStatus()).to.equal(409);
+    expect(res.getBody().code).to.equal("ACTIVE_ENCOUNTER_EXISTS");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

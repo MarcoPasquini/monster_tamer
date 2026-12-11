@@ -1,0 +1,29 @@
+meta {
+  name: 17 - List persisted encounter actions
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/api/v1/encounters/{{encounterId}}/actions
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("persisted action history is returned in sequence order", function () {
+    expect(res.getStatus()).to.equal(200);
+    const body = res.getBody();
+    expect(body.encounterId).to.equal(bru.getVar("encounterId"));
+    expect(body.actions).to.be.an("array").with.length.greaterThan(0);
+    expect(body.actions[0].sequenceNumber).to.equal(1);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

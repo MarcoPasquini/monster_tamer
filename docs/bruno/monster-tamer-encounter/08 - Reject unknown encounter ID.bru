@@ -1,0 +1,26 @@
+meta {
+  name: 08 - Reject unknown encounter ID
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/encounters/11111111-1111-4111-8111-999999999999
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("unknown encounter UUID returns 404 ENCOUNTER_NOT_FOUND", function () {
+    expect(res.getStatus()).to.equal(404);
+    expect(res.getBody().code).to.equal("ENCOUNTER_NOT_FOUND");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

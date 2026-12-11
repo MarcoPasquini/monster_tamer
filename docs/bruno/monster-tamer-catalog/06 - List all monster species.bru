@@ -19,16 +19,18 @@ script:post-response {
     const first = res.getBody().species[0];
     bru.setVar("firstSpeciesId", first.id);
     bru.setVar("firstImageUrl", first.imageUrl);
+    bru.setVar("firstAsciiArtUrl", first.asciiArtUrl);
     bru.setVar("firstAbilityId", first.abilities[0].id);
   }
 }
 
 tests {
-  test("all 12 monster species are returned with resolved image URLs and abilities", function () {
+  test("all 12 monster species are returned with resolved asset URLs and abilities", function () {
     expect(res.getStatus()).to.equal(200);
     const body = res.getBody();
     expect(body.species).to.be.an("array").with.lengthOf(12);
     expect(body.species[0].imageUrl).to.match(/^https?:\/\/[^/]+\/api\/v1\/catalog\/assets\/species\/[a-z0-9-]+\.svg$/);
+    expect(body.species[0].asciiArtUrl).to.match(/^https?:\/\/[^/]+\/api\/v1\/catalog\/assets\/species\/[a-z0-9-]+\.ascii\.v[0-9]+\.json$/);
     expect(body.species[0].baseStats.hp).to.be.greaterThan(0);
     expect(body.species[0].abilities).to.be.an("array").with.lengthOf(4);
   });
