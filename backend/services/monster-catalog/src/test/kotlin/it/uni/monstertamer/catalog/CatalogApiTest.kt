@@ -413,7 +413,7 @@ class CatalogApiTest {
     }
 
     private fun token(
-        issuer: String = "https://iam.test",
+        issuer: String = "https://keycloak.test/realms/monster-tamer",
         subject: String = UUID.randomUUID().toString(),
         clientId: String = "monster-tamer-web",
         audience: String = "monster-tamer-api",
@@ -421,7 +421,7 @@ class CatalogApiTest {
         scope: String = "game:read game:write",
     ): String {
         val now = Instant.now()
-        val header = base64("""{"alg":"RS256","typ":"at+jwt"}""")
+        val header = base64("""{"alg":"RS256","typ":"at+jwt","kid":"test-key"}""")
         val payload = base64(
             """{"iss":"$issuer","sub":"$subject","aud":["$audience"],"client_id":"$clientId","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
         )

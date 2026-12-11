@@ -78,13 +78,13 @@ class BffApiTest {
     }
 
     private fun token(
-        issuer: String = "https://iam.test",
+        issuer: String = "https://keycloak.test/realms/monster-tamer",
         audience: String = "monster-tamer-api",
         expiresAt: Instant = Instant.now().plusSeconds(300),
         scope: String = "game:read game:write",
     ): String {
         val now = Instant.now()
-        val header = base64("""{"alg":"RS256","typ":"at+jwt"}""")
+        val header = base64("""{"alg":"RS256","typ":"at+jwt","kid":"test-key"}""")
         val payload = base64(
             """{"iss":"$issuer","sub":"${UUID.randomUUID()}","aud":["$audience"],"client_id":"monster-tamer-web","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
         )

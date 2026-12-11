@@ -9,9 +9,10 @@ class CatalogTestProfile : QuarkusTestProfile {
         ensureTestKeys()
         val testPort = System.getProperty("quarkus.http.test-port", "8081")
         return mapOf(
-            "mp.jwt.verify.publickey" to System.getProperty(PUBLIC_KEY_PROPERTY),
-            "mp.jwt.verify.issuer" to "https://iam.test",
-            "mp.jwt.verify.audiences" to "monster-tamer-api,monster-catalog-internal",
+            "quarkus.keycloak.devservices.enabled" to "false",
+            "quarkus.oidc.public-key" to System.getProperty(PUBLIC_KEY_PROPERTY),
+            "quarkus.oidc.token.issuer" to "https://keycloak.test/realms/monster-tamer",
+            "quarkus.oidc.token.audience" to "monster-tamer-api,monster-catalog-internal",
             "catalog.assets.base-url" to "http://localhost:$testPort/api/v1/catalog/assets",
         )
     }
@@ -24,7 +25,7 @@ class CatalogTestProfile : QuarkusTestProfile {
             synchronized(System::class.java) {
                 if (System.getProperty(PUBLIC_KEY_PROPERTY) == null || System.getProperty(PRIVATE_KEY_PROPERTY) == null) {
                     val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair()
-                    System.setProperty(PUBLIC_KEY_PROPERTY, pem("PUBLIC KEY", keyPair.public.encoded))
+                    System.setProperty(PUBLIC_KEY_PROPERTY, Base64.getEncoder().encodeToString(keyPair.public.encoded))
                     System.setProperty(PRIVATE_KEY_PROPERTY, pem("PRIVATE KEY", keyPair.private.encoded))
                 }
             }

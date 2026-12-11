@@ -67,9 +67,9 @@ class CatalogPackagedIT {
     private fun signedToken(): String {
         val now = Instant.now()
         val exp = now.plusSeconds(300)
-        val header = base64("""{"alg":"RS256","typ":"at+jwt"}""")
+        val header = base64("""{"alg":"RS256","typ":"at+jwt","kid":"test-key"}""")
         val payload = base64(
-            """{"iss":"https://iam.test","sub":"${UUID.randomUUID()}","aud":["monster-tamer-api"],"client_id":"monster-tamer-web","scope":"game:read","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${exp.epochSecond},"jti":"${UUID.randomUUID()}"}""",
+            """{"iss":"https://keycloak.test/realms/monster-tamer","sub":"${UUID.randomUUID()}","aud":["monster-tamer-api"],"client_id":"monster-tamer-web","scope":"game:read","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${exp.epochSecond},"jti":"${UUID.randomUUID()}"}""",
         )
         val encoded = System.getProperty(CatalogTestProfile.PRIVATE_KEY_PROPERTY)
             .replace("-----BEGIN PRIVATE KEY-----", "")

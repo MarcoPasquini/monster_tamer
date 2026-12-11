@@ -18,9 +18,10 @@ class ServiceAuthTestProfile : QuarkusTestProfile {
             }
         }
         return mapOf(
-            "mp.jwt.verify.publickey" to System.getProperty("service-auth.test.public-key"),
-            "mp.jwt.verify.issuer" to "https://iam.test",
-            "mp.jwt.verify.audiences" to "monster-tamer-api,collection-team-internal,other-internal",
+            "quarkus.keycloak.devservices.enabled" to "false",
+            "quarkus.oidc.public-key" to System.getProperty("service-auth.test.public-key"),
+            "quarkus.oidc.token.issuer" to "https://keycloak.test/realms/monster-tamer",
+            "quarkus.oidc.token.audience" to "monster-tamer-api,collection-team-internal,other-internal",
             "quarkus.oidc-client.auth-server-url" to "http://localhost:8081",
             "quarkus.oidc-client.discovery-enabled" to "false",
             "quarkus.oidc-client.token-path" to "/test/oauth/token",
@@ -34,7 +35,7 @@ class ServiceAuthTestProfile : QuarkusTestProfile {
 
     companion object {
         private val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair()
-        private val publicKeyPem = pem("PUBLIC KEY", keyPair.public.encoded)
+        private val publicKeyPem = Base64.getEncoder().encodeToString(keyPair.public.encoded)
         private val privateKeyPem = pem("PRIVATE KEY", keyPair.private.encoded)
 
         private fun pem(type: String, encoded: ByteArray): String = "-----BEGIN $type-----\n" +
@@ -47,16 +48,16 @@ object ServiceAuthTestTokens {
     const val CLIENT_SECRET = "test-only-service-client-secret"
 
     fun token(
-        subject: String = "economy-progression",
-        clientId: String = subject,
+        subject: String = UUID.randomUUID().toString(),
+        clientId: String = "economy-progression",
         audience: String = "collection-team-internal",
         scope: String = "encounter-consequences:apply",
         expiresAt: Instant = Instant.now().plusSeconds(300),
     ): String {
         val now = Instant.now()
-        val header = base64("""{"alg":"RS256","typ":"at+jwt"}""")
+        val header = base64("""{"alg":"RS256","typ":"at+jwt","kid":"test-key"}""")
         val payload = base64(
-            """{"iss":"https://iam.test","sub":"$subject","aud":["$audience"],"client_id":"$clientId","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
+            """{"iss":"https://keycloak.test/realms/monster-tamer","sub":"$subject","aud":["$audience"],"client_id":"$clientId","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
         )
         val input = "$header.$payload"
         val signature = Signature.getInstance("SHA256withRSA").apply {
