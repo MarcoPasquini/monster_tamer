@@ -50,7 +50,12 @@ export function createCompleteAuthorizationUseCase({
 		}
 
 		transactions.clear();
-		if (callback.error === "login_required") {
+		if (
+			callback.error &&
+			["login_required", "interaction_required", "consent_required"].includes(
+				callback.error,
+			)
+		) {
 			tokens.clear();
 			localSession.clear();
 			return {
@@ -75,7 +80,7 @@ export function createCompleteAuthorizationUseCase({
 			callback.code,
 			transaction.verifier,
 		);
-		const session = createAuthSession(tokenSet);
+		const session = createAuthSession(tokenSet, Date.now(), transaction.nonce);
 		tokens.save(session);
 		localSession.mark();
 

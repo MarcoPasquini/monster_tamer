@@ -5,7 +5,7 @@ import type {
 import { authorizationTransactionSchema } from "@/features/auth/domain/model/authorization";
 
 const TRANSACTION_KEY = "monster-tamer.auth.transaction";
-const LOCAL_SESSION_KEY = "monster-tamer.iam-session";
+const LOCAL_SESSION_KEY = "monster-tamer.keycloak-session";
 
 export class BrowserAuthorizationTransactionStore
 	implements AuthorizationTransactionStore

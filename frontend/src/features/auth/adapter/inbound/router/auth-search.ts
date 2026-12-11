@@ -8,8 +8,6 @@ const redirectSchema = z
 	.catch(undefined);
 
 export const loginSearchSchema = z.object({
-	registered: z.boolean().optional().catch(false),
-	username: z.string().optional().catch(undefined),
 	redirect: redirectSchema,
 });
 

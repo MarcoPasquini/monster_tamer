@@ -5,5 +5,6 @@ export interface AuthorizationTransactionGenerator {
 }
 
 export interface AuthorizationRedirector {
-	redirect(transaction: AuthorizationTransaction): void;
+	redirect(transaction: AuthorizationTransaction, silent?: boolean): void;
+	logout(idToken?: string): void;
 }

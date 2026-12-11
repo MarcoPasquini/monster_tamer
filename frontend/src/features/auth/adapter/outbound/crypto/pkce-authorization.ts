@@ -28,6 +28,7 @@ export class PkceAuthorizationTransactionGenerator
 		);
 		return authorizationTransactionSchema.parse({
 			state: randomValue(32),
+			nonce: randomValue(32),
 			verifier,
 			challenge: base64Url(new Uint8Array(digest)),
 			returnTo,

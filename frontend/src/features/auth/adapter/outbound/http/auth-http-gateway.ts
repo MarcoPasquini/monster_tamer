@@ -1,20 +1,15 @@
-import {
-	accountResponseSchema,
-	tokenResponseSchema,
-} from "@/features/auth/adapter/outbound/http/dto/auth-dto";
+import { tokenResponseSchema } from "@/features/auth/adapter/outbound/http/dto/auth-dto";
 import {
 	authRequest,
 	type Fetcher,
 } from "@/features/auth/adapter/outbound/http/http-client";
 import type { AuthGateway } from "@/features/auth/application/port/outbound/auth-gateway";
+import { AuthError } from "@/features/auth/domain/exception/auth-error";
 import type { TokenSet } from "@/features/auth/domain/model/auth-session";
-import type {
-	LoginCommand,
-	RegisterAccountCommand,
-} from "@/features/auth/domain/model/credentials";
 
 interface Config {
 	baseUrl: string;
+	realm: string;
 	clientId: string;
 	redirectUri: string;
 	scope: string;
@@ -23,52 +18,35 @@ interface Config {
 
 export function createAuthHttpGateway(config: Config): AuthGateway {
 	const fetcher = config.fetcher ?? fetch;
+	const tokenEndpoint = `${config.baseUrl}/realms/${config.realm}/protocol/openid-connect/token`;
 
 	const tokenRequest = async (
 		parameters: URLSearchParams,
+		currentIdToken?: string,
 	): Promise<TokenSet> => {
-		const response = await authRequest(
-			fetcher,
-			config.baseUrl,
-			"/oauth2/token",
-			{
-				method: "POST",
-				headers: { "Content-Type": "application/x-www-form-urlencoded" },
-				body: parameters,
-			},
-		);
+		const response = await authRequest(fetcher, "", tokenEndpoint, {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: parameters,
+		});
 		const dto = tokenResponseSchema.parse(await response.json());
+		const idToken = dto.id_token ?? currentIdToken;
+		if (!idToken) {
+			throw new AuthError(
+				"ID_TOKEN_MISSING",
+				"The identity provider did not return an ID token.",
+			);
+		}
 		return {
 			accessToken: dto.access_token,
 			refreshToken: dto.refresh_token,
+			idToken,
 			expiresIn: dto.expires_in,
 			scope: dto.scope,
 		};
 	};
 
 	return {
-		async register(command: RegisterAccountCommand) {
-			const response = await authRequest(
-				fetcher,
-				config.baseUrl,
-				"/api/v1/auth/register",
-				{
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(command),
-				},
-			);
-			return accountResponseSchema.parse(await response.json());
-		},
-
-		async login(command: LoginCommand) {
-			await authRequest(fetcher, config.baseUrl, "/api/v1/auth/login", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(command),
-			});
-		},
-
 		exchangeAuthorizationCode(code: string, verifier: string) {
 			return tokenRequest(
 				new URLSearchParams({
@@ -81,7 +59,7 @@ export function createAuthHttpGateway(config: Config): AuthGateway {
 			);
 		},
 
-		refreshAccessToken(refreshToken: string) {
+		refreshAccessToken(refreshToken: string, idToken: string) {
 			return tokenRequest(
 				new URLSearchParams({
 					grant_type: "refresh_token",
@@ -89,17 +67,8 @@ export function createAuthHttpGateway(config: Config): AuthGateway {
 					refresh_token: refreshToken,
 					scope: config.scope,
 				}),
+				idToken,
 			);
-		},
-
-		async logout(refreshToken?: string) {
-			await authRequest(fetcher, config.baseUrl, "/api/v1/auth/logout", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(
-					refreshToken ? { refresh_token: refreshToken } : {},
-				),
-			});
 		},
 	};
 }

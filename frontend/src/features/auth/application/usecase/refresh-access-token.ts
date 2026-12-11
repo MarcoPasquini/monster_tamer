@@ -35,7 +35,7 @@ export function createRefreshAccessTokenUseCase({
 		}
 
 		pendingRefresh = gateway
-			.refreshAccessToken(current.refreshToken)
+			.refreshAccessToken(current.refreshToken, current.idToken)
 			.then((tokenSet) => {
 				const session = createAuthSession(tokenSet);
 				tokens.save(session);

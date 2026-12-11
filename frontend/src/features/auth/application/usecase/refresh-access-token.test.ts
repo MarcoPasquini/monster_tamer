@@ -10,8 +10,10 @@ const accountId = "4f2ee126-012e-4ae3-a2ca-1d3c546c84f6";
 
 function tokenSet(refreshToken: string) {
 	const encode = (value: object) => btoa(JSON.stringify(value));
+	const token = `${encode({ alg: "RS256" })}.${encode({ sub: accountId, nonce: "nonce" })}.signature`;
 	return {
-		accessToken: `${encode({ alg: "RS256" })}.${encode({ sub: accountId })}.signature`,
+		accessToken: token,
+		idToken: token,
 		refreshToken,
 		expiresIn: 900,
 		scope: "game:read game:write",
@@ -41,9 +43,6 @@ function setup(gateway: AuthGateway) {
 
 function unusedGateway(overrides: Partial<AuthGateway>): AuthGateway {
 	return {
-		register: async () => ({ id: accountId, username: "field.user" }),
-		login: async () => undefined,
-		logout: async () => undefined,
 		exchangeAuthorizationCode: async () => tokenSet("unused"),
 		refreshAccessToken: async () => tokenSet("rotated-refresh-token"),
 		...overrides,
@@ -77,7 +76,7 @@ describe("refresh access token", () => {
 		expect(context.tokens.get()?.refreshToken).toBe("rotated-refresh-token");
 	});
 
-	it("clears local state when IAM rejects the refresh token", async () => {
+	it("clears local state when Keycloak rejects the refresh token", async () => {
 		const gateway = unusedGateway({
 			refreshAccessToken: async () => {
 				throw new AuthError("INVALID_GRANT", "Invalid refresh token", 400);
