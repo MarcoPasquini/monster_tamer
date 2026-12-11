@@ -12,12 +12,15 @@ class BffTestProfile : QuarkusTestProfile {
                 System.setProperty("bff.test.private-key", privateKeyPem)
             }
         }
-        return mapOf("mp.jwt.verify.publickey" to System.getProperty("bff.test.public-key"))
+        return mapOf(
+            "quarkus.keycloak.devservices.enabled" to "false",
+            "quarkus.oidc.public-key" to System.getProperty("bff.test.public-key"),
+        )
     }
 
     companion object {
         private val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair()
-        private val publicKeyPem = pem("PUBLIC KEY", keyPair.public.encoded)
+        private val publicKeyPem = Base64.getEncoder().encodeToString(keyPair.public.encoded)
         private val privateKeyPem = pem("PRIVATE KEY", keyPair.private.encoded)
 
         private fun pem(type: String, encoded: ByteArray): String = "-----BEGIN $type-----\n" +

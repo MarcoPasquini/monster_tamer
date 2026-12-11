@@ -4,7 +4,7 @@ COPY pom.xml ./
 COPY backend/pom.xml backend/pom.xml
 COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
 COPY backend/libs/service-auth/pom.xml backend/libs/service-auth/pom.xml
-COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
+COPY backend/libs/legacy-iam-user-storage/pom.xml backend/libs/legacy-iam-user-storage/pom.xml
 COPY backend/services/player-profile/pom.xml backend/services/player-profile/pom.xml
 COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
 COPY backend/services/collection-team/pom.xml backend/services/collection-team/pom.xml

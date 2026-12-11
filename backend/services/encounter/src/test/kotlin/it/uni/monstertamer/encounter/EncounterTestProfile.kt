@@ -294,9 +294,10 @@ open class EncounterTestProfile : QuarkusTestProfile {
     override fun getConfigOverrides(): Map<String, String> {
         TestJwtTokens.ensureTestKeys()
         return mapOf(
-            "mp.jwt.verify.publickey" to System.getProperty(TestJwtTokens.PUBLIC_KEY_PROPERTY),
-            "mp.jwt.verify.issuer" to "https://iam.test",
-            "mp.jwt.verify.audiences" to "monster-tamer-api",
+            "quarkus.keycloak.devservices.enabled" to "false",
+            "quarkus.oidc.public-key" to System.getProperty(TestJwtTokens.PUBLIC_KEY_PROPERTY),
+            "quarkus.oidc.token.issuer" to "https://keycloak.test/realms/monster-tamer",
+            "quarkus.oidc.token.audience" to "monster-tamer-api",
             "encounter.outbox.relay-enabled" to "false",
             "encounter.catalog.cache-ttl" to "PT0S",
             "encounter.rabbitmq.password" to "test-only-password",

@@ -17,7 +17,7 @@ object TestJwtTokens {
         synchronized(System::class.java) {
             if (System.getProperty(PUBLIC_KEY_PROPERTY) == null || System.getProperty(PRIVATE_KEY_PROPERTY) == null) {
                 val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair()
-                System.setProperty(PUBLIC_KEY_PROPERTY, toPem("PUBLIC KEY", keyPair.public.encoded))
+                System.setProperty(PUBLIC_KEY_PROPERTY, Base64.getEncoder().encodeToString(keyPair.public.encoded))
                 System.setProperty(PRIVATE_KEY_PROPERTY, toPem("PRIVATE KEY", keyPair.private.encoded))
             }
         }
@@ -26,7 +26,7 @@ object TestJwtTokens {
     fun signedToken(
         playerId: UUID = UUID.randomUUID(),
         scope: String = "game:read game:write",
-        issuer: String = "https://iam.test",
+        issuer: String = "https://keycloak.test/realms/monster-tamer",
         audience: String = "monster-tamer-api",
         expiresAt: Instant = Instant.now().plusSeconds(600),
         subjectOverride: String? = null,
@@ -34,7 +34,7 @@ object TestJwtTokens {
         ensureTestKeys()
         val now = Instant.now().minusSeconds(5)
         val sub = subjectOverride ?: playerId.toString()
-        val header = base64Url("""{"alg":"RS256","typ":"at+jwt"}""")
+        val header = base64Url("""{"alg":"RS256","typ":"at+jwt","kid":"test-key"}""")
         val payload = base64Url(
             """{"iss":"$issuer","sub":"$sub","aud":["$audience"],"client_id":"monster-tamer-web","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
         )
@@ -56,7 +56,7 @@ object TestJwtTokens {
         val valid = signedToken(playerId)
         val parts = valid.split('.')
         val forgedPayload = base64Url(
-            """{"iss":"https://iam.test","sub":"${UUID.randomUUID()}","aud":["monster-tamer-api"],"scope":"game:read game:write","exp":${Instant.now().plusSeconds(600).epochSecond}}""",
+            """{"iss":"https://keycloak.test/realms/monster-tamer","sub":"${UUID.randomUUID()}","aud":["monster-tamer-api"],"scope":"game:read game:write","exp":${Instant.now().plusSeconds(600).epochSecond}}""",
         )
         return "${parts[0]}.$forgedPayload.${parts[2]}"
     }
@@ -65,7 +65,7 @@ object TestJwtTokens {
         val now = Instant.now()
         val header = base64Url("""{"alg":"none","typ":"at+jwt"}""")
         val payload = base64Url(
-            """{"iss":"https://iam.test","sub":"$playerId","aud":["monster-tamer-api"],"scope":"game:read game:write","iat":${now.epochSecond},"exp":${now.plusSeconds(600).epochSecond}}""",
+            """{"iss":"https://keycloak.test/realms/monster-tamer","sub":"$playerId","aud":["monster-tamer-api"],"scope":"game:read game:write","iat":${now.epochSecond},"exp":${now.plusSeconds(600).epochSecond}}""",
         )
         return "$header.$payload."
     }
