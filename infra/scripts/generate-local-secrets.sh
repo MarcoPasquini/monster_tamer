@@ -112,28 +112,9 @@ create_certificate traefik traefik
 
 import_cert_if_missing "$SECRETS_DIR/catalog-truststore.p12" "$SECRETS_DIR/catalog-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 
-if [[ ! -f "$SECRETS_DIR/collection-truststore.p12" ]]; then
-    keytool -importcert -noprompt \
-        -alias iam -file "$SECRETS_DIR/iam-tls-cert.pem" \
-        -keystore "$SECRETS_DIR/collection-truststore.p12" \
-        -storetype PKCS12 \
-        -storepass "$(cat "$SECRETS_DIR/collection-truststore-password")" >/dev/null 2>&1
-    keytool -importcert -noprompt \
-        -alias monster-catalog -file "$SECRETS_DIR/catalog-tls-cert.pem" \
-        -keystore "$SECRETS_DIR/collection-truststore.p12" \
-        -storetype PKCS12 \
-        -storepass "$(cat "$SECRETS_DIR/collection-truststore-password")" >/dev/null 2>&1
-    chmod 0444 "$SECRETS_DIR/collection-truststore.p12"
-fi
+import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
 
-if [[ ! -f "$SECRETS_DIR/bff-truststore.p12" ]]; then
-    keytool -importcert -noprompt \
-        -alias iam -file "$SECRETS_DIR/iam-tls-cert.pem" \
-        -keystore "$SECRETS_DIR/bff-truststore.p12" \
-        -storetype PKCS12 \
-        -storepass "$(cat "$SECRETS_DIR/bff-truststore-password")" >/dev/null 2>&1
-    chmod 0444 "$SECRETS_DIR/bff-truststore.p12"
-fi
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"

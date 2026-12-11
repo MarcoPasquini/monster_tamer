@@ -156,10 +156,10 @@ Run the full multi-module backend build and verification suite:
 ./mvnw -B -ntp clean verify
 ```
 
-Verify upgrading an existing pre-`collection-team` PostgreSQL volume in place (seeding with only `01-create-iam.sh` + `02-create-monster-catalog.sh`, running `postgres-init`, starting `collection-team`, checking Flyway + `/q/health/ready`, idempotent rerun, and password rotation):
+Verify upgrading an existing pre-Collection/pre-Encounter PostgreSQL volume in place (seeding with only `01-create-iam.sh` + `02-create-monster-catalog.sh`, restarting via `postgres-entrypoint.sh`, verifying all four service roles/schemas/owners/logins, idempotent rerun of `provision-roles.sh`, and password rotation):
 
 ```bash
 ./infra/scripts/test-postgres-upgrade.sh
 ```
 
-> **PostgreSQL provisioning on fresh and existing volumes**: `compose.yaml` runs a one-shot `postgres-init` service (`infra/postgres/provision-databases.sh`, `restart: "no"`) after `postgres` becomes healthy and before `iam`, `monster-catalog`, and `collection-team` start (`condition: service_completed_successfully`). The script idempotently creates missing service roles (`CREATE ROLE`) or updates existing passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`), ensures schema creation/ownership (`CREATE SCHEMA IF NOT EXISTS ... AUTHORIZATION ...`), and sets each role's `search_path`. Existing `postgres-data` volumes upgrade automatically in both local Compose and CD with no manual SQL steps.
+> **PostgreSQL provisioning on fresh and existing volumes**: `compose.yaml` starts PostgreSQL with `infra/postgres/postgres-entrypoint.sh`, which runs `infra/postgres/provision-roles.sh` across `01-create-iam.sh`, `02-create-monster-catalog.sh`, `03-create-collection-team.sh`, and `05-create-encounter.sh` (via `infra/postgres/provision-role.sh`) before creating `/tmp/postgres-provisioned` and reporting healthy. `iam`, `monster-catalog`, `collection-team`, and `encounter` wait on `postgres: service_healthy`. Provisioning idempotently creates missing service roles (`CREATE ROLE`) or updates existing passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`), ensures schema creation/ownership (`CREATE SCHEMA IF NOT EXISTS ... AUTHORIZATION ...` + `ALTER SCHEMA ... OWNER TO ...`), and sets each role's `search_path`. Existing `postgres-data` volumes upgrade automatically in both local Compose and CD with no manual SQL steps.

@@ -270,4 +270,4 @@ docker compose up --build --detach --wait
 ./infra/scripts/smoke-test.sh
 ```
 
-> **PostgreSQL provisioning on existing volumes**: `compose.yaml` runs the idempotent one-shot `postgres-init` service (`infra/postgres/provision-databases.sh`) before `iam`, `monster-catalog`, and `collection-team` start (`condition: service_completed_successfully`), automatically creating missing roles/schemas and converging passwords, schema ownership, and `search_path` on already-initialized `postgres-data` volumes.
+> **PostgreSQL provisioning on existing volumes**: `compose.yaml` starts PostgreSQL via `infra/postgres/postgres-entrypoint.sh`, which runs `infra/postgres/provision-roles.sh` before reporting healthy (`iam`, `monster-catalog`, `collection-team`, and `encounter` wait on `postgres: service_healthy`), automatically creating missing roles/schemas and converging passwords, schema ownership, and `search_path` on already-initialized `postgres-data` volumes.

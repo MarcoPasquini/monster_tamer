@@ -188,6 +188,7 @@ paths:
       - description: Static species sprite or versioned ASCII manifest file name
         name: fileName
         in: path
+        required: true
         schema:
           type: string
       responses:

@@ -20,6 +20,7 @@ architecture/
 │   ├── conventions.md
 │   ├── persistence.md
 │   ├── monster-catalog.md
+│   ├── collection-team.md
 │   └── encounter.md
 ├── edge/                     # Public gateway, frontend delivery and BFF
 │   └── edge.md
@@ -64,14 +65,13 @@ architecture/
    Domain, application, architecture, database, messaging, contract, gateway, BFF and end-to-end tests.
 
 11. **[Monster Catalog & Shared Stat Scaling](backend/monster-catalog.md)**
-    Monster Catalog schema, endpoints, logical `imageKey` to public `imageUrl` asset strategy, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
+    Monster Catalog schema, endpoints, logical `imageKey`/`asciiArtKey` to public asset URL strategy, versioned front/back ASCII animation manifests, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
 
 12. **[Collection & Team Service](backend/collection-team.md)**
     Collection & Team schema (`collection_team`), Clean Architecture layout, REST/internal endpoints, JWT/scope/ownership enforcement, knockdown/healing rules, Monster Catalog integration, and test guide.
-   Monster Catalog schema, endpoints, logical `imageKey`/`asciiArtKey` to public asset URL strategy, versioned front/back ASCII animation manifests, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
 
-12. **[Encounter Service](backend/encounter.md)**
-   Encounter bounded context, anti-reroll opponent preview, harmonic-mean level scaling, deterministic integer combat & STAB formulas, turn state machine (`AWAITING_ACTION` / `AWAITING_FORCED_SWITCH`), PostgreSQL schema, and `EncounterCompletedV1` transactional outbox over RabbitMQ AMQPS/TLS.
+13. **[Encounter Service](backend/encounter.md)**
+    Encounter bounded context, anti-reroll opponent preview, harmonic-mean level scaling, deterministic integer combat & STAB formulas, turn state machine (`AWAITING_ACTION` / `AWAITING_FORCED_SWITCH`), PostgreSQL schema, and `EncounterCompletedV1` transactional outbox over RabbitMQ AMQPS/TLS.
 
 ## Document ownership
 
