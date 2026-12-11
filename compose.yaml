@@ -14,6 +14,7 @@ services:
       - ./infra/postgres:/infra/postgres:ro
     secrets:
       - postgres_admin_password
+      - keycloak_db_password
       - iam_db_password
       - profile_db_password
       - catalog_db_password
@@ -54,11 +55,11 @@ services:
       start_period: 20s
     networks: [backend]
 
-  iam:
+  keycloak:
     build:
       context: .
-      dockerfile: backend/services/iam/Dockerfile
-    image: ${IAM_IMAGE:-monster-tamer/iam-service}:${IMAGE_TAG:-local}
+      dockerfile: infra/keycloak/Dockerfile
+    image: ${KEYCLOAK_IMAGE:-monster-tamer/keycloak}:${IMAGE_TAG:-local}
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -67,43 +68,61 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
-      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=iam
-      QUARKUS_DATASOURCE_USERNAME: iam
-      IAM_SIGNING_KEY_LOCATION: /run/secrets/iam_signing_key
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
-      IAM_INTERNAL_AUDIENCE: iam-internal
-      IAM_OAUTH_CLIENT_ID: monster-tamer-web
-      IAM_OAUTH_REDIRECT_URIS: ${IAM_OAUTH_REDIRECT_URIS:-http://localhost:3000/auth/callback}
-      IAM_OAUTH_SCOPES: game:read,game:write
-      SMALLRYE_CONFIG_LOCATIONS: /etc/monster-tamer/service-clients.properties
-      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
-      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
-    volumes:
-      - ./infra/iam/service-clients.properties:/etc/monster-tamer/service-clients.properties:ro
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=keycloak
+      KC_DB_USERNAME: keycloak
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}
+      KEYCLOAK_WEB_REDIRECT_URI: ${KEYCLOAK_WEB_REDIRECT_URI:-}
+      KEYCLOAK_WEB_LOGOUT_REDIRECT_URI: ${KEYCLOAK_WEB_LOGOUT_REDIRECT_URI:-}
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KEYCLOAK_SMTP_HOST: ${KEYCLOAK_SMTP_HOST:-mailpit}
+      KEYCLOAK_SMTP_PORT: ${KEYCLOAK_SMTP_PORT:-1025}
+      KEYCLOAK_SMTP_FROM: ${KEYCLOAK_SMTP_FROM:-noreply@monster-tamer.local}
+      KEYCLOAK_SMTP_STARTTLS: ${KEYCLOAK_SMTP_STARTTLS:-false}
+      KEYCLOAK_SMTP_SSL: ${KEYCLOAK_SMTP_SSL:-false}
+      KEYCLOAK_SMTP_AUTH: ${KEYCLOAK_SMTP_AUTH:-false}
+      KEYCLOAK_SMTP_USERNAME: ${KEYCLOAK_SMTP_USERNAME:-}
+      GOOGLE_CLIENT_ID: ${KEYCLOAK_GOOGLE_CLIENT_ID:-}
+      FACEBOOK_CLIENT_ID: ${KEYCLOAK_FACEBOOK_CLIENT_ID:-}
+      LEGACY_IAM_MIGRATION_ENABLED: ${LEGACY_IAM_MIGRATION_ENABLED:-true}
+      LEGACY_IAM_DB_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=iam
+      LEGACY_IAM_DB_USERNAME: iam
     secrets:
+      - keycloak_db_password
+      - keycloak_admin_password
       - source: iam_db_password
-        target: db_password
-      - iam_signing_key
-      - collection_team_client_secret_hash
-      - source: economy_service_client_secret_hash
-        target: economy_service_client_secret_hash
-      - player_profile_client_secret_hash
-      - player_profile_economy_client_secret_hash
-      - player_profile_iam_client_secret_hash
-      - source: iam_tls_keystore
-        target: tls_keystore.p12
-      - source: iam_tls_keystore_password
-        target: tls_keystore_password
-      - source: iam_tls_cert
-        target: public_cert.pem
+        target: legacy_iam_db_password
+      - economy_service_client_secret
+      - source: keycloak_tls_cert
+        target: keycloak_tls_cert.pem
+      - source: keycloak_tls_key
+        target: keycloak_tls_key.pem
+      - google_client_secret
+      - facebook_client_secret
+      - keycloak_smtp_password
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
+      test: ["CMD", "java", "/opt/keycloak/support/HttpCheck.java", "https://localhost:9000/health/ready", "/run/secrets/keycloak_tls_cert.pem"]
       interval: 10s
       timeout: 5s
-      retries: 18
-      start_period: 20s
+      retries: 24
+      start_period: 40s
+    networks: [backend]
+
+  mailpit:
+    image: axllent/mailpit:v1.29
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    environment:
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
     networks: [backend]
 
   player-profile:
@@ -180,16 +199,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      iam:
+      keycloak:
         condition: service_healthy
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=monster_catalog
       QUARKUS_DATASOURCE_USERNAME: monster_catalog
-      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
+      KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
+      KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
+      KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
       CATALOG_INTERNAL_AUDIENCE: monster-catalog-internal
-      CATALOG_ASSETS_BASE_URL: ${CATALOG_ASSETS_BASE_URL:-${IAM_JWT_ISSUER:-https://localhost:8443}/api/v1/catalog/assets}
+      CATALOG_ASSETS_BASE_URL: ${CATALOG_ASSETS_BASE_URL:-${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/api/v1/catalog/assets}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     secrets:
@@ -279,7 +298,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      iam:
+      keycloak:
         condition: service_healthy
       monster-catalog:
         condition: service_healthy
@@ -290,9 +309,9 @@ services:
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=encounter
       QUARKUS_DATASOURCE_USERNAME: encounter
-      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
+      KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
+      KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
+      KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
       MONSTER_CATALOG_URL: https://monster-catalog:8443
       COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
       RABBITMQ_HOST: rabbitmq
@@ -467,12 +486,12 @@ services:
       - /tmp
     cap_drop: [ALL]
     depends_on:
-      iam:
+      keycloak:
         condition: service_healthy
     environment:
-      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
+      KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
+      KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
+      KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     secrets:
@@ -522,7 +541,7 @@ services:
     user: "65532:65532"
     cap_drop: [ALL]
     depends_on:
-      iam:
+      keycloak:
         condition: service_healthy
       player-profile:
         condition: service_healthy
@@ -549,8 +568,8 @@ services:
     secrets:
       - traefik_tls_cert
       - traefik_tls_key
-      - source: iam_tls_cert
-        target: iam_public_cert
+      - source: keycloak_tls_cert
+        target: keycloak_public_cert
       - source: profile_tls_cert
         target: profile_public_cert
       - source: catalog_tls_cert
@@ -581,21 +600,27 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.30.0.0/24
+        - subnet: ${BACKEND_SUBNET:-172.30.0.0/24}
 
 secrets:
   postgres_admin_password:
     file: .local/secrets/postgres-admin-password
+  keycloak_db_password:
+    file: .local/secrets/keycloak-db-password
+  keycloak_admin_password:
+    file: .local/secrets/keycloak-admin-password
+  keycloak_tls_cert:
+    file: .local/secrets/keycloak-tls-cert.pem
+  keycloak_tls_key:
+    file: .local/secrets/keycloak-tls-key.pem
+  keycloak_smtp_password:
+    file: .local/secrets/keycloak-smtp-password
+  google_client_secret:
+    file: .local/secrets/google-client-secret
+  facebook_client_secret:
+    file: .local/secrets/facebook-client-secret
   iam_db_password:
     file: .local/secrets/iam-db-password
-  iam_signing_key:
-    file: .local/secrets/iam-signing-key.pem
-  iam_tls_keystore:
-    file: .local/secrets/iam-tls-keystore.p12
-  iam_tls_keystore_password:
-    file: .local/secrets/iam-tls-keystore-password
-  iam_tls_cert:
-    file: .local/secrets/iam-tls-cert.pem
   profile_db_password:
     file: .local/secrets/profile-db-password
   profile_tls_keystore:

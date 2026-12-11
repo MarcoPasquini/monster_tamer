@@ -16,6 +16,7 @@
     <modules>
         <module>libs/monster-stats</module>
         <module>libs/service-auth</module>
+        <module>libs/legacy-iam-user-storage</module>
         <module>services/iam</module>
         <module>services/player-profile</module>
         <module>services/monster-catalog</module>
