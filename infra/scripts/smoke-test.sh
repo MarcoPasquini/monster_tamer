@@ -7,10 +7,12 @@ CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
 COLLECTION_CLIENT_SECRET_FILE="${COLLECTION_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/collection-team-client-secret}"
 ECONOMY_CLIENT_SECRET_FILE="${ECONOMY_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/economy-service-client-secret}"
 PROFILE_CLIENT_SECRET_FILE="${PROFILE_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/player-profile-client-secret}"
-CLIENT_ID="monster-tamer-web"
 REDIRECT_URI="http://localhost:3000/auth/callback"
+CLIENT_ID="monster-tamer-web"
 PASSWORD="correct-horse"
 USERNAME="smoke$(openssl rand -hex 6)"
+EMAIL="$USERNAME@example.test"
+TOKEN_ENDPOINT="$BASE_URL/realms/monster-tamer/protocol/openid-connect/token"
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
@@ -27,46 +29,50 @@ db_scalar() {
         exec -T postgres psql -U postgres -d monster_tamer -Atqc "$1"
 }
 
-register_status="$(curl -sS -o "$TEMP_DIR/register.json" -w '%{http_code}' \
-    --cacert "$CA_CERT" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$USERNAME\",\"password\":\"$PASSWORD\"}" \
-    "$BASE_URL/api/v1/auth/register")"
-[[ "$register_status" == "201" ]] || { echo "Registration failed with status $register_status" >&2; exit 1; }
-
-login_status="$(curl -sS -o "$TEMP_DIR/login.json" -w '%{http_code}' \
-    --cacert "$CA_CERT" -c "$TEMP_DIR/cookies" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$USERNAME\",\"password\":\"$PASSWORD\"}" \
-    "$BASE_URL/api/v1/auth/login")"
-[[ "$login_status" == "204" ]] || { echo "Login failed with status $login_status" >&2; exit 1; }
-
-verifier="$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')"
-challenge="$(printf '%s' "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=\n')"
-authorize_status="$(curl -sS -o "$TEMP_DIR/authorize.json" -D "$TEMP_DIR/authorize-headers" -w '%{http_code}' \
-    --cacert "$CA_CERT" -b "$TEMP_DIR/cookies" --get \
-    --data-urlencode 'response_type=code' \
-    --data-urlencode "client_id=$CLIENT_ID" \
-    --data-urlencode "redirect_uri=$REDIRECT_URI" \
-    --data-urlencode 'scope=game:read game:write' \
-    --data-urlencode 'state=smoke-state' \
-    --data-urlencode "code_challenge=$challenge" \
-    --data-urlencode 'code_challenge_method=S256' \
-    "$BASE_URL/oauth2/authorize")"
-[[ "$authorize_status" == "302" ]] || { echo "Authorization failed with status $authorize_status" >&2; exit 1; }
-
-location="$(awk 'tolower($1) == "location:" {print $2}' "$TEMP_DIR/authorize-headers" | tr -d '\r')"
-read -r code returned_state < <(python3 -c 'import sys,urllib.parse as u; q=u.parse_qs(u.urlparse(sys.argv[1]).query); print(q["code"][0],q["state"][0])' "$location")
-[[ "$returned_state" == "smoke-state" ]] || { echo "OAuth state mismatch" >&2; exit 1; }
-
-curl -sS --fail-with-body --cacert "$CA_CERT" \
-    -H 'Content-Type: application/x-www-form-urlencoded' \
-    --data-urlencode 'grant_type=authorization_code' \
-    --data-urlencode "client_id=$CLIENT_ID" \
-    --data-urlencode "code=$code" \
-    --data-urlencode "redirect_uri=$REDIRECT_URI" \
-    --data-urlencode "code_verifier=$verifier" \
-    "$BASE_URL/oauth2/token" > "$TEMP_DIR/token.json"
+python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
+    --base-url "$BASE_URL" \
+    --ca-cert "$CA_CERT" \
+    --redirect-uri "$REDIRECT_URI" \
+    --username "$USERNAME" \
+    --email "$EMAIL" \
+    --identifier "$USERNAME" \
+    --password "$PASSWORD" \
+    --output "$TEMP_DIR/token.json"
 access_token="$(json_field access_token < "$TEMP_DIR/token.json")"
 refresh_token="$(json_field refresh_token < "$TEMP_DIR/token.json")"
+
+python3 - "$BASE_URL" "$TEMP_DIR/token.json" <<'PY'
+import base64, json, sys, uuid
+with open(sys.argv[2]) as source:
+    payload = json.load(source)
+claims = json.loads(base64.urlsafe_b64decode(payload["access_token"].split(".")[1] + "=="))
+assert claims["iss"] == sys.argv[1] + "/realms/monster-tamer"
+assert "monster-tamer-api" in claims["aud"]
+assert claims["client_id"] == "monster-tamer-web"
+assert {"openid", "game:read", "game:write"}.issubset(set(claims["scope"].split()))
+uuid.UUID(claims["sub"])
+PY
+
+python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
+    --base-url "$BASE_URL" \
+    --ca-cert "$CA_CERT" \
+    --redirect-uri "$REDIRECT_URI" \
+    --username "$USERNAME" \
+    --email "$EMAIL" \
+    --identifier "$EMAIL" \
+    --password "$PASSWORD" \
+    --output "$TEMP_DIR/email-token.json" \
+    --existing
+python3 - "$TEMP_DIR/token.json" "$TEMP_DIR/email-token.json" <<'PY'
+import base64, json, sys
+
+def subject(path):
+    with open(path) as source:
+        token = json.load(source)["access_token"]
+    return json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))["sub"]
+
+assert subject(sys.argv[1]) == subject(sys.argv[2])
+PY
 
 bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
@@ -862,8 +868,8 @@ curl -sS --fail-with-body --cacert "$CA_CERT" \
     --data-urlencode "client_id=$CLIENT_ID" \
     --data-urlencode "refresh_token=$refresh_token" \
     --data-urlencode 'scope=game:read' \
-    "$BASE_URL/oauth2/token" > "$TEMP_DIR/refreshed.json"
-[[ "$(json_field scope < "$TEMP_DIR/refreshed.json")" == "game:read" ]] || { echo "Refresh scope narrowing failed" >&2; exit 1; }
+    "$TOKEN_ENDPOINT" > "$TEMP_DIR/refreshed.json"
+python3 -c 'import json,sys; scopes=set(json.load(sys.stdin)["scope"].split()); assert "game:read" in scopes and "game:write" not in scopes' < "$TEMP_DIR/refreshed.json" || { echo "Refresh scope narrowing failed" >&2; exit 1; }
 readonly_token="$(json_field access_token < "$TEMP_DIR/refreshed.json")"
 
 encounter_scope_status="$(curl -sS -o "$TEMP_DIR/encounter-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $readonly_token" "$BASE_URL/api/v1/encounters/options")"
@@ -901,12 +907,29 @@ replay_status="$(curl -sS -o "$TEMP_DIR/replay.json" -w '%{http_code}' \
     --data-urlencode 'grant_type=refresh_token' \
     --data-urlencode "client_id=$CLIENT_ID" \
     --data-urlencode "refresh_token=$refresh_token" \
-    "$BASE_URL/oauth2/token")"
+    "$TOKEN_ENDPOINT")"
 [[ "$replay_status" == "400" ]] || { echo "Refresh-token replay did not fail" >&2; exit 1; }
 [[ "$(json_field error < "$TEMP_DIR/replay.json")" == "invalid_grant" ]] || { echo "Unexpected replay error" >&2; exit 1; }
 
-curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/.well-known/jwks.json" > /dev/null
-curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/.well-known/oauth-authorization-server" > /dev/null
+curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/realms/monster-tamer/protocol/openid-connect/certs" > /dev/null
+curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/realms/monster-tamer/.well-known/openid-configuration" > "$TEMP_DIR/discovery.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["issuer"].endswith("/realms/monster-tamer"); assert "S256" in d["code_challenge_methods_supported"]' < "$TEMP_DIR/discovery.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    --user "economy-progression:$(cat "$ROOT_DIR/.local/secrets/economy-service-client-secret")" \
+    --data-urlencode 'grant_type=client_credentials' \
+    --data-urlencode 'scope=encounter-consequences:apply' \
+    "$TOKEN_ENDPOINT" > "$TEMP_DIR/service-token.json"
+python3 -c '
+import base64,json,sys,uuid
+with open(sys.argv[1]) as source: payload=json.load(source)
+assert "refresh_token" not in payload
+claims=json.loads(base64.urlsafe_b64decode(payload["access_token"].split(".")[1]+"=="))
+assert claims["client_id"] == "economy-progression"
+assert "collection-team-internal" in claims["aud"]
+assert claims["scope"] == "encounter-consequences:apply"
+uuid.UUID(claims["sub"])
+' "$TEMP_DIR/service-token.json"
 
 unknown_status="$(curl -sS -o "$TEMP_DIR/unknown.json" -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/not-a-service")"
 [[ "$unknown_status" == "404" && "$(json_field code < "$TEMP_DIR/unknown.json")" == "RESOURCE_NOT_FOUND" ]] || {
@@ -914,4 +937,4 @@ unknown_status="$(curl -sS -o "$TEMP_DIR/unknown.json" -w '%{http_code}' --cacer
     exit 1
 }
 
-echo "HTTPS OAuth smoke test passed"
+echo "HTTPS Keycloak OIDC smoke test passed"

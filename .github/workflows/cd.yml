@@ -24,8 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: iam-service
-            dockerfile: backend/services/iam/Dockerfile
+          - image: keycloak
+            dockerfile: infra/keycloak/Dockerfile
           - image: player-profile-service
             dockerfile: backend/services/player-profile/Dockerfile
           - image: monster-catalog-service
