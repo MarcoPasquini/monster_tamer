@@ -28,6 +28,20 @@ class PotionCatalogTest {
     }
 
     @Test
+    fun `catalog rejects duplicate potion tiers`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PotionCatalog(
+                listOf(
+                    PotionRule(PotionTier.BASE, 100, 25, "rules-1"),
+                    PotionRule(PotionTier.BASE, 150, 30, "rules-1"),
+                    PotionRule(PotionTier.PRO, 200, 50, "rules-1"),
+                    PotionRule(PotionTier.ULTRA, 375, 100, "rules-1"),
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `potion rule rejects non-positive values and blank versions`() {
         assertThrows(IllegalArgumentException::class.java) {
             PotionRule(PotionTier.BASE, 0, 25, "rules-1")

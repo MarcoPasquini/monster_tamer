@@ -140,6 +140,51 @@ class PurchaseLevelUpgradeUseCaseTest {
         assertEquals(499, repository.balance)
     }
 
+    @Test
+    fun `ownership violation during upgrade prevalidation fails before debit and releases active lock`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val repository = FakeUpgradePurchaseRepository(balance = 1_000)
+        val collection = FakeCollectionUpgradeGateway().apply {
+            prevalidateRejection = CollectionPurchaseRejectedException(403, "OWNERSHIP_VIOLATION")
+        }
+
+        val quoteException = assertThrows(UpgradePurchaseRejectedException::class.java) {
+            GetLevelUpgradeQuoteUseCase(TestPricing, collection, UpgradePurchaseTransactions(repository))
+                .execute(playerId, monsterId.toString())
+        }
+        assertEquals("OWNERSHIP_VIOLATION", quoteException.code)
+
+        val purchaseException = assertThrows(UpgradePurchaseRejectedException::class.java) {
+            purchaseUseCase(repository, collection)
+                .execute(playerId, monsterId.toString(), 0, "upgrade-ownership")
+        }
+        assertEquals("OWNERSHIP_VIOLATION", purchaseException.code)
+        assertEquals(0, repository.debitCount)
+        assertEquals(1_000, repository.balance)
+        assertEquals(false, repository.pricingState(playerId, monsterId).purchaseInProgress)
+    }
+
+    @Test
+    fun `service auth 401 after debit keeps upgrade debited without compensating`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val repository = FakeUpgradePurchaseRepository(balance = 1_000)
+        val collection = FakeCollectionUpgradeGateway().apply {
+            applyRejection = CollectionPurchaseRejectedException(401, "UNAUTHORIZED")
+        }
+
+        assertThrows(UpgradePurchaseRetryableException::class.java) {
+            purchaseUseCase(repository, collection)
+                .execute(playerId, monsterId.toString(), 0, "upgrade-auth-retry")
+        }
+
+        assertEquals(500, repository.balance)
+        assertEquals(1, repository.debitCount)
+        assertEquals(0, repository.reversalCount)
+        assertEquals(true, repository.pricingState(playerId, monsterId).purchaseInProgress)
+    }
+
     private fun purchaseUseCase(
         repository: FakeUpgradePurchaseRepository,
         collection: FakeCollectionUpgradeGateway,
@@ -165,12 +210,15 @@ class PurchaseLevelUpgradeUseCaseTest {
         var applyCalls = 0
         var failApplyOnce = false
         var rejectionCode: String? = null
+        var prevalidateRejection: CollectionPurchaseRejectedException? = null
+        var applyRejection: CollectionPurchaseRejectedException? = null
 
         override fun prevalidateUpgrade(
             playerId: UUID,
             ownedMonsterId: UUID,
         ): CollectionUpgradePrevalidation {
             prevalidateCalls += 1
+            prevalidateRejection?.let { throw it }
             return CollectionUpgradePrevalidation(
                 eligible = true,
                 currentLevel = levels.getOrPut(ownedMonsterId) { 1 },
@@ -190,6 +238,7 @@ class PurchaseLevelUpgradeUseCaseTest {
                 failApplyOnce = false
                 throw CollectionUnavailableException()
             }
+            applyRejection?.let { throw it }
             rejectionCode?.let { throw CollectionPurchaseRejectedException(422, it) }
             val newLevel = Math.addExact(expectedLevel, 1)
             levels[ownedMonsterId] = newLevel
@@ -259,26 +308,29 @@ class PurchaseLevelUpgradeUseCaseTest {
             ).also { operations[key] = it }
         }
 
-        override fun storeExpectedLevel(
-            operationId: UUID,
-            expectedLevel: Int,
-            now: Instant,
-        ): UpgradePurchaseOperation = update(operationId) { it.copy(expectedLevel = expectedLevel) }
-
         override fun hasSufficientFunds(operationId: UUID): Boolean =
             balance >= find(operationId).priceCoins
 
-        override fun debit(operationId: UUID, now: Instant): UpgradePurchaseOperation = update(operationId) {
-            if (it.status != PurchaseOperationStatus.PENDING) {
-                it
-            } else if (balance < it.priceCoins) {
-                it.copy(status = PurchaseOperationStatus.FAILED, failureCode = "INSUFFICIENT_FUNDS")
-            } else {
-                balance -= it.priceCoins
-                debitCount += 1
-                it.copy(status = PurchaseOperationStatus.DEBITED, responseBalanceCoins = balance)
+        override fun debit(operationId: UUID, expectedLevel: Int, now: Instant): UpgradePurchaseOperation =
+            update(operationId) {
+                if (it.status != PurchaseOperationStatus.PENDING) {
+                    it
+                } else if (balance < it.priceCoins) {
+                    it.copy(
+                        expectedLevel = expectedLevel,
+                        status = PurchaseOperationStatus.FAILED,
+                        failureCode = "INSUFFICIENT_FUNDS",
+                    )
+                } else {
+                    balance -= it.priceCoins
+                    debitCount += 1
+                    it.copy(
+                        expectedLevel = expectedLevel,
+                        status = PurchaseOperationStatus.DEBITED,
+                        responseBalanceCoins = balance,
+                    )
+                }
             }
-        }
 
         override fun failBeforeDebit(
             operationId: UUID,

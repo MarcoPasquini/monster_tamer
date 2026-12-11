@@ -1,6 +1,5 @@
 package it.uni.monstertamer.economy.adapter.inbound.rest.dto
 
-import it.uni.monstertamer.economy.domain.model.PotionTier
 import java.time.LocalDate
 import java.util.UUID
 
@@ -34,7 +33,7 @@ data class HealPurchaseRequest(
 )
 
 data class PotionOptionResponse(
-    val tier: PotionTier,
+    val tier: String,
     val priceCoins: Long,
     val healAmountHp: Int,
 )
@@ -42,7 +41,7 @@ data class PotionOptionResponse(
 data class HealPurchaseResponse(
     val operationId: UUID,
     val ownedMonsterId: UUID,
-    val potionTier: PotionTier,
+    val potionTier: String,
     val coinsSpent: Long,
     val healedAmountHp: Int,
     val currentHp: Int,

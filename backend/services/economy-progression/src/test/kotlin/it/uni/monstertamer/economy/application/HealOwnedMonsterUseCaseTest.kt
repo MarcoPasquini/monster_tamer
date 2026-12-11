@@ -76,7 +76,6 @@ class HealOwnedMonsterUseCaseTest {
         val repository = FakeHealPurchaseRepository(initialBalance = 375)
         val collection = FakeCollectionGateway().apply {
             rejectApply = true
-            rejectApply = true
         }
         val useCase = useCase(repository, collection)
 
@@ -96,7 +95,7 @@ class HealOwnedMonsterUseCaseTest {
     }
 
     @Test
-    fun `Collection authorization rejection after debit refunds and reports unavailable`() {
+    fun `Collection service-auth rejection after debit preserves debited state for safe retry`() {
         val playerId = UUID.randomUUID()
         val monsterId = UUID.randomUUID()
         val repository = FakeHealPurchaseRepository(initialBalance = 200)
@@ -106,11 +105,32 @@ class HealOwnedMonsterUseCaseTest {
             rejectionCode = "INSUFFICIENT_SCOPE"
         }
 
-        val exception = assertThrows(HealPurchaseRejectedException::class.java) {
+        assertThrows(HealPurchaseRetryableException::class.java) {
             useCase(repository, collection).execute(playerId, monsterId.toString(), "PRO", "purchase-auth")
         }
 
-        assertEquals("COLLECTION_SERVICE_UNAVAILABLE", exception.code)
+        assertEquals(0, repository.balance)
+        assertEquals(1, repository.debitCount)
+        assertEquals(0, repository.reversalCount)
+        assertEquals(1, collection.applyCalls)
+    }
+
+    @Test
+    fun `Collection ownership rejection after debit refunds exactly once`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val repository = FakeHealPurchaseRepository(initialBalance = 200)
+        val collection = FakeCollectionGateway().apply {
+            rejectApply = true
+            rejectionStatus = 403
+            rejectionCode = "OWNERSHIP_VIOLATION"
+        }
+
+        val exception = assertThrows(HealPurchaseRejectedException::class.java) {
+            useCase(repository, collection).execute(playerId, monsterId.toString(), "PRO", "purchase-own")
+        }
+
+        assertEquals("OWNERSHIP_VIOLATION", exception.code)
         assertEquals(200, repository.balance)
         assertEquals(1, repository.debitCount)
         assertEquals(1, repository.reversalCount)

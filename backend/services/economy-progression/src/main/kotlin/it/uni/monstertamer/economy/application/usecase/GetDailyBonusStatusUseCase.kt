@@ -13,7 +13,7 @@ class GetDailyBonusStatusUseCase(
     private val economyRepository: EconomyRepository,
     private val gameTimeProvider: GameTimeProvider,
 ) {
-    @Transactional(Transactional.TxType.SUPPORTS)
+    @Transactional
     fun execute(playerId: UUID): DailyBonusStatusResult {
         val now = gameTimeProvider.now()
         val gameDate = gameTimeProvider.gameDateAt(now)

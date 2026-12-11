@@ -42,7 +42,7 @@ object EconomyRestMapper {
 
     fun toResponse(result: List<PotionOptionResult>): List<PotionOptionResponse> = result.map { option ->
         PotionOptionResponse(
-            tier = option.tier,
+            tier = option.tier.name,
             priceCoins = option.priceCoins,
             healAmountHp = option.healAmountHp,
         )
@@ -51,7 +51,7 @@ object EconomyRestMapper {
     fun toResponse(result: HealPurchaseResult): HealPurchaseResponse = HealPurchaseResponse(
         operationId = result.operationId,
         ownedMonsterId = result.ownedMonsterId,
-        potionTier = result.potionTier,
+        potionTier = result.potionTier.name,
         coinsSpent = result.coinsSpent,
         healedAmountHp = result.healedAmountHp,
         currentHp = result.currentHp,

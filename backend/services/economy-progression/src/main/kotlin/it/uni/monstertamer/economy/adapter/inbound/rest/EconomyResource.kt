@@ -91,12 +91,12 @@ class EconomyResource(
     @Operation(summary = "Purchase a potion and apply its healing to an owned monster")
     fun healOwnedMonster(
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
-        request: HealPurchaseRequest,
+        request: HealPurchaseRequest?,
     ): HealPurchaseResponse = EconomyRestMapper.toResponse(
         healOwnedMonster.execute(
             playerId = playerId(),
-            ownedMonsterId = request.ownedMonsterId,
-            rawPotionTier = request.potionTier,
+            ownedMonsterId = request?.ownedMonsterId,
+            rawPotionTier = request?.potionTier,
             idempotencyKey = idempotencyKey,
         ),
     )
@@ -116,12 +116,12 @@ class EconomyResource(
     @Operation(summary = "Purchase one level-up for an owned monster")
     fun purchaseLevelUpgrade(
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
-        request: LevelUpgradePurchaseRequest,
+        request: LevelUpgradePurchaseRequest?,
     ): LevelUpgradePurchaseResponse = EconomyRestMapper.toResponse(
         purchaseUpgrade.execute(
             playerId = playerId(),
-            rawOwnedMonsterId = request.ownedMonsterId,
-            expectedSuccessfulUpgradeCount = request.expectedSuccessfulUpgradeCount,
+            rawOwnedMonsterId = request?.ownedMonsterId,
+            expectedSuccessfulUpgradeCount = request?.expectedSuccessfulUpgradeCount,
             idempotencyKey = idempotencyKey,
         ),
     )

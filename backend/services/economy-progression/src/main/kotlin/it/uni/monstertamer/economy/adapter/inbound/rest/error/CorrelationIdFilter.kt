@@ -11,7 +11,7 @@ import org.jboss.logging.MDC
 import java.util.UUID
 
 @Provider
-@Priority(Priorities.HEADER_DECORATOR)
+@Priority(Priorities.AUTHENTICATION - 100)
 class CorrelationIdFilter : ContainerRequestFilter, ContainerResponseFilter {
     override fun filter(requestContext: ContainerRequestContext) {
         val supplied = requestContext.getHeaderString(CORRELATION_HEADER)

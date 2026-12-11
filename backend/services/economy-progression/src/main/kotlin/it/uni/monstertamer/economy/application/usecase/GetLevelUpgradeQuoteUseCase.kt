@@ -19,11 +19,13 @@ class GetLevelUpgradeQuoteUseCase(
     private val transactions: UpgradePurchaseTransactions,
 ) {
     fun execute(playerId: UUID, rawOwnedMonsterId: String?): LevelUpgradeQuoteResult {
-        val ownedMonsterId = parseMonsterId(rawOwnedMonsterId)
+        val ownedMonsterId = PurchaseRequestSupport.parseCanonicalUuid(rawOwnedMonsterId) {
+            throw InvalidUpgradeRequestException("ownedMonsterId")
+        }
         val prevalidation = try {
             collectionGateway.prevalidateUpgrade(playerId, ownedMonsterId)
         } catch (exception: CollectionPurchaseRejectedException) {
-            if (exception.status == 401 || exception.status == 403) {
+            if (PurchaseRequestSupport.isServiceAuthRejection(exception)) {
                 throw UpgradeQuoteUnavailableException(exception)
             }
             throw UpgradePurchaseRejectedException(exception.code)
@@ -48,22 +50,6 @@ class GetLevelUpgradeQuoteUseCase(
             priceCoins = rule.priceAfter(state.successfulUpgrades),
             successfulUpgradeCount = state.successfulUpgrades,
             pricingRuleVersion = rule.version,
-        )
-    }
-
-    private fun parseMonsterId(value: String?): UUID {
-        val canonicalUuid = value?.trim()?.takeIf(CANONICAL_UUID_PATTERN::matches)
-            ?: throw InvalidUpgradeRequestException("ownedMonsterId")
-        return try {
-            UUID.fromString(canonicalUuid)
-        } catch (_: IllegalArgumentException) {
-            throw InvalidUpgradeRequestException("ownedMonsterId")
-        }
-    }
-
-    companion object {
-        private val CANONICAL_UUID_PATTERN = Regex(
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
         )
     }
 }

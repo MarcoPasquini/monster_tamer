@@ -1,5 +1,6 @@
 package it.uni.monstertamer.economy.adapter.outbound.client
 
+import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.economy.application.exception.CollectionPurchaseRejectedException
 import it.uni.monstertamer.economy.application.exception.CollectionUnavailableException
 import it.uni.monstertamer.economy.application.port.outbound.CollectionHealPrevalidation
@@ -10,8 +11,10 @@ import it.uni.monstertamer.economy.application.port.outbound.CollectionUpgradePr
 import it.uni.monstertamer.economy.application.port.outbound.CollectionUpgradeResult
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.ws.rs.ProcessingException
+import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.Response
 import org.eclipse.microprofile.rest.client.inject.RestClient
+import org.jboss.logging.MDC
 import java.util.UUID
 
 @ApplicationScoped
@@ -25,7 +28,8 @@ class RestCollectionPurchaseGateway(
     ): CollectionHealPrevalidation {
         val response = invoke {
             client.prevalidate(
-                PrevalidatePurchaseRequest(
+                correlationId = currentCorrelationId(),
+                request = PrevalidatePurchaseRequest(
                     playerId = playerId.toString(),
                     ownedMonsterId = ownedMonsterId.toString(),
                     operationType = HEAL_OPERATION_TYPE,
@@ -51,6 +55,7 @@ class RestCollectionPurchaseGateway(
         val response = invoke {
             client.applyHeal(
                 idempotencyKey = idempotencyKey,
+                correlationId = currentCorrelationId(),
                 request = ApplyHealRequest(
                     playerId = playerId.toString(),
                     ownedMonsterId = ownedMonsterId.toString(),
@@ -77,7 +82,8 @@ class RestCollectionPurchaseGateway(
     ): CollectionUpgradePrevalidation {
         val response = invoke {
             client.prevalidate(
-                PrevalidatePurchaseRequest(
+                correlationId = currentCorrelationId(),
+                request = PrevalidatePurchaseRequest(
                     playerId = playerId.toString(),
                     ownedMonsterId = ownedMonsterId.toString(),
                     operationType = UPGRADE_OPERATION_TYPE,
@@ -105,10 +111,11 @@ class RestCollectionPurchaseGateway(
         val response = invoke {
             client.applyUpgrade(
                 idempotencyKey = idempotencyKey,
+                correlationId = currentCorrelationId(),
                 request = ApplyUpgradeRequest(
                     playerId = playerId.toString(),
                     ownedMonsterId = ownedMonsterId.toString(),
-                    expectedLevel = expectedLevel,
+                    expectedCurrentLevel = expectedLevel,
                 ),
             )
         }
@@ -128,6 +135,10 @@ class RestCollectionPurchaseGateway(
 
     private fun invoke(call: () -> Response): Response = try {
         call()
+    } catch (exception: WebApplicationException) {
+        exception.response ?: throw CollectionUnavailableException(exception)
+    } catch (exception: OidcClientException) {
+        throw CollectionUnavailableException(exception)
     } catch (exception: ProcessingException) {
         throw CollectionUnavailableException(exception)
     }
@@ -135,12 +146,20 @@ class RestCollectionPurchaseGateway(
     private inline fun <reified T : Any> Response.readContractBody(): T {
         try {
             if (status != Response.Status.OK.statusCode) {
+                if (status == HTTP_REQUEST_TIMEOUT || status == HTTP_TOO_MANY_REQUESTS) {
+                    throw CollectionUnavailableException()
+                }
                 if (status in 400..499) {
                     val code = try {
                         readEntity(CollectionProblemResponse::class.java).code
-                    } catch (exception: ProcessingException) {
+                    } catch (_: ProcessingException) {
                         null
                     } ?: "COLLECTION_REJECTED"
+                    if (status == HTTP_UNAUTHORIZED ||
+                        (status == HTTP_FORBIDDEN && code !in OWNERSHIP_REJECTION_CODES)
+                    ) {
+                        throw CollectionUnavailableException()
+                    }
                     throw CollectionPurchaseRejectedException(status, code)
                 }
                 throw CollectionUnavailableException()
@@ -153,8 +172,15 @@ class RestCollectionPurchaseGateway(
         }
     }
 
+    private fun currentCorrelationId(): String? = MDC.get("correlationId")?.toString()
+
     companion object {
         private const val HEAL_OPERATION_TYPE = "HEAL"
-        private const val UPGRADE_OPERATION_TYPE = "UPGRADE"
+        private const val UPGRADE_OPERATION_TYPE = "LEVEL_UPGRADE"
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_REQUEST_TIMEOUT = 408
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+        private val OWNERSHIP_REJECTION_CODES = setOf("OWNERSHIP_VIOLATION", "MONSTER_NOT_FOUND")
     }
 }

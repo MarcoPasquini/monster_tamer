@@ -55,7 +55,7 @@ Run the complete HTTPS OAuth smoke test:
 
 It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog, Collection, Economy, and BFF access, OAuth 2.0 `client_credentials` service-token issuance and audience-isolation checks, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
 
-Test upgrading an existing pre-Collection/pre-Encounter PostgreSQL volume in place (startup role/schema provisioning across all four services, idempotent rerun, and password rotation):
+Test upgrading an existing pre-Collection/pre-Encounter/pre-Economy PostgreSQL volume in place (startup role/schema provisioning across all five services, idempotent rerun, and password rotation):
 
 ```bash
 ./infra/scripts/test-postgres-upgrade.sh

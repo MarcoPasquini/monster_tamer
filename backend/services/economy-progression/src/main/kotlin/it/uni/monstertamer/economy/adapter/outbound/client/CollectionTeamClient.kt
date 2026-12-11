@@ -18,12 +18,16 @@ import org.eclipse.microprofile.rest.client.inject.RegisterRestClient
 interface CollectionTeamClient {
     @POST
     @Path("/prevalidate")
-    fun prevalidate(request: PrevalidatePurchaseRequest): Response
+    fun prevalidate(
+        @HeaderParam("X-Correlation-ID") correlationId: String?,
+        request: PrevalidatePurchaseRequest,
+    ): Response
 
     @POST
     @Path("/heal")
     fun applyHeal(
         @HeaderParam("Idempotency-Key") idempotencyKey: String,
+        @HeaderParam("X-Correlation-ID") correlationId: String?,
         request: ApplyHealRequest,
     ): Response
 
@@ -31,6 +35,7 @@ interface CollectionTeamClient {
     @Path("/upgrade")
     fun applyUpgrade(
         @HeaderParam("Idempotency-Key") idempotencyKey: String,
+        @HeaderParam("X-Correlation-ID") correlationId: String?,
         request: ApplyUpgradeRequest,
     ): Response
 }
@@ -51,7 +56,7 @@ data class ApplyHealRequest(
 data class ApplyUpgradeRequest(
     val playerId: String,
     val ownedMonsterId: String,
-    val expectedLevel: Int,
+    val expectedCurrentLevel: Int,
 )
 
 data class CollectionPrevalidationResponse(

@@ -4,7 +4,9 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import org.hamcrest.CoreMatchers.equalTo
+import org.hamcrest.Matchers.emptyOrNullString
 import org.hamcrest.Matchers.hasSize
+import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import java.security.KeyFactory
 import java.security.PrivateKey
@@ -110,6 +112,7 @@ class EconomyApiTest {
             .then()
             .statusCode(403)
             .body("code", equalTo("INSUFFICIENT_SCOPE"))
+            .body("correlationId", not(emptyOrNullString()))
 
         given()
             .header("Authorization", "Bearer ${token(scope = "game:read")}")
@@ -211,6 +214,41 @@ class EconomyApiTest {
             .then()
             .statusCode(400)
             .body("code", equalTo("INVALID_UPGRADE_PURCHASE"))
+    }
+
+    @Test
+    fun `malformed JSON, empty request body, and unknown routes return Problem Details`() {
+        val token = token()
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType("application/json")
+            .body("{not-valid-json")
+            .`when`().post("/api/v1/economy/purchases/heal")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType("application/json")
+            .body("")
+            .`when`().post("/api/v1/economy/purchases/upgrade")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .body("code", equalTo("INVALID_UPGRADE_PURCHASE"))
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .`when`().get("/api/v1/economy/does-not-exist")
+            .then()
+            .statusCode(404)
+            .contentType("application/problem+json")
+            .body("code", equalTo("RESOURCE_NOT_FOUND"))
     }
 
     private fun token(

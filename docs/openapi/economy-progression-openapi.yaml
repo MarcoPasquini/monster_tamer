@@ -216,12 +216,41 @@ components:
           type: integer
           format: int64
           minimum: 0
+    ProblemDetails:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        fieldErrors:
+          type: object
+          additionalProperties:
+            type: string
   securitySchemes:
-    SecurityScheme:
+    bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Authentication
+      description: Bearer JWT access token
 paths:
   /api/v1/economy/wallet:
     get:
@@ -240,7 +269,7 @@ paths:
       tags:
       - Economy & Progression
       security:
-      - SecurityScheme: []
+      - bearerAuth: []
   /api/v1/economy/daily-bonus:
     get:
       responses:
@@ -258,7 +287,7 @@ paths:
       tags:
       - Economy & Progression
       security:
-      - SecurityScheme: []
+      - bearerAuth: []
   /api/v1/economy/daily-bonus/claim:
     post:
       parameters:
@@ -288,7 +317,7 @@ paths:
       tags:
       - Economy & Progression
       security:
-      - SecurityScheme: []
+      - bearerAuth: []
   /api/v1/economy/potions:
     get:
       responses:
@@ -308,7 +337,7 @@ paths:
       tags:
       - Economy & Progression
       security:
-      - SecurityScheme: []
+      - bearerAuth: []
   /api/v1/economy/purchases/heal:
     post:
       parameters:
@@ -343,14 +372,18 @@ paths:
         "409":
           description: Idempotency key reused for a different request
         "422":
-          description: Insufficient funds or monster is already full or knocked down
+          description: Insufficient funds or monster is already at full HP
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
         "503":
           description: Purchase result is pending or Collection is unavailable
       summary: Purchase and apply a healing potion
       tags:
       - Economy & Progression
       security:
-      - SecurityScheme: []
+      - bearerAuth: []
   /api/v1/economy/upgrades/quote:
     get:
       parameters:
@@ -385,7 +418,7 @@ paths:
       tags:
       - Economy & Progression
       security:
-      - SecurityScheme: []
+      - bearerAuth: []
   /api/v1/economy/purchases/upgrade:
     post:
       parameters:
@@ -427,4 +460,4 @@ paths:
       tags:
       - Economy & Progression
       security:
-      - SecurityScheme: []
+      - bearerAuth: []

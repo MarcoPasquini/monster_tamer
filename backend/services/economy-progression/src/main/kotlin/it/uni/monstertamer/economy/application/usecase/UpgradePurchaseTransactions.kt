@@ -40,14 +40,11 @@ class UpgradePurchaseTransactions(
     )
 
     @Transactional(Transactional.TxType.REQUIRES_NEW)
-    fun storeExpectedLevel(operationId: UUID, expectedLevel: Int, now: Instant): UpgradePurchaseOperation =
-        repository.storeExpectedLevel(operationId, expectedLevel, now)
-
-    @Transactional(Transactional.TxType.REQUIRES_NEW)
     fun hasSufficientFunds(operationId: UUID): Boolean = repository.hasSufficientFunds(operationId)
 
     @Transactional(Transactional.TxType.REQUIRES_NEW)
-    fun debit(operationId: UUID, now: Instant): UpgradePurchaseOperation = repository.debit(operationId, now)
+    fun debit(operationId: UUID, expectedLevel: Int, now: Instant): UpgradePurchaseOperation =
+        repository.debit(operationId, expectedLevel, now)
 
     @Transactional(Transactional.TxType.REQUIRES_NEW)
     fun failBeforeDebit(

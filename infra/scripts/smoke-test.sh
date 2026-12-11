@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE_URL="${BASE_URL:-https://localhost:8443}"
 CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
 COLLECTION_CLIENT_SECRET_FILE="${COLLECTION_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/collection-team-client-secret}"
+ECONOMY_CLIENT_SECRET_FILE="${ECONOMY_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/economy-service-client-secret}"
 CLIENT_ID="monster-tamer-web"
 REDIRECT_URI="http://localhost:3000/auth/callback"
 PASSWORD="correct-horse"
@@ -67,6 +68,9 @@ bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
 [[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
 [[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
 
+economy_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/economy/wallet")"
+[[ "$economy_unauth_status" == "401" ]] || { echo "Unauthenticated economy route did not return 401" >&2; exit 1; }
+
 wallet_status="$(curl -sS -o "$TEMP_DIR/wallet.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/economy/wallet")"
@@ -98,6 +102,14 @@ curl -sS --fail-with-body --cacert "$CA_CERT" \
 curl -sS --fail-with-body --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/economy/wallet" > "$TEMP_DIR/claimed-wallet.json"
 [[ "$(json_field balanceCoins < "$TEMP_DIR/claimed-wallet.json")" == "100" ]] || { echo "Daily bonus was credited more than once" >&2; exit 1; }
+
+economy_quote_status="$(curl -sS -o "$TEMP_DIR/economy-quote.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/upgrades/quote?ownedMonsterId=11111111-1111-4111-8111-111111111111")"
+[[ "$economy_quote_status" == "404" && "$(json_field code < "$TEMP_DIR/economy-quote.json")" == "MONSTER_NOT_FOUND" ]] || {
+    echo "Economy upgrade quote for unknown monster did not return 404 MONSTER_NOT_FOUND (got $economy_quote_status)" >&2
+    exit 1
+}
 
 unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
@@ -248,6 +260,30 @@ print(token)
     }
 fi
 
+if [[ -f "$ECONOMY_CLIENT_SECRET_FILE" ]]; then
+    economy_client_secret="$(cat "$ECONOMY_CLIENT_SECRET_FILE")"
+    printf 'user = "economy-progression:%s"\n' "$economy_client_secret" | \
+        curl -sS --fail-with-body --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=collection:read collection:write' \
+            "$BASE_URL/oauth2/token" > "$TEMP_DIR/economy-service-token.json"
+    python3 -c '
+import base64, json, sys
+body = json.load(sys.stdin)
+assert body["token_type"] == "Bearer", body
+assert set(body["scope"].split()) == {"collection:read", "collection:write"}, body
+assert "refresh_token" not in body, body
+payload = body["access_token"].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(payload))
+assert claims["sub"] == "economy-progression", claims
+assert claims["client_id"] == "economy-progression", claims
+assert claims["aud"] in ("collection-team-internal", ["collection-team-internal"]), claims
+assert set(claims["scope"].split()) == {"collection:read", "collection:write"}, claims
+' < "$TEMP_DIR/economy-service-token.json"
+fi
+
 sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
 [[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }
 grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Catalog species image is not SVG" >&2; exit 1; }
@@ -297,6 +333,12 @@ readonly_token="$(json_field access_token < "$TEMP_DIR/refreshed.json")"
 encounter_scope_status="$(curl -sS -o "$TEMP_DIR/encounter-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $readonly_token" "$BASE_URL/api/v1/encounters/options")"
 [[ "$encounter_scope_status" == "403" && "$(json_field code < "$TEMP_DIR/encounter-scope.json")" == "INSUFFICIENT_SCOPE" ]] || {
     echo "Encounter POST with read-only scope did not return 403 INSUFFICIENT_SCOPE" >&2
+    exit 1
+}
+
+economy_scope_status="$(curl -sS -o "$TEMP_DIR/economy-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $readonly_token" -H "Idempotency-Key: scope-test-key" "$BASE_URL/api/v1/economy/daily-bonus/claim")"
+[[ "$economy_scope_status" == "403" && "$(json_field code < "$TEMP_DIR/economy-scope.json")" == "INSUFFICIENT_SCOPE" ]] || {
+    echo "Economy POST with read-only scope did not return 403 INSUFFICIENT_SCOPE" >&2
     exit 1
 }
 

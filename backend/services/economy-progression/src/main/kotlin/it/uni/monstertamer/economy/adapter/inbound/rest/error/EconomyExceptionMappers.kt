@@ -1,5 +1,6 @@
 package it.uni.monstertamer.economy.adapter.inbound.rest.error
 
+import com.fasterxml.jackson.core.JsonProcessingException
 import it.uni.monstertamer.economy.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.economy.application.exception.HealPurchaseRejectedException
 import it.uni.monstertamer.economy.application.exception.HealPurchaseRetryableException
@@ -13,12 +14,23 @@ import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRejected
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRetryableException
 import it.uni.monstertamer.economy.application.exception.UpgradeQuoteConflictException
 import it.uni.monstertamer.economy.application.exception.UpgradeQuoteUnavailableException
+import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
+import jakarta.ws.rs.NotAuthorizedException
+import jakarta.ws.rs.NotFoundException
+import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.UriInfo
 import jakarta.ws.rs.ext.ExceptionMapper
 import jakarta.ws.rs.ext.Provider
+
+private data class PurchaseProblem(
+    val statusCode: Int,
+    val title: String,
+    val detail: String,
+    val code: String,
+)
 
 @Provider
 class InvalidIdempotencyKeyExceptionMapper : ExceptionMapper<InvalidIdempotencyKeyException> {
@@ -151,12 +163,6 @@ class HealPurchaseRejectedExceptionMapper : ExceptionMapper<HealPurchaseRejected
                 "The monster is not currently eligible for a healing purchase",
                 exception.code,
             )
-            "COLLECTION_SERVICE_UNAVAILABLE" -> PurchaseProblem(
-                Response.Status.SERVICE_UNAVAILABLE.statusCode,
-                "Collection unavailable",
-                "The healing purchase was reversed because Collection rejected the request",
-                exception.code,
-            )
             else -> PurchaseProblem(
                 422,
                 "Healing purchase rejected",
@@ -172,13 +178,6 @@ class HealPurchaseRejectedExceptionMapper : ExceptionMapper<HealPurchaseRejected
             path = uriInfo.path,
         )
     }
-
-    private data class PurchaseProblem(
-        val statusCode: Int,
-        val title: String,
-        val detail: String,
-        val code: String,
-    )
 }
 
 @Provider
@@ -257,16 +256,16 @@ class UpgradePurchaseRejectedExceptionMapper : ExceptionMapper<UpgradePurchaseRe
                 "The requested monster is not available in the player's collection",
                 "MONSTER_NOT_FOUND",
             )
-            "MONSTER_KNOCKED_DOWN", "MONSTER_MAX_LEVEL", "MONSTER_NOT_ELIGIBLE" -> PurchaseProblem(
+            "MONSTER_LEVEL_CONFLICT" -> PurchaseProblem(
+                Response.Status.CONFLICT.statusCode,
+                "Monster level changed",
+                "The monster's level changed before the upgrade could be applied",
+                exception.code,
+            )
+            "MONSTER_KNOCKED_DOWN", "MAX_LEVEL_REACHED", "MONSTER_MAX_LEVEL", "MONSTER_NOT_ELIGIBLE" -> PurchaseProblem(
                 422,
                 "Monster cannot be upgraded",
                 "Collection rejected the level-up for this monster",
-                exception.code,
-            )
-            "COLLECTION_SERVICE_UNAVAILABLE" -> PurchaseProblem(
-                Response.Status.SERVICE_UNAVAILABLE.statusCode,
-                "Collection unavailable",
-                "The level-up was rejected and the wallet debit was reversed",
                 exception.code,
             )
             else -> PurchaseProblem(
@@ -284,13 +283,6 @@ class UpgradePurchaseRejectedExceptionMapper : ExceptionMapper<UpgradePurchaseRe
             path = uriInfo.path,
         )
     }
-
-    private data class PurchaseProblem(
-        val statusCode: Int,
-        val title: String,
-        val detail: String,
-        val code: String,
-    )
 }
 
 @Provider
@@ -319,4 +311,107 @@ class UpgradeQuoteUnavailableExceptionMapper : ExceptionMapper<UpgradeQuoteUnava
         detail = "Collection could not provide the current monster level and eligibility",
         path = uriInfo.path,
     )
+}
+
+@Provider
+class JsonProcessingExceptionMapper : ExceptionMapper<JsonProcessingException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: JsonProcessingException): Response = ProblemResponses.response(
+        status = Response.Status.BAD_REQUEST,
+        code = "MALFORMED_REQUEST",
+        title = "Malformed JSON request",
+        detail = "The request body could not be parsed as valid JSON",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class BadRequestExceptionMapper : ExceptionMapper<BadRequestException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: BadRequestException): Response = ProblemResponses.response(
+        status = Response.Status.BAD_REQUEST,
+        code = "MALFORMED_REQUEST",
+        title = "Malformed request",
+        detail = "The request parameters or body are invalid",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class NotAuthorizedExceptionMapper : ExceptionMapper<NotAuthorizedException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: NotAuthorizedException): Response = ProblemResponses.response(
+        status = Response.Status.UNAUTHORIZED,
+        code = "UNAUTHORIZED",
+        title = "Authentication required",
+        detail = "A valid bearer access token is required",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class NotFoundExceptionMapper : ExceptionMapper<NotFoundException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: NotFoundException): Response = ProblemResponses.response(
+        status = Response.Status.NOT_FOUND,
+        code = "RESOURCE_NOT_FOUND",
+        title = "Resource not found",
+        detail = "The requested API resource does not exist",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class WebApplicationExceptionMapper : ExceptionMapper<WebApplicationException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: WebApplicationException): Response {
+        val statusCode = exception.response?.status ?: 500
+        return when (statusCode) {
+            400 -> ProblemResponses.response(
+                statusCode = 400,
+                code = "MALFORMED_REQUEST",
+                title = "Malformed request",
+                detail = "The request body or parameters are invalid",
+                path = uriInfo.path,
+            )
+            404 -> ProblemResponses.response(
+                statusCode = 404,
+                code = "RESOURCE_NOT_FOUND",
+                title = "Resource not found",
+                detail = "The requested API resource does not exist",
+                path = uriInfo.path,
+            )
+            405 -> ProblemResponses.response(
+                statusCode = 405,
+                code = "METHOD_NOT_ALLOWED",
+                title = "Method not allowed",
+                detail = "The HTTP method is not supported for this endpoint",
+                path = uriInfo.path,
+            )
+            415 -> ProblemResponses.response(
+                statusCode = 415,
+                code = "UNSUPPORTED_MEDIA_TYPE",
+                title = "Unsupported media type",
+                detail = "The request Content-Type is not supported",
+                path = uriInfo.path,
+            )
+            else -> ProblemResponses.response(
+                statusCode = statusCode,
+                code = "HTTP_$statusCode",
+                title = "Request error",
+                detail = "The request could not be completed",
+                path = uriInfo.path,
+            )
+        }
+    }
 }

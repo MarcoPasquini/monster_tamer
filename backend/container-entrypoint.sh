@@ -11,14 +11,9 @@ if [ -f /run/secrets/rabbitmq_password ]; then
     export RABBITMQ_PASSWORD
 fi
 
-if [ -f /run/secrets/service_client_secret ]; then
-    ECONOMY_SERVICE_CLIENT_SECRET="$(cat /run/secrets/service_client_secret)"
-    export ECONOMY_SERVICE_CLIENT_SECRET
-fi
-
 if [ -f /run/secrets/economy_service_client_secret_hash ]; then
-    IAM_SERVICE_CLIENTS_CLIENTS_ECONOMY_PROGRESSION_SECRET_HASH="$(cat /run/secrets/economy_service_client_secret_hash)"
-    export IAM_SERVICE_CLIENTS_CLIENTS_ECONOMY_PROGRESSION_SECRET_HASH
+    ECONOMY_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/economy_service_client_secret_hash)"
+    export ECONOMY_SERVICE_CLIENT_SECRET_HASH
 fi
 
 if [ -f /run/secrets/tls_keystore_password ]; then

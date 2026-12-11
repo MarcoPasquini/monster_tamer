@@ -1,5 +1,10 @@
 package it.uni.monstertamer.economy.adapter.outbound.persistence.repository
 
+import it.uni.monstertamer.economy.adapter.outbound.persistence.entity.MonsterUpgradePricingId
+import it.uni.monstertamer.economy.adapter.outbound.persistence.entity.MonsterUpgradePricingJpaEntity
+import it.uni.monstertamer.economy.adapter.outbound.persistence.entity.UpgradePurchaseOperationJpaEntity
+import it.uni.monstertamer.economy.adapter.outbound.persistence.entity.WalletJpaEntity
+import it.uni.monstertamer.economy.adapter.outbound.persistence.mapper.EconomyPersistenceMapper
 import it.uni.monstertamer.economy.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseInProgressException
 import it.uni.monstertamer.economy.application.exception.UpgradeQuoteConflictException
@@ -11,8 +16,8 @@ import it.uni.monstertamer.economy.application.port.outbound.UpgradePurchaseRepo
 import it.uni.monstertamer.economy.domain.model.LevelUpgradePricingRule
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.persistence.EntityManager
+import jakarta.persistence.LockModeType
 import java.time.Instant
-import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -21,21 +26,12 @@ class JpaUpgradePurchaseRepository(
     private val entityManager: EntityManager,
 ) : UpgradePurchaseRepository {
     override fun pricingState(playerId: UUID, ownedMonsterId: UUID): UpgradePricingState {
-        val successfulUpgrades = entityManager.createNativeQuery(
-            """
-                SELECT successful_upgrades
-                FROM economy_progression.monster_upgrade_pricing
-                WHERE player_id = :playerId AND owned_monster_id = :ownedMonsterId
-            """.trimIndent(),
+        val pricing = entityManager.find(
+            MonsterUpgradePricingJpaEntity::class.java,
+            MonsterUpgradePricingId(playerId, ownedMonsterId),
         )
-            .setParameter("playerId", playerId)
-            .setParameter("ownedMonsterId", ownedMonsterId)
-            .resultList
-            .firstOrNull()
-            ?.let(::asInt)
-            ?: 0
         return UpgradePricingState(
-            successfulUpgrades = successfulUpgrades,
+            successfulUpgrades = pricing?.successfulUpgrades ?: 0,
             purchaseInProgress = hasActivePurchase(playerId, ownedMonsterId),
         )
     }
@@ -50,122 +46,78 @@ class JpaUpgradePurchaseRepository(
         requestFingerprint: String,
         now: Instant,
     ): UpgradePurchaseOperation {
-        createAndLockWallet(playerId, now)
+        WalletPersistenceSupport.createAndLockWallet(entityManager, playerId, now)
         findByIdempotencyKey(playerId, idempotencyKey)?.let { existing ->
             if (existing.requestFingerprint != requestFingerprint) {
                 throw IdempotencyKeyReusedException()
             }
-            return existing
+            return EconomyPersistenceMapper.toDomain(existing)
         }
 
-        val successfulUpgrades = lockPricingRow(playerId, ownedMonsterId, now)
-        if (successfulUpgrades != expectedSuccessfulUpgrades) {
+        val pricing = lockPricingRow(playerId, ownedMonsterId, now)
+        if (pricing.successfulUpgrades != expectedSuccessfulUpgrades) {
             throw UpgradeQuoteConflictException("UPGRADE_QUOTE_EXPIRED")
         }
         if (hasActivePurchase(playerId, ownedMonsterId)) {
             throw UpgradePurchaseInProgressException()
         }
-        val priceCoins = rule.priceAfter(successfulUpgrades)
-        entityManager.createNativeQuery(
-            """
-                INSERT INTO economy_progression.upgrade_purchase_operations
-                    (id, player_id, owned_monster_id, successful_upgrades_before_purchase,
-                     price_coins, pricing_rule_version, idempotency_key, request_fingerprint,
-                     status, created_at, updated_at)
-                VALUES (:id, :playerId, :ownedMonsterId, :successfulUpgrades,
-                        :priceCoins, :ruleVersion, :idempotencyKey, :requestFingerprint,
-                        :status, :createdAt, :updatedAt)
-            """.trimIndent(),
-        )
-            .setParameter("id", operationId)
-            .setParameter("playerId", playerId)
-            .setParameter("ownedMonsterId", ownedMonsterId)
-            .setParameter("successfulUpgrades", successfulUpgrades)
-            .setParameter("priceCoins", priceCoins)
-            .setParameter("ruleVersion", rule.version)
-            .setParameter("idempotencyKey", idempotencyKey)
-            .setParameter("requestFingerprint", requestFingerprint)
-            .setParameter("status", PurchaseOperationStatus.PENDING.name)
-            .setParameter("createdAt", now.toOffsetDateTime())
-            .setParameter("updatedAt", now.toOffsetDateTime())
-            .executeUpdate()
-        return findOperation(operationId)
-    }
 
-    override fun storeExpectedLevel(
-        operationId: UUID,
-        expectedLevel: Int,
-        now: Instant,
-    ): UpgradePurchaseOperation {
-        val operation = findOperation(operationId)
-        if (operation.status == PurchaseOperationStatus.PENDING) {
-            entityManager.createNativeQuery(
-                """
-                    UPDATE economy_progression.upgrade_purchase_operations
-                    SET expected_level = :expectedLevel, updated_at = :updatedAt
-                    WHERE id = :id AND status = :status
-                """.trimIndent(),
-            )
-                .setParameter("expectedLevel", expectedLevel)
-                .setParameter("updatedAt", now.toOffsetDateTime())
-                .setParameter("id", operationId)
-                .setParameter("status", PurchaseOperationStatus.PENDING.name)
-                .executeUpdate()
+        val entity = UpgradePurchaseOperationJpaEntity().apply {
+            id = operationId
+            this.playerId = playerId
+            this.ownedMonsterId = ownedMonsterId
+            successfulUpgradesBeforePurchase = pricing.successfulUpgrades
+            priceCoins = rule.priceAfter(pricing.successfulUpgrades)
+            pricingRuleVersion = rule.version
+            this.idempotencyKey = idempotencyKey
+            this.requestFingerprint = requestFingerprint
+            status = PurchaseOperationStatus.PENDING
+            createdAt = now
+            updatedAt = now
         }
-        return findOperation(operationId)
+        entityManager.persist(entity)
+        entityManager.flush()
+        return EconomyPersistenceMapper.toDomain(entity)
     }
 
     override fun hasSufficientFunds(operationId: UUID): Boolean {
-        val operation = findOperation(operationId)
+        val operation = findEntity(operationId)
         return operation.status != PurchaseOperationStatus.PENDING ||
-            walletBalance(operation.playerId) >= operation.priceCoins
+            WalletPersistenceSupport.walletBalance(entityManager, operation.playerId) >= operation.priceCoins
     }
 
-    override fun debit(operationId: UUID, now: Instant): UpgradePurchaseOperation {
-        val operation = lockOperationAndWallet(operationId, now)
+    override fun debit(operationId: UUID, expectedLevel: Int, now: Instant): UpgradePurchaseOperation {
+        val (wallet, operation) = lockWalletAndOperation(operationId, now)
         if (operation.status != PurchaseOperationStatus.PENDING) {
-            return operation
+            return EconomyPersistenceMapper.toDomain(operation)
         }
 
-        val balance = walletBalance(operation.playerId)
-        if (balance < operation.priceCoins) {
-            entityManager.createNativeQuery(
-                """
-                    UPDATE economy_progression.upgrade_purchase_operations
-                    SET status = :status, failure_code = :failureCode, updated_at = :updatedAt
-                    WHERE id = :id
-                """.trimIndent(),
-            )
-                .setParameter("status", PurchaseOperationStatus.FAILED.name)
-                .setParameter("failureCode", INSUFFICIENT_FUNDS_CODE)
-                .setParameter("updatedAt", now.toOffsetDateTime())
-                .setParameter("id", operationId)
-                .executeUpdate()
-            return findOperation(operationId)
+        operation.expectedLevel = expectedLevel
+        if (wallet.balanceCoins < operation.priceCoins) {
+            operation.status = PurchaseOperationStatus.FAILED
+            operation.failureCode = INSUFFICIENT_FUNDS_CODE
+            operation.updatedAt = now
+            entityManager.flush()
+            return EconomyPersistenceMapper.toDomain(operation)
         }
 
-        insertWalletTransaction(
+        WalletPersistenceSupport.recordTransaction(
+            entityManager = entityManager,
             playerId = operation.playerId,
-            transactionType = UPGRADE_DEBIT_TRANSACTION_TYPE,
+            transactionType = PURCHASE_DEBIT_TRANSACTION_TYPE,
             amountCoins = -operation.priceCoins,
             operationReference = operation.id,
             now = now,
         )
-        val updatedBalance = balance - operation.priceCoins
-        updateWalletBalance(operation.playerId, updatedBalance, now)
-        entityManager.createNativeQuery(
-            """
-                UPDATE economy_progression.upgrade_purchase_operations
-                SET status = :status, response_balance_coins = :balanceCoins, updated_at = :updatedAt
-                WHERE id = :id
-            """.trimIndent(),
-        )
-            .setParameter("status", PurchaseOperationStatus.DEBITED.name)
-            .setParameter("balanceCoins", updatedBalance)
-            .setParameter("updatedAt", now.toOffsetDateTime())
-            .setParameter("id", operationId)
-            .executeUpdate()
-        return findOperation(operationId)
+        wallet.balanceCoins -= operation.priceCoins
+        wallet.version += 1L
+        wallet.updatedAt = now
+
+        operation.status = PurchaseOperationStatus.DEBITED
+        operation.responseBalanceCoins = wallet.balanceCoins
+        operation.updatedAt = now
+        entityManager.flush()
+        return EconomyPersistenceMapper.toDomain(operation)
     }
 
     override fun failBeforeDebit(
@@ -173,22 +125,14 @@ class JpaUpgradePurchaseRepository(
         failureCode: String,
         now: Instant,
     ): UpgradePurchaseOperation {
-        val operation = lockOperationAndWallet(operationId, now)
+        val (_, operation) = lockWalletAndOperation(operationId, now)
         if (operation.status == PurchaseOperationStatus.PENDING) {
-            entityManager.createNativeQuery(
-                """
-                    UPDATE economy_progression.upgrade_purchase_operations
-                    SET status = :status, failure_code = :failureCode, updated_at = :updatedAt
-                    WHERE id = :id
-                """.trimIndent(),
-            )
-                .setParameter("status", PurchaseOperationStatus.FAILED.name)
-                .setParameter("failureCode", failureCode)
-                .setParameter("updatedAt", now.toOffsetDateTime())
-                .setParameter("id", operationId)
-                .executeUpdate()
+            operation.status = PurchaseOperationStatus.FAILED
+            operation.failureCode = failureCode
+            operation.updatedAt = now
+            entityManager.flush()
         }
-        return findOperation(operationId)
+        return EconomyPersistenceMapper.toDomain(operation)
     }
 
     override fun requireCompensation(
@@ -196,51 +140,39 @@ class JpaUpgradePurchaseRepository(
         failureCode: String,
         now: Instant,
     ): UpgradePurchaseOperation {
-        val operation = lockOperationAndWallet(operationId, now)
+        val (_, operation) = lockWalletAndOperation(operationId, now)
         if (operation.status == PurchaseOperationStatus.DEBITED) {
-            entityManager.createNativeQuery(
-                """
-                    UPDATE economy_progression.upgrade_purchase_operations
-                    SET status = :status, failure_code = :failureCode, updated_at = :updatedAt
-                    WHERE id = :id
-                """.trimIndent(),
-            )
-                .setParameter("status", PurchaseOperationStatus.COMPENSATION_REQUIRED.name)
-                .setParameter("failureCode", failureCode)
-                .setParameter("updatedAt", now.toOffsetDateTime())
-                .setParameter("id", operationId)
-                .executeUpdate()
+            operation.status = PurchaseOperationStatus.COMPENSATION_REQUIRED
+            operation.failureCode = failureCode
+            operation.updatedAt = now
+            entityManager.flush()
         }
-        return findOperation(operationId)
+        return EconomyPersistenceMapper.toDomain(operation)
     }
 
     override fun compensate(operationId: UUID, now: Instant): UpgradePurchaseOperation {
-        val operation = lockOperationAndWallet(operationId, now)
+        val (wallet, operation) = lockWalletAndOperation(operationId, now)
         if (operation.status != PurchaseOperationStatus.COMPENSATION_REQUIRED) {
-            return operation
+            return EconomyPersistenceMapper.toDomain(operation)
         }
-        insertWalletTransaction(
+
+        WalletPersistenceSupport.recordTransaction(
+            entityManager = entityManager,
             playerId = operation.playerId,
             transactionType = PURCHASE_REVERSAL_TRANSACTION_TYPE,
             amountCoins = operation.priceCoins,
             operationReference = operation.id,
             now = now,
         )
-        val updatedBalance = Math.addExact(walletBalance(operation.playerId), operation.priceCoins)
-        updateWalletBalance(operation.playerId, updatedBalance, now)
-        entityManager.createNativeQuery(
-            """
-                UPDATE economy_progression.upgrade_purchase_operations
-                SET status = :status, response_balance_coins = :balanceCoins, updated_at = :updatedAt
-                WHERE id = :id
-            """.trimIndent(),
-        )
-            .setParameter("status", PurchaseOperationStatus.COMPENSATED.name)
-            .setParameter("balanceCoins", updatedBalance)
-            .setParameter("updatedAt", now.toOffsetDateTime())
-            .setParameter("id", operationId)
-            .executeUpdate()
-        return findOperation(operationId)
+        wallet.balanceCoins = Math.addExact(wallet.balanceCoins, operation.priceCoins)
+        wallet.version += 1L
+        wallet.updatedAt = now
+
+        operation.status = PurchaseOperationStatus.COMPENSATED
+        operation.responseBalanceCoins = wallet.balanceCoins
+        operation.updatedAt = now
+        entityManager.flush()
+        return EconomyPersistenceMapper.toDomain(operation)
     }
 
     override fun complete(
@@ -248,242 +180,106 @@ class JpaUpgradePurchaseRepository(
         result: CollectionUpgradeResult,
         now: Instant,
     ): UpgradePurchaseOperation {
-        val operation = lockOperationAndWallet(operationId, now)
+        val (_, operation) = lockWalletAndOperation(operationId, now)
         if (operation.status != PurchaseOperationStatus.DEBITED) {
-            return operation
+            return EconomyPersistenceMapper.toDomain(operation)
         }
-        val updatedPricingRows = entityManager.createNativeQuery(
-            """
-                UPDATE economy_progression.monster_upgrade_pricing
-                SET successful_upgrades = successful_upgrades + 1, updated_at = :updatedAt
-                WHERE player_id = :playerId AND owned_monster_id = :ownedMonsterId
-                  AND successful_upgrades = :successfulUpgrades
-            """.trimIndent(),
-        )
-            .setParameter("updatedAt", now.toOffsetDateTime())
-            .setParameter("playerId", operation.playerId)
-            .setParameter("ownedMonsterId", operation.ownedMonsterId)
-            .setParameter("successfulUpgrades", operation.successfulUpgradesBeforePurchase)
-            .executeUpdate()
-        check(updatedPricingRows == 1) { "Upgrade pricing count changed during a serialized purchase" }
 
-        entityManager.createNativeQuery(
-            """
-                UPDATE economy_progression.upgrade_purchase_operations
-                SET status = :status, collection_operation_id = :collectionOperationId,
-                    new_level = :newLevel, updated_at = :updatedAt
-                WHERE id = :id
-            """.trimIndent(),
-        )
-            .setParameter("status", PurchaseOperationStatus.COMPLETED.name)
-            .setParameter("collectionOperationId", result.collectionOperationId)
-            .setParameter("newLevel", result.newLevel)
-            .setParameter("updatedAt", now.toOffsetDateTime())
-            .setParameter("id", operationId)
-            .executeUpdate()
-        return findOperation(operationId)
+        val pricing = lockPricingRow(operation.playerId, operation.ownedMonsterId, now)
+        pricing.successfulUpgrades = Math.addExact(operation.successfulUpgradesBeforePurchase, 1)
+        pricing.updatedAt = now
+
+        operation.status = PurchaseOperationStatus.COMPLETED
+        operation.collectionOperationId = result.collectionOperationId
+        operation.newLevel = result.newLevel
+        operation.updatedAt = now
+        entityManager.flush()
+        return EconomyPersistenceMapper.toDomain(operation)
     }
 
-    private fun lockPricingRow(playerId: UUID, ownedMonsterId: UUID, now: Instant): Int {
+    private fun lockPricingRow(
+        playerId: UUID,
+        ownedMonsterId: UUID,
+        now: Instant,
+    ): MonsterUpgradePricingJpaEntity {
         entityManager.createNativeQuery(
             """
                 INSERT INTO economy_progression.monster_upgrade_pricing
                     (player_id, owned_monster_id, successful_upgrades, updated_at)
-                VALUES (:playerId, :ownedMonsterId, 0, :updatedAt)
+                VALUES (:playerId, :ownedMonsterId, 0, :now)
                 ON CONFLICT (player_id, owned_monster_id) DO NOTHING
             """.trimIndent(),
         )
             .setParameter("playerId", playerId)
             .setParameter("ownedMonsterId", ownedMonsterId)
-            .setParameter("updatedAt", now.toOffsetDateTime())
+            .setParameter("now", now.atOffset(ZoneOffset.UTC))
             .executeUpdate()
-        return entityManager.createNativeQuery(
-            """
-                SELECT successful_upgrades
-                FROM economy_progression.monster_upgrade_pricing
-                WHERE player_id = :playerId AND owned_monster_id = :ownedMonsterId
-                FOR UPDATE
-            """.trimIndent(),
-        )
-            .setParameter("playerId", playerId)
-            .setParameter("ownedMonsterId", ownedMonsterId)
-            .singleResult
-            .let(::asInt)
+
+        return entityManager.find(
+            MonsterUpgradePricingJpaEntity::class.java,
+            MonsterUpgradePricingId(playerId, ownedMonsterId),
+            LockModeType.PESSIMISTIC_WRITE,
+        ) ?: throw IllegalStateException("Upgrade pricing row could not be locked for monster $ownedMonsterId")
     }
 
     private fun hasActivePurchase(playerId: UUID, ownedMonsterId: UUID): Boolean =
         entityManager.createNativeQuery(
             """
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM economy_progression.upgrade_purchase_operations
-                    WHERE player_id = :playerId AND owned_monster_id = :ownedMonsterId
-                      AND status IN (:pending, :debited, :compensationRequired)
-                )
+                SELECT 1
+                FROM economy_progression.upgrade_purchase_operations
+                WHERE player_id = :playerId
+                  AND owned_monster_id = :ownedMonsterId
+                  AND status IN ('PENDING', 'DEBITED', 'COMPENSATION_REQUIRED')
+                LIMIT 1
             """.trimIndent(),
         )
             .setParameter("playerId", playerId)
             .setParameter("ownedMonsterId", ownedMonsterId)
-            .setParameter("pending", PurchaseOperationStatus.PENDING.name)
-            .setParameter("debited", PurchaseOperationStatus.DEBITED.name)
-            .setParameter("compensationRequired", PurchaseOperationStatus.COMPENSATION_REQUIRED.name)
-            .singleResult
-            .let { it as Boolean }
+            .resultList
+            .isNotEmpty()
 
-    private fun createAndLockWallet(playerId: UUID, now: Instant) {
-        entityManager.createNativeQuery(
+    private fun findByIdempotencyKey(playerId: UUID, idempotencyKey: String): UpgradePurchaseOperationJpaEntity? =
+        entityManager.createQuery(
             """
-                INSERT INTO economy_progression.wallets
-                    (player_id, balance_coins, version, created_at, updated_at)
-                VALUES (:playerId, 0, 0, :now, :now)
-                ON CONFLICT (player_id) DO NOTHING
+                SELECT o
+                FROM UpgradePurchaseOperationJpaEntity o
+                WHERE o.playerId = :playerId
+                  AND o.idempotencyKey = :idempotencyKey
             """.trimIndent(),
+            UpgradePurchaseOperationJpaEntity::class.java,
         )
             .setParameter("playerId", playerId)
-            .setParameter("now", now.toOffsetDateTime())
-            .executeUpdate()
-        entityManager.createNativeQuery(
-            "SELECT player_id FROM economy_progression.wallets WHERE player_id = :playerId FOR UPDATE",
-        )
-            .setParameter("playerId", playerId)
-            .singleResult
-    }
-
-    private fun lockOperationAndWallet(operationId: UUID, now: Instant): UpgradePurchaseOperation {
-        val playerId = entityManager.createNativeQuery(
-            "SELECT player_id FROM economy_progression.upgrade_purchase_operations WHERE id = :id",
-        )
-            .setParameter("id", operationId)
+            .setParameter("idempotencyKey", idempotencyKey)
             .resultList
             .firstOrNull()
-            ?.let(::asUuid)
-            ?: throw IllegalStateException("Upgrade purchase operation does not exist")
-        createAndLockWallet(playerId, now)
-        return entityManager.createNativeQuery(
-            """
-                SELECT id, player_id, owned_monster_id, successful_upgrades_before_purchase,
-                       price_coins, pricing_rule_version, idempotency_key, request_fingerprint,
-                       status, failure_code, response_balance_coins, collection_operation_id,
-                       expected_level, new_level
-                FROM economy_progression.upgrade_purchase_operations
-                WHERE id = :id
-                FOR UPDATE
-            """.trimIndent(),
-        )
-            .setParameter("id", operationId)
-            .singleResult
-            .let { (it as Array<*>).toUpgradePurchaseOperation() }
-    }
 
-    private fun findByIdempotencyKey(playerId: UUID, key: String): UpgradePurchaseOperation? =
-        entityManager.createNativeQuery(
-            """
-                SELECT id, player_id, owned_monster_id, successful_upgrades_before_purchase,
-                       price_coins, pricing_rule_version, idempotency_key, request_fingerprint,
-                       status, failure_code, response_balance_coins, collection_operation_id,
-                       expected_level, new_level
-                FROM economy_progression.upgrade_purchase_operations
-                WHERE player_id = :playerId AND idempotency_key = :idempotencyKey
-            """.trimIndent(),
-        )
-            .setParameter("playerId", playerId)
-            .setParameter("idempotencyKey", key)
-            .resultList
-            .firstOrNull()
-            ?.let { (it as Array<*>).toUpgradePurchaseOperation() }
+    private fun findEntity(operationId: UUID): UpgradePurchaseOperationJpaEntity =
+        entityManager.find(UpgradePurchaseOperationJpaEntity::class.java, operationId)
+            ?: throw IllegalStateException("Upgrade purchase operation $operationId does not exist")
 
-    private fun findOperation(operationId: UUID): UpgradePurchaseOperation =
-        entityManager.createNativeQuery(
-            """
-                SELECT id, player_id, owned_monster_id, successful_upgrades_before_purchase,
-                       price_coins, pricing_rule_version, idempotency_key, request_fingerprint,
-                       status, failure_code, response_balance_coins, collection_operation_id,
-                       expected_level, new_level
-                FROM economy_progression.upgrade_purchase_operations
-                WHERE id = :id
-            """.trimIndent(),
-        )
-            .setParameter("id", operationId)
-            .singleResult
-            .let { (it as Array<*>).toUpgradePurchaseOperation() }
-
-    private fun walletBalance(playerId: UUID): Long =
-        (entityManager.createNativeQuery(
-            "SELECT balance_coins FROM economy_progression.wallets WHERE player_id = :playerId",
-        )
-            .setParameter("playerId", playerId)
-            .singleResult as Number).toLong()
-
-    private fun insertWalletTransaction(
-        playerId: UUID,
-        transactionType: String,
-        amountCoins: Long,
-        operationReference: UUID,
+    private fun lockWalletAndOperation(
+        operationId: UUID,
         now: Instant,
-    ) {
-        entityManager.createNativeQuery(
-            """
-                INSERT INTO economy_progression.wallet_transactions
-                    (id, player_id, transaction_type, amount_coins, operation_reference, created_at)
-                VALUES (:id, :playerId, :transactionType, :amountCoins, :operationReference, :createdAt)
-            """.trimIndent(),
+    ): Pair<WalletJpaEntity, UpgradePurchaseOperationJpaEntity> {
+        val playerId = entityManager.createQuery(
+            "SELECT o.playerId FROM UpgradePurchaseOperationJpaEntity o WHERE o.id = :id",
+            UUID::class.java,
         )
-            .setParameter("id", UUID.randomUUID())
-            .setParameter("playerId", playerId)
-            .setParameter("transactionType", transactionType)
-            .setParameter("amountCoins", amountCoins)
-            .setParameter("operationReference", operationReference)
-            .setParameter("createdAt", now.toOffsetDateTime())
-            .executeUpdate()
+            .setParameter("id", operationId)
+            .resultList
+            .firstOrNull()
+            ?: throw IllegalStateException("Upgrade purchase operation $operationId does not exist")
+        val wallet = WalletPersistenceSupport.createAndLockWallet(entityManager, playerId, now)
+        val operation = entityManager.find(
+            UpgradePurchaseOperationJpaEntity::class.java,
+            operationId,
+            LockModeType.PESSIMISTIC_WRITE,
+        ) ?: throw IllegalStateException("Upgrade purchase operation $operationId does not exist")
+        return wallet to operation
     }
-
-    private fun updateWalletBalance(playerId: UUID, balance: Long, now: Instant) {
-        entityManager.createNativeQuery(
-            """
-                UPDATE economy_progression.wallets
-                SET balance_coins = :balanceCoins, version = version + 1, updated_at = :updatedAt
-                WHERE player_id = :playerId
-            """.trimIndent(),
-        )
-            .setParameter("balanceCoins", balance)
-            .setParameter("updatedAt", now.toOffsetDateTime())
-            .setParameter("playerId", playerId)
-            .executeUpdate()
-    }
-
-    private fun Array<*>.toUpgradePurchaseOperation(): UpgradePurchaseOperation = UpgradePurchaseOperation(
-        id = asUuid(this[0]),
-        playerId = asUuid(this[1]),
-        ownedMonsterId = asUuid(this[2]),
-        successfulUpgradesBeforePurchase = asInt(this[3]),
-        priceCoins = asLong(this[4]),
-        pricingRuleVersion = this[5].toString(),
-        idempotencyKey = this[6].toString(),
-        requestFingerprint = this[7].toString(),
-        status = PurchaseOperationStatus.valueOf(this[8].toString()),
-        failureCode = this[9]?.toString(),
-        responseBalanceCoins = (this[10] as? Number)?.toLong(),
-        collectionOperationId = this[11]?.let(::asUuid),
-        expectedLevel = (this[12] as? Number)?.toInt(),
-        newLevel = (this[13] as? Number)?.toInt(),
-    )
-
-    private fun asUuid(value: Any?): UUID = when (value) {
-        is UUID -> value
-        is String -> UUID.fromString(value)
-        else -> throw IllegalStateException("Expected a UUID from the Economy database")
-    }
-
-    private fun asInt(value: Any?): Int = (value as? Number)?.toInt()
-        ?: throw IllegalStateException("Expected an integer from the Economy database")
-
-    private fun asLong(value: Any?): Long = (value as? Number)?.toLong()
-        ?: throw IllegalStateException("Expected a long integer from the Economy database")
-
-    private fun Instant.toOffsetDateTime(): OffsetDateTime = atOffset(ZoneOffset.UTC)
 
     companion object {
-        private const val UPGRADE_DEBIT_TRANSACTION_TYPE = "LEVEL_UPGRADE_PURCHASE"
+        private const val PURCHASE_DEBIT_TRANSACTION_TYPE = "LEVEL_UPGRADE_PURCHASE"
         private const val PURCHASE_REVERSAL_TRANSACTION_TYPE = "PURCHASE_REVERSAL"
         private const val INSUFFICIENT_FUNDS_CODE = "INSUFFICIENT_FUNDS"
     }

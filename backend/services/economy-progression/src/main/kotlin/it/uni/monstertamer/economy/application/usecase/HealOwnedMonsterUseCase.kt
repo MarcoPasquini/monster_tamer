@@ -6,17 +6,15 @@ import it.uni.monstertamer.economy.application.exception.HealPurchaseRejectedExc
 import it.uni.monstertamer.economy.application.exception.HealPurchaseRetryableException
 import it.uni.monstertamer.economy.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.economy.application.exception.InvalidHealRequestException
-import it.uni.monstertamer.economy.application.exception.InvalidIdempotencyKeyException
 import it.uni.monstertamer.economy.application.exception.InvalidPotionTierException
 import it.uni.monstertamer.economy.application.port.outbound.CollectionPurchaseGateway
+import it.uni.monstertamer.economy.application.port.outbound.GameTimeProvider
 import it.uni.monstertamer.economy.application.port.outbound.PotionCatalog
 import it.uni.monstertamer.economy.application.port.outbound.PurchaseOperation
 import it.uni.monstertamer.economy.application.port.outbound.PurchaseOperationStatus
 import it.uni.monstertamer.economy.application.result.HealPurchaseResult
-import it.uni.monstertamer.economy.application.port.outbound.GameTimeProvider
 import it.uni.monstertamer.economy.domain.model.PotionTier
 import jakarta.enterprise.context.ApplicationScoped
-import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 
@@ -33,19 +31,14 @@ class HealOwnedMonsterUseCase(
         rawPotionTier: String?,
         idempotencyKey: String?,
     ): HealPurchaseResult {
-        val monsterText = ownedMonsterId?.trim()?.takeIf(CANONICAL_UUID_PATTERN::matches)
-            ?: throw InvalidHealRequestException("ownedMonsterId")
-        val monsterId = try {
-            UUID.fromString(monsterText)
-        } catch (_: IllegalArgumentException) {
+        val monsterId = PurchaseRequestSupport.parseCanonicalUuid(ownedMonsterId) {
             throw InvalidHealRequestException("ownedMonsterId")
         }
         val tier = rawPotionTier?.trim()?.uppercase(Locale.ROOT)
             ?.let { raw -> PotionTier.entries.firstOrNull { it.name == raw } }
             ?: throw InvalidPotionTierException()
-        val key = idempotencyKey?.trim()?.takeIf(IDEMPOTENCY_KEY_PATTERN::matches)
-            ?: throw InvalidIdempotencyKeyException()
-        val fingerprint = fingerprint(monsterId, tier)
+        val key = PurchaseRequestSupport.parseIdempotencyKey(idempotencyKey)
+        val fingerprint = PurchaseRequestSupport.sha256Hex("$monsterId:$tier")
         val now = gameTimeProvider.now()
         val operation = transactions.begin(
             operationId = UUID.randomUUID(),
@@ -74,6 +67,9 @@ class HealOwnedMonsterUseCase(
             )
             PurchaseOperationStatus.COMPENSATION_REQUIRED -> {
                 operation = transactions.compensate(operation.id, gameTimeProvider.now())
+                if (operation.status == PurchaseOperationStatus.COMPLETED) {
+                    return operation.toResult()
+                }
                 throw HealPurchaseRejectedException(operation.failureCode ?: "PURCHASE_REJECTED")
             }
             PurchaseOperationStatus.PENDING -> operation = prevalidateThenDebit(operation)
@@ -87,6 +83,9 @@ class HealOwnedMonsterUseCase(
             -> throw HealPurchaseRejectedException(operation.failureCode ?: "PURCHASE_REJECTED")
             PurchaseOperationStatus.COMPENSATION_REQUIRED -> {
                 operation = transactions.compensate(operation.id, gameTimeProvider.now())
+                if (operation.status == PurchaseOperationStatus.COMPLETED) {
+                    return operation.toResult()
+                }
                 throw HealPurchaseRejectedException(operation.failureCode ?: "PURCHASE_REJECTED")
             }
             PurchaseOperationStatus.PENDING -> throw HealPurchaseRetryableException()
@@ -96,15 +95,11 @@ class HealOwnedMonsterUseCase(
 
     private fun prevalidateThenDebit(operation: PurchaseOperation): PurchaseOperation {
         if (!transactions.hasSufficientFunds(operation.id)) {
-            val failed = transactions.failBeforeDebit(
+            return transactions.failBeforeDebit(
                 operationId = operation.id,
                 failureCode = INSUFFICIENT_FUNDS_CODE,
                 now = gameTimeProvider.now(),
             )
-            if (failed.status != PurchaseOperationStatus.DEBITED) {
-                throw HealPurchaseRejectedException(INSUFFICIENT_FUNDS_CODE)
-            }
-            return failed
         }
 
         try {
@@ -117,20 +112,14 @@ class HealOwnedMonsterUseCase(
                 throw CollectionPurchaseRejectedException(422, "MONSTER_NOT_ELIGIBLE")
             }
         } catch (exception: CollectionPurchaseRejectedException) {
-            if (exception.status == 401 || exception.status == 403 &&
-                exception.code !in OWNERSHIP_REJECTION_CODES
-            ) {
+            if (PurchaseRequestSupport.isServiceAuthRejection(exception)) {
                 throw HealPurchaseRetryableException(exception)
             }
-            val failed = transactions.failBeforeDebit(
+            return transactions.failBeforeDebit(
                 operationId = operation.id,
                 failureCode = exception.code,
                 now = gameTimeProvider.now(),
             )
-            if (failed.status != PurchaseOperationStatus.DEBITED) {
-                throw HealPurchaseRejectedException(exception.code)
-            }
-            return failed
         } catch (exception: CollectionUnavailableException) {
             throw HealPurchaseRetryableException(exception)
         }
@@ -147,23 +136,22 @@ class HealOwnedMonsterUseCase(
                 idempotencyKey = operation.id.toString(),
             )
         } catch (exception: CollectionPurchaseRejectedException) {
-            if (!isDefinitivePurchaseRejection(exception)) {
+            if (!PurchaseRequestSupport.isDefinitivePurchaseRejection(exception)) {
                 throw HealPurchaseRetryableException(exception)
-            }
-            val failureCode = if ((exception.status == 401 || exception.status == 403) &&
-                exception.code !in OWNERSHIP_REJECTION_CODES
-            ) {
-                "COLLECTION_SERVICE_UNAVAILABLE"
-            } else {
-                exception.code
             }
             val compensation = transactions.requireCompensation(
                 operationId = operation.id,
-                failureCode = failureCode,
+                failureCode = exception.code,
                 now = gameTimeProvider.now(),
             )
+            if (compensation.status == PurchaseOperationStatus.COMPLETED) {
+                return compensation.toResult()
+            }
             val compensated = transactions.compensate(compensation.id, gameTimeProvider.now())
-            throw HealPurchaseRejectedException(compensated.failureCode ?: failureCode)
+            if (compensated.status == PurchaseOperationStatus.COMPLETED) {
+                return compensated.toResult()
+            }
+            throw HealPurchaseRejectedException(compensated.failureCode ?: exception.code)
         } catch (exception: CollectionUnavailableException) {
             throw HealPurchaseRetryableException(exception)
         }
@@ -175,17 +163,6 @@ class HealOwnedMonsterUseCase(
             throw HealPurchaseRetryableException()
         }
         return transactions.complete(operation.id, applied, gameTimeProvider.now()).toResult()
-    }
-
-    private fun isDefinitivePurchaseRejection(exception: CollectionPurchaseRejectedException): Boolean =
-        exception.status in setOf(400, 401, 403, 404, 409, 422) ||
-            exception.code in OWNERSHIP_REJECTION_CODES
-
-    private fun fingerprint(ownedMonsterId: UUID, tier: PotionTier): String {
-        val bytes = "$ownedMonsterId:$tier".toByteArray(Charsets.UTF_8)
-        return MessageDigest.getInstance("SHA-256")
-            .digest(bytes)
-            .joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
     }
 
     private fun PurchaseOperation.toResult(): HealPurchaseResult = HealPurchaseResult(
@@ -205,10 +182,5 @@ class HealOwnedMonsterUseCase(
 
     companion object {
         private const val INSUFFICIENT_FUNDS_CODE = "INSUFFICIENT_FUNDS"
-        private val IDEMPOTENCY_KEY_PATTERN = Regex("[A-Za-z0-9._~-]{1,128}")
-        private val CANONICAL_UUID_PATTERN = Regex(
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-        )
-        private val OWNERSHIP_REJECTION_CODES = setOf("OWNERSHIP_VIOLATION", "MONSTER_NOT_FOUND")
     }
 }

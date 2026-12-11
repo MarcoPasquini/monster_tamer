@@ -25,7 +25,8 @@ class PotionCatalog(
     private val rulesByTier = rules.associateBy(PotionRule::tier)
 
     init {
-        require(rulesByTier.size == PotionTier.entries.size) { "Exactly one rule is required per potion tier" }
+        require(rules.size == PotionTier.entries.size) { "Exactly one rule is required per potion tier" }
+        require(rulesByTier.size == PotionTier.entries.size) { "Duplicate potion tier rules are not allowed" }
         require(rulesByTier.keys == PotionTier.entries.toSet()) { "A rule is required for every potion tier" }
     }
 

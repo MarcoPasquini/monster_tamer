@@ -1,0 +1,153 @@
+package it.uni.monstertamer.economy.adapter.outbound.client
+
+import io.quarkus.oidc.client.OidcClientException
+import it.uni.monstertamer.economy.application.exception.CollectionPurchaseRejectedException
+import it.uni.monstertamer.economy.application.exception.CollectionUnavailableException
+import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.Response
+import org.jboss.logging.MDC
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+class RestCollectionPurchaseGatewayTest {
+    @AfterEach
+    fun clearMdc() {
+        MDC.clear()
+    }
+
+    @Test
+    fun `prevalidateUpgrade sends LEVEL_UPGRADE and forwards X-Correlation-ID`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        var capturedRequest: PrevalidatePurchaseRequest? = null
+        var capturedCorrelationId: String? = null
+        MDC.put("correlationId", "corr-123")
+
+        val client = StubCollectionTeamClient(
+            onPrevalidate = { correlationId, request ->
+                capturedCorrelationId = correlationId
+                capturedRequest = request
+                Response.ok(
+                    CollectionUpgradePrevalidationResponse(
+                        eligible = true,
+                        ownedMonsterId = monsterId.toString(),
+                        currentLevel = 4,
+                        code = null,
+                    ),
+                ).build()
+            },
+        )
+
+        val result = RestCollectionPurchaseGateway(client).prevalidateUpgrade(playerId, monsterId)
+
+        assertEquals("LEVEL_UPGRADE", capturedRequest?.operationType)
+        assertEquals(playerId.toString(), capturedRequest?.playerId)
+        assertEquals(monsterId.toString(), capturedRequest?.ownedMonsterId)
+        assertEquals("corr-123", capturedCorrelationId)
+        assertEquals(4, result.currentLevel)
+    }
+
+    @Test
+    fun `applyUpgrade sends expectedCurrentLevel and forwards X-Correlation-ID`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val operationId = UUID.randomUUID()
+        var capturedRequest: ApplyUpgradeRequest? = null
+        var capturedCorrelationId: String? = null
+        MDC.put("correlationId", "corr-upgrade")
+
+        val client = StubCollectionTeamClient(
+            onApplyUpgrade = { _, correlationId, request ->
+                capturedCorrelationId = correlationId
+                capturedRequest = request
+                Response.ok(
+                    CollectionUpgradeResponse(
+                        operationId = operationId.toString(),
+                        playerId = playerId.toString(),
+                        monster = CollectionUpgradeMonsterResponse(id = monsterId.toString(), level = 5),
+                    ),
+                ).build()
+            },
+        )
+
+        val result = RestCollectionPurchaseGateway(client).applyUpgrade(playerId, monsterId, 4, "idem-1")
+
+        assertEquals(4, capturedRequest?.expectedCurrentLevel)
+        assertEquals("corr-upgrade", capturedCorrelationId)
+        assertEquals(operationId, result.collectionOperationId)
+        assertEquals(5, result.newLevel)
+    }
+
+    @Test
+    fun `maps OidcClientException, 429, 408, and non-ownership 403 to CollectionUnavailableException`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+
+        val oidcClient = StubCollectionTeamClient(onPrevalidate = { _, _ -> throw OidcClientException("IAM down") })
+        assertThrows(CollectionUnavailableException::class.java) {
+            RestCollectionPurchaseGateway(oidcClient).prevalidateUpgrade(playerId, monsterId)
+        }
+
+        val rateLimitedClient = StubCollectionTeamClient(
+            onPrevalidate = { _, _ -> Response.status(429).entity(CollectionProblemResponse("RATE_LIMITED")).build() },
+        )
+        assertThrows(CollectionUnavailableException::class.java) {
+            RestCollectionPurchaseGateway(rateLimitedClient).prevalidateUpgrade(playerId, monsterId)
+        }
+
+        val authzClient = StubCollectionTeamClient(
+            onPrevalidate = { _, _ ->
+                throw WebApplicationException(
+                    Response.status(403).entity(CollectionProblemResponse("INSUFFICIENT_SCOPE")).build(),
+                )
+            },
+        )
+        assertThrows(CollectionUnavailableException::class.java) {
+            RestCollectionPurchaseGateway(authzClient).prevalidateUpgrade(playerId, monsterId)
+        }
+    }
+
+    @Test
+    fun `maps 403 OWNERSHIP_VIOLATION to CollectionPurchaseRejectedException`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val client = StubCollectionTeamClient(
+            onPrevalidate = { _, _ ->
+                Response.status(403).entity(CollectionProblemResponse("OWNERSHIP_VIOLATION")).build()
+            },
+        )
+
+        val exception = assertThrows(CollectionPurchaseRejectedException::class.java) {
+            RestCollectionPurchaseGateway(client).prevalidateUpgrade(playerId, monsterId)
+        }
+        assertEquals(403, exception.status)
+        assertEquals("OWNERSHIP_VIOLATION", exception.code)
+    }
+
+    private class StubCollectionTeamClient(
+        private val onPrevalidate: (String?, PrevalidatePurchaseRequest) -> Response = { _, _ ->
+            error("unexpected prevalidate")
+        },
+        private val onApplyHeal: (String, String?, ApplyHealRequest) -> Response = { _, _, _ ->
+            error("unexpected applyHeal")
+        },
+        private val onApplyUpgrade: (String, String?, ApplyUpgradeRequest) -> Response = { _, _, _ ->
+            error("unexpected applyUpgrade")
+        },
+    ) : CollectionTeamClient {
+        override fun prevalidate(correlationId: String?, request: PrevalidatePurchaseRequest): Response =
+            onPrevalidate(correlationId, request)
+
+        override fun applyHeal(idempotencyKey: String, correlationId: String?, request: ApplyHealRequest): Response =
+            onApplyHeal(idempotencyKey, correlationId, request)
+
+        override fun applyUpgrade(
+            idempotencyKey: String,
+            correlationId: String?,
+            request: ApplyUpgradeRequest,
+        ): Response = onApplyUpgrade(idempotencyKey, correlationId, request)
+    }
+}

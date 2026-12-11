@@ -1,7 +1,6 @@
 package it.uni.monstertamer.economy.application.usecase
 
 import it.uni.monstertamer.economy.application.exception.IdempotencyKeyReusedException
-import it.uni.monstertamer.economy.application.exception.InvalidIdempotencyKeyException
 import it.uni.monstertamer.economy.application.port.outbound.EconomyRepository
 import it.uni.monstertamer.economy.application.port.outbound.GameTimeProvider
 import it.uni.monstertamer.economy.application.result.ClaimDailyBonusResult
@@ -18,8 +17,7 @@ class ClaimDailyBonusUseCase(
 ) {
     @Transactional
     fun execute(playerId: UUID, idempotencyKey: String?): ClaimDailyBonusResult {
-        val key = idempotencyKey?.trim()?.takeIf(IDEMPOTENCY_KEY_PATTERN::matches)
-            ?: throw InvalidIdempotencyKeyException()
+        val key = PurchaseRequestSupport.parseIdempotencyKey(idempotencyKey)
         val now = gameTimeProvider.now()
         val gameDate = gameTimeProvider.gameDateAt(now)
         economyRepository.createAndLockWallet(playerId, now)
@@ -78,6 +76,5 @@ class ClaimDailyBonusUseCase(
 
     companion object {
         private const val REQUEST_FINGERPRINT = "daily-bonus-claim-v1"
-        private val IDEMPOTENCY_KEY_PATTERN = Regex("[A-Za-z0-9._~-]{1,128}")
     }
 }

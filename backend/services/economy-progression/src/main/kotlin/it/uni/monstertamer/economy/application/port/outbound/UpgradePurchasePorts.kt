@@ -69,11 +69,9 @@ interface UpgradePurchaseRepository {
         now: Instant,
     ): UpgradePurchaseOperation
 
-    fun storeExpectedLevel(operationId: UUID, expectedLevel: Int, now: Instant): UpgradePurchaseOperation
-
     fun hasSufficientFunds(operationId: UUID): Boolean
 
-    fun debit(operationId: UUID, now: Instant): UpgradePurchaseOperation
+    fun debit(operationId: UUID, expectedLevel: Int, now: Instant): UpgradePurchaseOperation
 
     fun failBeforeDebit(operationId: UUID, failureCode: String, now: Instant): UpgradePurchaseOperation
 
