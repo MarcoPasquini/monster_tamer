@@ -25,9 +25,9 @@ Fast pure tests should cover most rule variations. Container and browser tests f
 
 Domain tests run without Quarkus, a database, RabbitMQ or a web server. They use deterministic clocks and random sources where needed.
 
-### IAM
+### Keycloak
 
-Test username normalization and local account validation where these are implemented as domain/application rules. Password-hash algorithm and token integration tests belong in the relevant adapter/application integration layer. Exercise the complete Authorization Code + PKCE flow, exact redirect/state handling, S256-only validation, single-use and expired codes, standard OAuth errors and cache headers, JWT/JWKS claims and signatures, refresh rotation/narrowed scopes, and code/refresh replay-driven family revocation. Verify that only bearer-token hashes are persisted.
+Exercise the real realm's hosted registration with required unique username/email, login with either identifier, password policy, email verification and TOTP enrollment/challenge. Exercise Authorization Code + PKCE, exact redirect/state/nonce handling, single-use codes, standard OAuth errors, JWT/JWKS claims, refresh rotation/replay, SSO reload and RP-Initiated Logout. Verify clan group paths/roles and optional social-provider activation without exposing provider secrets.
 
 ### Player Profile
 
@@ -120,7 +120,8 @@ Use disposable PostgreSQL containers and real service migrations. Test behavior,
 
 ### Required database cases
 
-- Normalized username uniqueness under concurrent registration attempts.
+- Keycloak username and email uniqueness under concurrent registration attempts.
+- Legacy IAM account UUID preservation and required migration actions.
 - One wallet per player.
 - Balance and ledger commit or roll back together.
 - Wallet optimistic/locking behavior under concurrent debits.
@@ -231,7 +232,7 @@ Verify:
 - Non-API SPA routes return `index.html` through NGINX.
 - Static asset and `index.html` cache policies differ as intended.
 - HTTP redirects to HTTPS where certificates are part of the test environment.
-- Login/registration/refresh rate limits and request-size limits work.
+- Keycloak realm/token/refresh rate limits and request-size limits work; master/admin endpoints are not publicly routed.
 - Security middleware does not strip required content or correlation headers.
 - Backend containers are not unintentionally exposed as public entry points.
 
@@ -239,8 +240,8 @@ Verify:
 
 The essential browser/API journey is:
 
-1. Register an account.
-2. Log in and receive a JWT.
+1. Register through Keycloak with username, email and password.
+2. Verify email, configure TOTP, log in with username or email and receive a JWT through Authorization Code + PKCE.
 3. Initialize the game with starter content.
 4. Claim the daily bonus.
 5. Save a valid team.
@@ -268,7 +269,7 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 
 | Service | Essential verification focus |
 |---|---|
-| IAM | Username uniqueness, credential security, JWT/JWKS behavior, refresh protection, client-credentials authentication and service audience/scope restrictions |
+| Keycloak | Username/email registration and login, password/TOTP policy, JWT/JWKS behavior, refresh protection, clan claims, client credentials and legacy migration |
 | Service Auth (shared library) | Real HTTP service-token acquisition/caching, user-token propagation, and internal audience/scope/caller rejection |
 | Player Profile | Profile ownership, initialization resume and duplicate prevention |
 | Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, `imageUrl`/`asciiArtUrl` asset delivery & immutable caching, packaged JAR IT |

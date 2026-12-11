@@ -23,7 +23,7 @@ Paths above are relative to `docs/architecture`.
 
 | Owner | Owns | Must not absorb |
 | --- | --- | --- |
-| IAM | Account, credentials, sessions, authorization codes, token families/JWKS | Profile, roster, wallet, gameplay progress |
+| Keycloak | Account, credentials, SSO sessions, OAuth/OIDC tokens, clan groups/roles | Profile, roster, wallet, gameplay progress |
 | Player Profile | Profile, faction, friendship, `GameInitialization` | Credentials, owned monsters, wallet ledger |
 | Monster Catalog | Species, abilities, type effectiveness, logical asset keys | Owned monster progress, battle HP |
 | Collection & Team | `OwnedMonster`, `Team`, `TeamSlot`, roster operation records | Species definitions, battle turns, wallet |
@@ -34,7 +34,7 @@ Paths above are relative to `docs/architecture`.
 
 A service boundary is also a model boundary. Use identifiers and snapshots across contexts; never a shared `Player`, `Monster` or `Encounter` JPA entity. Collection and Team intentionally share one service but remain separate aggregates. Do not split Team, Social, Reward, Inventory, Shop or Rest into extra services under the baseline.
 
-Use strategic DDD everywhere but tactical DDD selectively. Rich behavior belongs primarily in Encounter, Collection & Team, and Economy & Progression. Keep Catalog, IAM, History and especially the BFF as simple as their actual rules allow.
+Use strategic DDD everywhere but tactical DDD selectively. Rich behavior belongs primarily in Encounter, Collection & Team, and Economy & Progression. Keep Catalog, History and especially the BFF as simple as their actual rules allow.
 
 ## Enforce dependency direction
 
@@ -96,8 +96,8 @@ The only shared gameplay policy currently sanctioned is the pure-Kotlin `monster
 - Traefik is the only public entry point and forwards `/api/v1` unchanged. NGINX handles SPA fallback; unknown API paths never return HTML.
 - The BFF may parallelize independent queries with explicit timeouts and a total budget. It must distinguish unavailable optional sections from empty data and must not fabricate required state.
 - `GET` is safe. Login, bootstrap and preparation do not initialize gameplay or claim bonuses.
-- Every protected application validates IAM JWT signature, issuer, audience, time and scope, then derives player identity from `sub` and enforces ownership.
-- Internal network location is not authorization. Propagate the user JWT with Quarkus `@AccessToken` for user operations. For defined internal workflows, use IAM client-credentials tokens through Quarkus `@OidcClientFilter` and enforce `@RequireServiceClient` from `service-auth`.
+- Every protected application validates Keycloak JWT signature, issuer, audience, time and scope through Quarkus OIDC, then derives player identity from `sub` and enforces ownership.
+- Internal network location is not authorization. Propagate the user JWT with Quarkus `@AccessToken` for user operations. For defined internal workflows, use Keycloak client-credentials tokens through Quarkus `@OidcClientFilter` and enforce `@RequireServiceClient` from `service-auth`.
 - Browser-supplied player IDs never override verified identity. Internal consequence operations are narrowly authorized commands, not generic progress-update APIs.
 - Keep tokens/passwords/sensitive bodies out of logs. Propagate `X-Correlation-ID`; do not confuse correlation with idempotency.
 - Do not expose backend, database or broker ports publicly for convenience. Preserve non-root, read-only container and TLS conventions when changing deployment files.

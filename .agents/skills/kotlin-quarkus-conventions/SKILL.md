@@ -14,7 +14,7 @@ The canonical details are in `docs/architecture/backend/conventions.md` and `doc
 - Use the Maven wrapper (`./mvnw`), the parent-managed dependency versions and the JDK/Kotlin/Quarkus versions declared in the POMs. Do not upgrade them as a side effect of a feature.
 - Maven `groupId` is `it.uni.monstertamer`; replace generated `org.acme` code and greeting examples.
 - Use Kotlin with blocking Quarkus REST, Jackson and blocking Hibernate ORM with Panache where persistence is needed.
-- Add only dependencies used by the module. IAM must not acquire gameplay/RabbitMQ dependencies merely because another service needs them.
+- Add only dependencies used by the module. The legacy Keycloak provider must not acquire gameplay/RabbitMQ dependencies.
 - Do not introduce Kotlin Serialization beside Jackson, blocking plus reactive Panache, another REST framework, Redis or RabbitMQ without an approved need.
 - `backend/libs/monster-stats` remains pure Kotlin with no Quarkus, Jakarta, Hibernate, Jackson or JDBC dependencies.
 
@@ -22,7 +22,7 @@ The canonical details are in `docs/architecture/backend/conventions.md` and `doc
 
 | Module | `artifactId` | Base package | Schema |
 | --- | --- | --- | --- |
-| `backend/services/iam` | `iam-service` | `it.uni.monstertamer.iam` | `iam` |
+| `backend/libs/legacy-iam-user-storage` | `legacy-iam-user-storage` | `it.uni.monstertamer.legacyiam` | Reads legacy `iam` during migration |
 | `backend/services/player-profile` | `player-profile-service` | `it.uni.monstertamer.profile` | `player_profile` |
 | `backend/services/monster-catalog` | `monster-catalog-service` | `it.uni.monstertamer.catalog` | `monster_catalog` |
 | `backend/services/collection-team` | `collection-team-service` | `it.uni.monstertamer.collection` | `collection_team` |
@@ -93,7 +93,7 @@ Reserve `Service` for a genuine domain/application service that is not a use cas
 ## REST, JSON and errors
 
 - Public paths start with `/api/v1`, use plural resource nouns and lowercase `kebab-case` segments. Document path placeholders as `camelCase` (`{encounterId}`).
-- Services receive the full path; Traefik does not strip `/api/v1`. OAuth and discovery retain `/oauth2/*` and `/.well-known/*`.
+- Services receive the full path; Traefik does not strip `/api/v1`. Keycloak OIDC and discovery retain `/realms/monster-tamer/*`.
 - `POST` creates/executes commands, `PUT` replaces a complete representation and `PATCH` performs a defined partial update. `GET`/`HEAD` never mutate game state.
 - JSON properties are `camelCase`, IDs are canonical UUID strings unless documented otherwise, instants are ISO-8601 with offset, and game dates are `YYYY-MM-DD`.
 - Define PATCH absence versus explicit null in OpenAPI. Never expose password hashes, secrets or persistence-only fields.
@@ -151,7 +151,7 @@ Use existing JUnit 5 assertions, RestAssured, ArchUnit and Quarkus/Testcontainer
 
 ```bash
 ./mvnw -B -ntp clean verify
-./mvnw -B -ntp -pl backend/services/iam test
+./mvnw -B -ntp -pl backend/libs/legacy-iam-user-storage verify
 ./mvnw -B -ntp -pl backend/services/monster-catalog verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify
 ./mvnw -B -ntp -pl backend/libs/service-auth verify

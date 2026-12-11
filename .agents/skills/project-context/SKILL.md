@@ -36,7 +36,7 @@ The detailed backlog divides work into essential/first-delivery, second-iteratio
 - The architecture covers US-01 through US-28, including US-05b and US-13b, plus US-30.
 - US-28 friend management is implemented in Player Profile (IAM username discovery with exact `totalCount`, brand-new account invites, idempotent recipient acceptance, decline/cancel/remove, and participant ownership enforcement).
 - US-29 friend challenges remains outside the current architecture. Do not add matchmaking, WebSockets or a friend-challenge service without an explicit requirement and design.
-- Google/Facebook sign-on and account linking are planned IAM work, not available endpoints.
+- Google/Facebook identity providers are declared in Keycloak and become available when their client IDs/secrets are configured. Account linking uses Keycloak's authenticated broker flow.
 - No inventory/shop experience is required: purchases apply immediately from the owned-monster context.
 
 Do not invent missing prices, reward tiers, REST deadlines, friendship rules or other game constants. Locate the accepted rule or ask for a decision. Keep configurable values out of transport contracts unless the contract requires them.
@@ -45,7 +45,7 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 
 | Area | Current baseline | Target/not yet implied by baseline |
 | --- | --- | --- |
-| Identity | IAM local registration/login, OAuth + PKCE and Client Credentials, JWT/JWKS, refresh rotation, logout | External providers and account linking |
+| Identity | Keycloak hosted registration/login with username or email, OAuth/OIDC + PKCE, Client Credentials, TOTP, password policies, clan groups/roles and optional Google/Facebook providers | Provider credentials are required to enable social login |
 | Catalog | Monster Catalog with seeded species/abilities/types and service-owned SVG sprites and versioned ASCII art manifests | Additional catalog behavior only as requested |
 | Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` internal-endpoint authorization | No general gameplay `common` library |
 | Game BFF | JWT verification and explicit API baseline errors | Bootstrap/preparation aggregation |
@@ -57,7 +57,7 @@ When adding one of these capabilities, update this table, the root `AGENTS.md`, 
 
 ## Service ownership in one paragraph
 
-There are seven target domain services plus one Game BFF. IAM owns accounts, not progress. Player Profile owns profile/faction/friends and initialization orchestration. Monster Catalog owns global species and abilities, not owned monsters. Collection & Team owns roster and active team in one consistency boundary. Encounter owns battle state, not wallet or history writes. Economy & Progression owns wallet/ledger, daily claims, purchases and encounter settlement. Encounter History owns immutable settled-encounter projections. The BFF owns screen response models only.
+There are six target application domain services plus Keycloak and one Game BFF. Keycloak owns accounts and clan identity, not progress. Player Profile owns profile/faction/friends and initialization orchestration. Monster Catalog owns global species and abilities, not owned monsters. Collection & Team owns roster and active team in one consistency boundary. Encounter owns battle state, not wallet or history writes. Economy & Progression owns wallet/ledger, daily claims, purchases and encounter settlement. Encounter History owns immutable settled-encounter projections. The BFF owns screen response models only.
 
 Use `docs/architecture/overview/services.md` and `docs/architecture/backend/domain-model.md` for exact model ownership before choosing a file or endpoint.
 
@@ -72,7 +72,7 @@ Use `docs/architecture/overview/services.md` and `docs/architecture/backend/doma
 | `docs/architecture/workflows/workflows.md` | Operation ordering, retries, idempotency or compensation changes |
 | `docs/architecture/backend/persistence.md` | Authoritative state, constraints, schemas or cache policy changes |
 | `docs/architecture/edge/edge.md` | Public routes, BFF aggregation or browser authentication changes |
-| `docs/architecture/authentication/authentication.md` | IAM/OAuth/provider behavior changes |
+| `docs/architecture/authentication/authentication.md` | Keycloak/OIDC/provider behavior changes |
 | `docs/architecture/verification/verification.md` | A rule needs executable verification or a test strategy changes |
 | `docs/openapi`, `docs/bruno` | An implemented HTTP contract changes |
 | `docs/todo.md` | Course deliverables or completion status changes; architecture completion is not implementation completion |

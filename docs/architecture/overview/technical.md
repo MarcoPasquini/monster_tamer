@@ -18,7 +18,7 @@ TanStack Router is preferred over React Router for this project because typed ro
 
 ### Server
 
-- **Kotlin + Quarkus** for the seven domain services and the Game BFF.
+- **Kotlin + Quarkus** for the six application domain services and the Game BFF, with Keycloak as the identity server.
 - **REST/JSON** for synchronous commands and queries.
 - **PostgreSQL** for authoritative state, using blocking Hibernate ORM with Panache initially.
 - **RabbitMQ** for durable asynchronous domain events, paired with transactional outboxes. Kafka is unnecessary at the expected scale.
@@ -41,9 +41,8 @@ Browser
   v
 Traefik
   |-- /                         -> NGINX -> React static assets and SPA fallback
-  |-- /api/v1/auth/*            -> IAM
-  |-- /oauth2/*                 -> IAM
-  |-- /.well-known/*            -> IAM (JWKS and authorization-server metadata)
+  |-- /realms/monster-tamer/*   -> Keycloak (OIDC and hosted authentication)
+  |-- /resources/*              -> Keycloak (hosted-login assets)
   |-- /api/v1/players/*         -> Player Profile
   |-- /api/v1/friends/*         -> Player Profile
   |-- /api/v1/catalog/*         -> Monster Catalog
@@ -149,7 +148,7 @@ After a successful mutation, invalidate or update the affected query keys. For e
 TanStack Form handles field state and user-facing validation for:
 
 - Registration and login.
-- Display-name, avatar and faction changes.
+- Display-name/avatar changes and verified Keycloak clan context.
 - Friend-management inputs.
 - Team drafts and substitutions.
 - Healing, upgrade and encounter-action confirmation where applicable.
@@ -209,8 +208,8 @@ Start with one Maven module per deployable and enforce package rules through the
 
 The services are:
 
-1. **IAM:** registration, login, token issuance, refresh and JWKS publication.
-2. **Player Profile:** profile, faction, initialization and US-28 friend management.
+1. **Keycloak:** hosted registration/login, OIDC tokens, MFA, social brokering and clan groups/roles.
+2. **Player Profile:** profile, initialization and US-28 friend management, consuming Keycloak clan claims.
 3. **Monster Catalog:** species and ability reference data.
 4. **Collection & Team:** owned monsters, roster rules and active team.
 5. **Encounter:** opponent generation, battle state machine and persisted actions.
@@ -253,13 +252,11 @@ Events carry identifiers and the minimum immutable data needed by consumers. The
 Use `/api/v1` and resource-oriented endpoints. Representative routes are:
 
 ```text
-POST /api/v1/auth/register
-POST /api/v1/auth/login
-POST /api/v1/auth/logout
-GET  /oauth2/authorize
-POST /oauth2/token
-GET  /.well-known/jwks.json
-GET  /.well-known/oauth-authorization-server
+GET  /realms/monster-tamer/.well-known/openid-configuration
+GET  /realms/monster-tamer/protocol/openid-connect/auth
+POST /realms/monster-tamer/protocol/openid-connect/token
+GET  /realms/monster-tamer/protocol/openid-connect/certs
+GET  /realms/monster-tamer/protocol/openid-connect/logout
 GET  /api/v1/players/me
 PATCH /api/v1/players/me
 POST /api/v1/players/me/initialization
@@ -316,13 +313,13 @@ Mutations such as daily-bonus claims, purchases, initialization and encounter co
 ## Authentication and transport security
 
 - Traefik terminates HTTPS and redirects HTTP to HTTPS.
-- IAM uses OAuth 2.0 Authorization Code + PKCE with a registered public SPA client. `POST /api/v1/auth/login` creates a `Secure`, `HttpOnly`, `SameSite=Lax` authentication-session cookie; only `/oauth2/token` issues tokens.
-- IAM issues short-lived signed JWT access tokens through the standard authorization-code, refresh-token and client-credentials grants and publishes public keys through JWKS. Authorization codes are short-lived, single-use and bound to the client, exact redirect URI and S256 challenge.
-- The browser keeps access and refresh tokens in memory rather than `localStorage` or refresh cookies. Refresh tokens rotate on every use and replay revokes the active token family. A reload can repeat authorization using the IAM session cookie.
+- Keycloak hosts registration, username/email login, email verification, TOTP and optional social providers. The public SPA client uses Authorization Code + PKCE; only the realm token endpoint issues tokens.
+- Keycloak issues short-lived signed JWT access tokens through authorization-code, refresh-token and client-credentials grants and publishes OIDC/JWKS metadata. Authorization codes are single-use and bound to the client, exact redirect URI and S256 challenge.
+- The browser keeps access, refresh and ID tokens in memory. Refresh tokens rotate and replay is rejected. Reload uses `prompt=none` with the Keycloak SSO session.
 - The frontend sends access tokens as `Authorization: Bearer ...` headers to same-origin `/api` routes.
 - Traefik may apply authentication middleware as defense in depth, but every resource server still verifies the JWT signature, issuer, audience and expiration.
 - Domain services derive player identity from verified token claims and enforce ownership themselves.
-- User-initiated internal calls propagate the current JWT with Quarkus `@AccessToken`. Defined workflow calls use client-specific IAM service tokens acquired through `@OidcClientFilter`; the receiving endpoint enforces audience, scope and caller with `service-auth` `@RequireServiceClient`. Network location alone is not authorization.
+- User-initiated internal calls propagate the current JWT with Quarkus `@AccessToken`. Defined workflow calls use client-specific Keycloak service tokens acquired through `@OidcClientFilter`; the receiving endpoint enforces audience, scope and caller with `service-auth` `@RequireServiceClient`. Network location alone is not authorization.
 - Serve the SPA and APIs through one public origin to minimize CORS exposure. If cross-origin development is necessary, allow only explicit development origins.
 
 Apply stricter Traefik rate limits to login, registration, authorization and token grants. Add request-size limits, security headers and sanitized access logs. Never log passwords, tokens or sensitive request bodies.

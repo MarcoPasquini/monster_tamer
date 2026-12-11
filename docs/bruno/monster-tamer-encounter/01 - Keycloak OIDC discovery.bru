@@ -1,0 +1,23 @@
+meta {
+  name: 01 - Keycloak OIDC discovery
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/realms/monster-tamer/.well-known/openid-configuration
+  body: none
+  auth: none
+}
+
+tests {
+  test("Keycloak OIDC metadata is available", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().token_endpoint).to.include("/protocol/openid-connect/token");
+    expect(res.getBody().code_challenge_methods_supported).to.include("S256");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

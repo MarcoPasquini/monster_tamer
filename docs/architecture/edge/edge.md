@@ -19,9 +19,8 @@ Browser
    | HTTPS, one public origin
    v
 Traefik
-   |-- /api/v1/auth/*       -> IAM
-   |-- /oauth2/*            -> IAM
-   |-- /.well-known/*       -> IAM (JWKS and authorization-server metadata)
+   |-- /realms/monster-tamer/* -> Keycloak (game-realm OIDC and hosted login)
+   |-- /resources/*            -> Keycloak (hosted-login static assets)
    |-- /api/v1/players/*    -> Player Profile
    |-- /api/v1/friends/*    -> Player Profile
    |-- /api/v1/catalog/*    -> Monster Catalog
@@ -41,7 +40,7 @@ Domain services
    `-- Internal REST only where a workflow needs an immediate result
 ```
 
-Only Traefik is publicly exposed. Domain-service, BFF, PostgreSQL, RabbitMQ and NGINX ports are internal to the deployment network except for explicitly documented local-development ports.
+Only Traefik is publicly exposed. Domain-service, BFF, Keycloak, PostgreSQL, RabbitMQ, Mailpit and NGINX ports are internal to the deployment network except for explicitly documented local-development ports.
 
 ## Traefik responsibilities
 
@@ -127,7 +126,7 @@ GET /api/v1/game/bootstrap
 GET /api/v1/game/preparation
 ```
 
-The BFF is not a new domain service and is not counted among the seven domain services.
+The BFF is not a new domain service and is not counted among the six application domain services.
 
 ### BFF responsibilities
 
@@ -239,20 +238,21 @@ Non-idempotent commands are not retried automatically unless their idempotency k
 
 ## Authentication and authorization
 
-The detailed token model, sequence flows, design rationale and planned Google/Facebook integration are in `../authentication/authentication.md`.
+The detailed token model, sequence flows, design rationale and credential-activated Google/Facebook integration are in `../authentication/authentication.md`.
 
-### IAM responsibilities
+### Keycloak responsibilities
 
-IAM:
+Keycloak:
 
-- Registers accounts and securely hashes passwords.
-- Validates credentials and creates secure IAM authentication sessions.
-- Implements OAuth 2.0 Authorization Code + PKCE with exact redirect URIs, state, S256 and single-use authorization codes.
-- Issues short-lived signed JWT access tokens through `/oauth2/token` authorization-code, refresh-token and configured service-client client-credentials grants.
-- Publishes public verification keys through JWKS and authorization-server metadata.
-- Rotates opaque refresh tokens and revokes the active family on code or refresh-token replay.
+- Hosts registration with required unique username/email, login with either identifier, email verification, password recovery and TOTP.
+- Brokers Google/Facebook authentication when provider credentials are configured.
+- Implements OIDC Authorization Code + PKCE with exact redirect URIs and single-use codes.
+- Issues signed JWT access tokens through its realm token endpoint for authorization-code, refresh-token and service-client client-credentials grants.
+- Publishes OIDC metadata and rotating public verification keys.
+- Rotates refresh tokens and rejects replay.
+- Owns clan group membership and clan role mappings.
 
-The verified token subject (`sub`) is the stable account/player ID used by other services. Tokens include issuer, audience, subject, expiration and key-selection metadata required for validation.
+The verified token subject (`sub`) is the stable Keycloak user/player ID used by other services. Tokens include the public realm issuer, `monster-tamer-api` or internal audience, scopes, expiration and key-selection metadata required for validation.
 
 ### Validation at every application
 
@@ -277,16 +277,16 @@ The BFF and internal clients do not ask a service to operate on an arbitrary pla
 Internal calls either:
 
 - Propagate the authenticated user JWT unchanged with Quarkus `@AccessToken` where the operation is performed for that user, or
-- Use an IAM client-credentials token through Quarkus `@OidcClientFilter` for a defined workflow operation. IAM registers each service client with a bcrypt-hashed secret, one internal audience and an explicit scope allow-list.
+- Use a Keycloak client-credentials token through Quarkus `@OidcClientFilter` for a defined workflow operation. Keycloak registers each confidential service client with explicit audience, workflow-scope and `client_id` mappers.
 
-The receiving internal endpoint uses `@Authenticated` and `service-auth` `@RequireServiceClient` to enforce its exact audience, scope and allowed caller. Service tokens have a five-minute default lifetime, no refresh token and the service client ID as `sub`; user tokens retain the account UUID subject. Only IAM signs either token type.
+The receiving internal endpoint uses `@Authenticated` and `service-auth` `@RequireServiceClient` to enforce its exact audience, scope and allowed caller. Service tokens have no refresh token and use the Keycloak service-account UUID as `sub`; authorization uses the mapped `client_id`. User tokens retain the Keycloak user UUID subject. Keycloak signs both token types.
 
 Workflow commands such as applying encounter consequences still carry the player ID as data to be authorized against the encounter settlement context. They are not generic public progress-update endpoints. Internal APIs are not routed publicly through Traefik.
 
 ## Browser token handling
 
-- Access and refresh tokens remain in memory rather than `localStorage` or refresh cookies. The IAM authentication session is a separate `Secure`, `HttpOnly`, `SameSite=Lax` cookie used to repeat Authorization Code + PKCE after reload.
-- The SPA validates the OAuth `state` at its callback and uses the standard form-encoded `/oauth2/token` grant; it never sends a client secret.
+- Access, refresh and ID tokens remain in memory rather than `localStorage` or refresh cookies. Keycloak's SSO cookie is separate and supports `prompt=none` Authorization Code + PKCE after reload.
+- The SPA validates the OAuth `state` at its callback and uses the standard form-encoded `/realms/monster-tamer/protocol/openid-connect/token` grant; it never sends a client secret.
 - API requests use same-origin `/api` routes and `Authorization: Bearer ...` headers.
 - After a confirmed token-expiration `401`, the frontend may use the in-memory refresh token once and retry the original request once if it is safe or idempotency-protected. Every refresh response replaces the refresh token.
 

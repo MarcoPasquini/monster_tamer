@@ -18,7 +18,7 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Registrazione con successo.
 >
-> **Dato che** un utente non autenticato si trova nella schermata di registrazione, **quando** inserisce uno username non ancora utilizzato e una password valida e conferma, **allora** il sistema crea il nuovo account, memorizza le credenziali in modo sicuro nel database e conferma l'avvenuta registrazione.
+> **Dato che** un utente non autenticato si trova nella schermata di registrazione Keycloak, **quando** inserisce uno username e una email non ancora utilizzati, una password valida e conferma, **allora** il sistema crea il nuovo account, memorizza le credenziali in modo sicuro, avvia verifica email e configurazione TOTP e conferma l'avvenuta registrazione.
 >
 > **Caso 2**: Tentativo di registrazione con username già esistente.
 >
@@ -26,7 +26,7 @@
 >
 > **Caso 3**: Credenziali mancanti o formato non valido.
 >
-> **Dato che** un utente si trova nella schermata di registrazione, **quando** invia username o password vuoti o che non rispettano i requisiti di validità richiesti, **allora** il sistema rifiuta la richiesta e segnala che i dati inseriti non sono validi.
+> **Dato che** un utente si trova nella schermata di registrazione, **quando** invia username, email o password vuoti o che non rispettano i requisiti di validità richiesti, **allora** il sistema rifiuta la richiesta e segnala che i dati inseriti non sono validi.
 >
 > **Dipendenze**: Nessuna
 
@@ -38,11 +38,11 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Accesso con credenziali valide.
 >
-> **Dato che** il giocatore possiede un account registrato, **quando** inserisce il proprio username e la password corretta nella schermata di login, **allora** il sistema autentica il giocatore, rilascia un token JWT valido (conforme a OAuth2) e consente l'accesso alle funzionalità di gioco.
+> **Dato che** il giocatore possiede un account registrato e verificato, **quando** inserisce il proprio username o email, la password corretta e il secondo fattore nella schermata di login Keycloak, **allora** il sistema autentica il giocatore e completa il flusso OAuth2/OIDC con PKCE che rilascia un token JWT valido e consente l'accesso alle funzionalità di gioco.
 >
 > **Caso 2**: Accesso fallito per credenziali errate.
 >
-> **Dato che** un utente si trova nella schermata di login, **quando** inserisce uno username inesistente o una password errata, **allora** il sistema nega l'accesso e mostra un messaggio di errore di autenticazione.
+> **Dato che** un utente si trova nella schermata di login, **quando** inserisce uno username o una email inesistente, una password errata o un secondo fattore non valido, **allora** il sistema nega l'accesso e mostra un messaggio di errore di autenticazione.
 >
 > **Dipendenze**: US-01
 
@@ -158,7 +158,7 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Adesione a una fazione o clan.
 >
-> **Dato che** il giocatore è autenticato e non appartiene ancora a nessuna fazione/clan, **quando** seleziona una delle fazioni disponibili e conferma la scelta, **allora** il sistema associa la fazione scelta al profilo del giocatore e applica gli eventuali effetti o affinità previsti.
+> **Dato che** il giocatore è autenticato e non appartiene ancora a nessuna fazione/clan, **quando** seleziona una delle fazioni disponibili e conferma la scelta, **allora** il sistema associa il giocatore al gruppo Keycloak del clan scelto, include appartenenza e ruolo nei token e applica gli eventuali effetti o affinità previsti.
 >
 > **Caso 2**: Selezione di una fazione non valida.
 >

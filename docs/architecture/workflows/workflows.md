@@ -47,7 +47,7 @@ A new local operation that reverses a previously committed effect, such as a wal
 
 | Workflow | Owner/orchestrator | Important idempotency scope |
 |---|---|---|
-| Register/login | IAM | Normalized username uniqueness for registration |
+| Register/login | Keycloak | Username and email uniqueness for registration |
 | Game initialization | Player Profile | Player initialization and initialization operation ID |
 | Daily bonus | Economy & Progression | `(playerId, gameDate)` plus request key |
 | Team edit | Collection & Team | Team version/request key where retries are supported |
@@ -61,32 +61,31 @@ A new local operation that reverses a previously committed effect, such as a wal
 
 ### Registration
 
-1. IAM validates request syntax and normalizes the username.
-2. IAM securely hashes the password through its outbound security adapter.
-3. One local transaction creates the account. A unique normalized-username constraint resolves concurrent registration attempts.
-4. IAM returns registration success without creating gameplay resources.
+1. Keycloak's hosted registration form validates the required username, email and password policy.
+2. Keycloak securely hashes the password with the configured realm algorithm.
+3. Unique username/email rules resolve concurrent registration attempts.
+4. Email verification and TOTP configuration are required actions. Registration creates no gameplay resources.
 
 Registration and first-time game initialization are separate operations. This keeps credential creation independent from starter and wallet availability.
 
 ### Login and OAuth 2.0 authorization
 
-See `../authentication/authentication.md` for the complete sequence, rationale and planned external-provider flow.
+See `../authentication/authentication.md` for the complete current sequence and external-provider configuration.
 
-1. `POST /api/v1/auth/login` validates credentials and account status, then creates an IAM authentication session in a `Secure`, `HttpOnly`, `SameSite=Lax` cookie. It does not directly issue an access token or initialize gameplay.
-2. The SPA starts Authorization Code + PKCE at `GET /oauth2/authorize` with a registered public client, exact redirect URI, `state`, allowed scopes and an S256 challenge. IAM requires a valid authentication session, stores only the authorization-code hash and returns a short-lived, single-use code through the validated redirect.
-3. `POST /oauth2/token` consumes `application/x-www-form-urlencoded` requests for the standard `authorization_code` and `refresh_token` grants. The authorization-code exchange requires the original client, redirect URI and PKCE verifier. It is the only operation that issues the initial short-lived signed JWT access token and opaque refresh token.
-4. Access and refresh tokens remain in browser memory, not `localStorage` or refresh cookies. Token responses use OAuth 2.0 snake_case fields and `Cache-Control: no-store`.
-5. Refresh-token use rotates the token under a row lock. Replaying a rotated token revokes its active family. Replaying an authorization code also revokes its associated refresh-token family.
-6. `GET /.well-known/jwks.json` publishes public verification keys and `GET /.well-known/oauth-authorization-server` publishes RFC 8414 metadata.
-7. IAM does not synchronously initialize the entire game or update wallet tables.
+1. The SPA redirects to Keycloak's hosted authorization endpoint. Local login accepts username or email and requires password plus configured TOTP; social login uses the same resulting Keycloak session.
+2. Authorization Code + PKCE uses the public `monster-tamer-web` client, exact redirect URI, `state`, `nonce`, allowed scopes and S256 challenge. The code is short-lived and single-use.
+3. `/realms/monster-tamer/protocol/openid-connect/token` consumes form-encoded authorization-code and refresh-token grants. The callback validates `state`, the ID-token nonce and token-subject consistency.
+4. Access, refresh and ID tokens remain in browser memory. Token responses use OAuth fields and no-cache semantics.
+5. Refresh-token use rotates the token and replay is rejected. Reload uses `prompt=none`; logout uses RP-Initiated Logout.
+6. Keycloak publishes OIDC discovery and JWKS under the game realm. It does not initialize gameplay or update wallet tables.
 
-Separately from this browser flow, configured backend clients use the standard `client_credentials` grant with `client_secret_basic`. IAM validates the bcrypt-hashed client credential and requested scope subset, then issues a short-lived service JWT with the registered internal audience and no refresh token. User-request downstream calls propagate the user JWT; durable workflow calls use the reusable service-client mechanism described in `../authentication/authentication.md`.
+Separately from this browser flow, confidential backend clients use `client_credentials` with `client_secret_basic`. Keycloak authenticates the client and issues a short-lived service JWT with mapped internal audience, workflow scope and `client_id`; `service-auth` enforces the receiving operation policy.
 
 ### Daily-bonus calendar
 
 After login, the frontend can read `GET /api/v1/economy/daily-bonus` and show claim status and reward previews in the calendar. The player explicitly claims today's reward through `POST /api/v1/economy/daily-bonus/claim`; login alone does not grant coins.
 
-`GET /api/v1/game/bootstrap` may only read claim status. Neither IAM credential verification nor BFF aggregation hides a daily-balance mutation inside a safe request.
+`GET /api/v1/game/bootstrap` only reads claim status. Neither Keycloak authentication nor BFF aggregation hides a daily-balance mutation inside a safe request.
 
 ## First-time game initialization
 

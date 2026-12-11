@@ -14,7 +14,7 @@ DDD is used to make business boundaries and rules explicit. It is not a requirem
 
 **Strategic DDD applies to the whole backend. Tactical DDD is applied selectively according to business complexity.**
 
-Strategic DDD gives each service a bounded context, a model owned by that context and a shared vocabulary for documentation and code. Rich aggregates, domain policies and domain events are most valuable in Encounter, Collection & Team and Economy & Progression. IAM, Monster Catalog, Encounter History and the Game BFF should remain as simple as their responsibilities allow.
+Strategic DDD gives each service a bounded context, a model owned by that context and a shared vocabulary for documentation and code. Rich aggregates, domain policies and domain events are most valuable in Encounter, Collection & Team and Economy & Progression. Monster Catalog, Encounter History and the Game BFF should remain as simple as their responsibilities allow.
 
 A service boundary is also a model boundary. There is no single backend-wide `Player`, `Monster` or `Encounter` entity shared by every service.
 
@@ -24,9 +24,9 @@ The following terms have one intended meaning in backend documentation and code.
 
 | Term | Meaning |
 |---|---|
-| Account | Authentication identity with credentials and account status. Owned by IAM. |
-| Player ID | Stable public identifier copied from the authenticated account identity. It is a reference outside IAM, not a foreign key across service databases. |
-| Player profile | Player-facing display name, avatar, faction and initialization state. Owned by Player Profile. |
+| Account | Keycloak authentication identity with username, email, credentials and account status. |
+| Player ID | Stable Keycloak user UUID copied from the verified token `sub`. It is an identifier, not a foreign key across service databases. |
+| Player profile | Player-facing display name, projected Keycloak username, avatar, timezone and initialization state. Owned by Player Profile. |
 | Friendship | Relationship between two player IDs (`PENDING` or `ACCEPTED`). Owned by Player Profile per US-28. |
 | Monster species | Global definition of a kind of monster, including base statistics and available abilities. Owned by Monster Catalog. |
 | Ability | Global definition of an action available to one or more species. Owned by Monster Catalog. |
@@ -51,7 +51,6 @@ Use these terms instead of vague alternatives such as `GameData`, `ProgressInfo`
 
 | Bounded context | Important local models | Models explicitly not owned |
 |---|---|---|
-| IAM | `Account`, credentials, token metadata | Profile, roster, wallet, gameplay progress |
 | Player Profile | `PlayerProfile`, `Friendship`, `GameInitialization` | Credentials, monsters, wallet balance |
 | Monster Catalog | `MonsterSpecies`, `Ability` | Owned monsters and battle HP |
 | Collection & Team | `OwnedMonster`, `Team`, `TeamSlot`, collection operation records | Species definitions, wallet ledger, battle turns |
@@ -62,28 +61,15 @@ Use these terms instead of vague alternatives such as `GameData`, `ProgressInfo`
 
 Cross-context references use stable identifiers. A player ID in a wallet does not turn the wallet into a Player aggregate, and a species ID in an owned monster does not make Catalog data part of the Collection aggregate.
 
-## IAM
+## Keycloak
 
-### Model
-
-`Account` is the primary local entity or aggregate root. It contains:
-
-- Account ID.
-- Normalized username.
-- Password hash.
-- Account status and timestamps.
-
-Username normalization and uniqueness are domain/application rules backed by a database unique constraint. Password hashing, token signing and key publication are infrastructure/application concerns; cryptographic algorithms do not belong in a rich gameplay domain model.
-
-### DDD level
-
-Use simple entities, validation and application use cases. Do not introduce domain events, aggregates or domain services unless a real account rule needs them. Authentication token DTOs are transport models, not domain entities.
+Keycloak is identity infrastructure rather than a gameplay bounded context. It owns accounts, credentials, SSO sessions and token metadata. Game services consume stable player IDs and verified claims without importing Keycloak user models.
 
 ## Player Profile
 
 ### PlayerProfile
 
-`PlayerProfile` owns player-facing state and valid transitions for display name, avatar and faction. The player ID matches the IAM account ID but is stored locally.
+`PlayerProfile` owns player-facing state and valid transitions for display name, avatar, IANA timezone, and initialization completion. The player ID matches the Keycloak user UUID (`sub`) and is stored locally alongside a locally projected Keycloak `username` (captured from verified `preferred_username` JWT claims on player write activity). By explicit architectural choice, US-28 friend search (`GET /api/v1/players/search`) and friend-request target validation (`POST /api/v1/friends/requests`) include only initialized profiles (`initialized = true`): because first-time profile/game initialization is a player's first required action, uninitialized accounts are intentionally omitted so Player Profile requires zero coupling with Keycloak's Admin API or auth state.
 
 The profile must not contain a roster, wallet or history collection. Initialization status is a workflow marker, not ownership of the initialized resources.
 

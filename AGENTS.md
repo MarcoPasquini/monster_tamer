@@ -20,32 +20,33 @@ Read the referenced architecture document before a non-trivial change. Do not tr
 
 Currently implemented deployables/libraries are:
 
-- `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, refresh rotation and logout, plus read-only internal service-to-service account search/lookup (`/internal/v1/accounts/**`, `iam:read`).
-- `backend/services/player-profile`: player profiles (`displayName`, seeded `avatars`, one-time seeded `factions`, IANA `timezone`), durable forward-recoverable game initialization with deferred atomic profile updates, fencing-token leases, and scheduled background recovery orchestrating Collection & Team (`@OidcClientFilter`) and Economy & Progression (`@OidcClientFilter("economy-progression")`), and US-28 friend management (IAM username search with exact `totalCount` via `@OidcClientFilter("iam-internal")`, brand-new account invites, idempotent recipient accept, requests/friends lifecycle) backed by `player_profile` schema with JWT/scope/`sub` ownership enforcement.
+- `infra/keycloak`: Keycloak realm and optimized image for hosted registration/login with username or email, OAuth 2.0/OIDC (`monster-tamer-web` PKCE public client), TOTP, password policies, optional Google/Facebook providers, and confidential service clients (`collection-team`, `economy-progression`, `player-profile`) with per-target optional scopes and audience mappers.
+- `backend/services/player-profile`: player profiles (`displayName`, locally projected Keycloak `preferred_username`, seeded `avatars`, IANA `timezone`), durable forward-recoverable game initialization with deferred atomic profile updates, fencing-token leases, and scheduled background recovery orchestrating Collection & Team (`@OidcClientFilter`, `collection:write`) and Economy & Progression (`@OidcClientFilter("economy-progression")`, `economy:write`), and US-28 friend management (initialized-only local projected-username search with exact `totalCount`—intentionally omitting uninitialized accounts to avoid Keycloak coupling—idempotent recipient accept, requests/friends lifecycle) backed by `player_profile` schema with Keycloak JWT/scope/`sub` ownership enforcement.
 - `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
 - `backend/services/collection-team`: player-owned monster instances, active teams, starter initialization, knockdown and potion-based healing, and idempotent internal purchase/encounter-consequence workflows.
 - `backend/services/encounter`: locked opponent previews, authoritative 1v1 battle state/actions, and a transactional outbox publishing completion events through RabbitMQ.
 - `backend/services/economy-progression`: zero-initialized wallet with idempotent internal service-to-service initialization (`POST /internal/v1/economy/wallets/initialize`), immutable coin ledger, explicit daily bonus claims/streaks and calendar status API, configurable potion-healing purchases, configurable paid level-up pricing/purchase orchestration with durable recovery, and US-21 encounter settlement with configurable victory/duplicate rewards, Collection consequences, RabbitMQ consumption and a transactional final-event outbox. The first claim in a streak grants 100 coins; each additional consecutive claim increases that day's reward by 25 coins. UTC is the temporary global game timezone.
 - `backend/services/encounter-history`: immutable settled-encounter projections consumed from `encounter.settlement.completed.v1` over RabbitMQ AMQPS/TLS (`processed_events` + unique `encounterId` idempotency and DLQ) with JWT/scope/`sub`-owned reverse-chronological REST queries.
 - `backend/libs/monster-stats`: pure-Kotlin deterministic stat scaling.
-- `backend/libs/service-auth`: internal service JWT authorization policy; outbound token management uses standard Quarkus OIDC client extensions.
+- `backend/libs/service-auth`: centralized Keycloak OIDC verification defaults (`quarkus-oidc`), conditional OIDC client defaults (`KeycloakOidcClientConfigInterceptor`), declarative public (`@RequireGameAccess`) and internal (`@RequireServiceClient`) authorization filters, verified player claim extraction (`JwtClaims`, `AuthenticatedPlayerResolver`), and reusable test JWT helpers (`test-jar`, never packaged in production images).
 - `backend/game-bff`: stateless JWT/API baseline; game aggregation is not implemented yet.
 - `frontend`: React SPA with the authentication flow.
-- `infra`, `compose.yaml`: PostgreSQL, RabbitMQ, Traefik, NGINX/frontend and the current backend stack.
+- `infra`, `compose.yaml`: PostgreSQL, RabbitMQ, Keycloak, Mailpit, Traefik, NGINX/frontend and the current backend stack.
 
-All seven target domain services are now implemented: IAM, Player Profile (profiles, avatars, factions, durable game initialization, and US-28 friends), Monster Catalog, Collection & Team (roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences), Encounter (options, battle actions/reconnect, and completion outbox publication), Economy & Progression (wallets, coin ledger, daily bonuses, durable heal/level-up purchase orchestration, and encounter settlement with a final outbox), and Encounter History (consuming `encounter.settlement.completed.v1` and serving immutable player-owned history queries). Redis, social sign-on and BFF game aggregation remain planned, not current behavior. Update this section when implementation status changes.
+All six application domain services plus Keycloak identity infrastructure are now implemented: Keycloak (hosted auth, OIDC, PKCE, and confidential service accounts), Player Profile (profiles, local projected-username discovery, avatars, durable game initialization, and US-28 friends), Monster Catalog, Collection & Team (roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences), Encounter (options, battle actions/reconnect, and completion outbox publication), Economy & Progression (wallets, coin ledger, daily bonuses, durable heal/level-up purchase orchestration, and encounter settlement with a final outbox), and Encounter History (consuming `encounter.settlement.completed.v1` and serving immutable player-owned history queries). Google/Facebook sign-on is configured through Keycloak but enabled only when provider credentials are supplied. Redis and BFF game aggregation remain planned, not current behavior. Update this section when implementation status changes.
 
 Do not scaffold the entire roadmap, add a service, or expose a planned endpoint merely because it appears in the architecture docs. Implement the requested slice and make unimplemented behavior explicit.
 
 ## Non-negotiable boundaries
 
-- The backend is authoritative for identity, ownership, HP, levels, coins, teams, encounter actions, outcomes and rewards. Frontend validation and animation only improve feedback.
+- Keycloak is authoritative for identity. Backend services are authoritative for ownership, HP, levels, coins, teams, encounter actions, outcomes and rewards. Frontend validation and animation only improve feedback.
 - Each domain service owns its model, schema, migrations and business rules. Never query or write another service's tables, share JPA entities, or create cross-schema foreign keys.
 - Dependencies point inward: `adapter`/`config` -> `application` -> `domain`. Domain code is framework-free. Application code may use CDI and `@Transactional`, but not concrete adapters, REST DTOs or JPA entities.
 - The Game BFF composes screen queries only. It owns no business state, publishes no domain events, and never hides mutations behind `GET`.
 - Traefik is the only public entry point. NGINX serves static assets and SPA fallback. Neither contains game rules.
+- Keycloak owns accounts, credentials, SSO sessions and token issuance. Game services validate Keycloak JWTs and do not call the Keycloak Admin API for ordinary requests.
 - Every resource server validates JWT signature, issuer, audience, time claims and required scope, then enforces ownership using verified claims. Route guards and network location are not authorization.
-- Access and refresh tokens stay in browser memory. Never put bearer credentials in `localStorage`, URLs, logs, analytics or committed configuration.
+- Access, refresh and ID tokens stay in browser memory. Never put bearer credentials in `localStorage`, URLs, logs, analytics or committed configuration.
 - PostgreSQL is authoritative. Redis, if introduced, is disposable and reconstructible. RabbitMQ delivery is at least once; use outboxes and idempotent consumers rather than claiming exactly-once delivery.
 - Retried mutations require an idempotency key, command ID or natural operation key. A timeout has an unknown outcome; never compensate as though it proved a remote failure.
 - Keep secrets, private keys, generated certificates, local data and build output out of Git. Never print secret values while debugging or testing.
@@ -95,12 +96,14 @@ Run from the repository root unless noted otherwise. Select the checks that cove
 ./mvnw -B -ntp clean verify
 
 # Focused backend examples
-./mvnw -B -ntp -pl backend/services/iam test
-./mvnw -B -ntp -pl backend/services/player-profile verify
-./mvnw -B -ntp -pl backend/services/monster-catalog verify
-./mvnw -B -ntp -pl backend/services/economy-progression verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify
 ./mvnw -B -ntp -pl backend/libs/service-auth verify
+./mvnw -B -ntp -pl backend/services/player-profile verify
+./mvnw -B -ntp -pl backend/services/monster-catalog verify
+./mvnw -B -ntp -pl backend/services/collection-team -am verify
+./mvnw -B -ntp -pl backend/services/encounter -am verify
+./mvnw -B -ntp -pl backend/services/economy-progression verify
+./mvnw -B -ntp -pl backend/services/encounter-history verify
 ./mvnw -B -ntp -pl backend/game-bff test
 
 # Frontend gate

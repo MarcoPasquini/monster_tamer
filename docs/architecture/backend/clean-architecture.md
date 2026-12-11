@@ -66,7 +66,7 @@ Dependency direction is enforced through package design and architecture tests d
 
 ### Dependencies
 
-The parent manages versions; each child declares only what it uses. IAM must not receive RabbitMQ, gameplay or catalog dependencies merely because another service needs them.
+The parent manages versions; each child declares only what it uses. Keycloak must not receive RabbitMQ, gameplay or catalog dependencies merely because another service needs them.
 
 Backend-wide initial choices are:
 
@@ -352,7 +352,7 @@ Small, stable technical libraries may be introduced after repeated duplication i
 
 The shared pure-Kotlin library `backend/libs/monster-stats` (`it.uni.monstertamer:monster-stats`) is an explicitly permitted deterministic policy module with zero Quarkus, persistence, or serialization dependencies. It encapsulates the canonical level-scaling formula (`MonsterStatScalingPolicy`) imported by both `collection-team-service` and `encounter-service` so monster max HP, attack, and speed remain identical across roster and battle contexts.
 
-The technical library `backend/libs/service-auth` (`it.uni.monstertamer:service-auth`) centralizes only internal service-token endpoint authorization through `@RequireServiceClient`. It contains no gameplay contracts, persistence, token signing keys or service base classes. Outbound service-token acquisition/caching and user-token propagation use the standard Quarkus `@OidcClientFilter` and `@AccessToken` extensions directly in each service's outbound adapter. IAM remains the only token issuer.
+The technical library `backend/libs/service-auth` (`it.uni.monstertamer:service-auth`) centralizes only internal service-token endpoint authorization through `@RequireServiceClient`. It contains no gameplay contracts, persistence, token signing keys or service base classes. Outbound service-token acquisition/caching and user-token propagation use the standard Quarkus `@OidcClientFilter` and `@AccessToken` extensions directly in each service's outbound adapter. Keycloak remains the only token issuer.
 
 OpenAPI documents describe REST contracts and support generated clients. Versioned integration-event schemas describe RabbitMQ payloads. Contract sharing does not imply sharing domain implementations.
 

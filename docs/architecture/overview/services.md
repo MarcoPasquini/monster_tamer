@@ -4,17 +4,16 @@
 
 This architecture covers all user stories with acceptance criteria in `docs/User_Stories.md` (US-01 through US-28, including US-05b and US-13b, plus US-30). US-29, challenging a friend, remains outside the current scope.
 
-The backend is divided into **seven domain services**, exposed through an API gateway and consumed by a browser application. These are business-capability and bounded-context boundaries, not one-service-per-table boundaries. Strategic DDD applies throughout, while tactical DDD is concentrated in the most complex contexts as specified in `../backend/domain-model.md`.
+The backend is divided into **six application domain services**, exposed through an API gateway and consumed by a browser application. Keycloak is the external identity/authorization server. These are business-capability and bounded-context boundaries, not one-service-per-table boundaries. Strategic DDD applies throughout, while tactical DDD is concentrated in the most complex contexts as specified in `../backend/domain-model.md`.
 
 The internal package rules are defined in `../backend/clean-architecture.md`, canonical names in `../backend/conventions.md`, edge behavior in `../edge/edge.md`, and reliable cross-service execution in `../workflows/workflows.md`.
 
-1. IAM
-2. Player Profile
-3. Monster Catalog
-4. Collection & Team
-5. Encounter
-6. Economy & Progression
-7. Encounter History
+1. Player Profile
+2. Monster Catalog
+3. Collection & Team
+4. Encounter
+5. Economy & Progression
+6. Encounter History
 
 Collection and Team are deliberately merged so team validation and roster changes share one consistency boundary. Economy & Progression owns both coin balances and login-streak-based daily bonuses. Player Profile owns friend management; a separate social service is not needed.
 
@@ -25,8 +24,8 @@ Browser UI
     |
 API Gateway / Game BFF
     |
-    +-- IAM
-    +-- Player Profile (profile, faction, friends)
+    +-- Keycloak (accounts, OIDC)
+    +-- Player Profile (profile, avatars, friends)
     +-- Monster Catalog
     +-- Collection & Team
     +-- Encounter
@@ -40,38 +39,29 @@ The Game Backend-for-Frontend (BFF) composes data for screens such as the initia
 
 ## Domain services
 
-### 1. IAM
+### Keycloak identity boundary
+
+Keycloak owns accounts, unique usernames/emails, credentials, SSO sessions, TOTP, social identity brokering, OAuth/OIDC clients and signing keys. It issues user tokens and audience/scope-restricted service-client tokens.
+
+**Stories:** US-01, US-02 and US-05.
+
+The complete Keycloak/OIDC flows and external-provider configuration are in `../authentication/authentication.md`.
+
+### 1. Player Profile
 
 **Responsibilities**
 
-- Register accounts and enforce username uniqueness.
-- Validate credentials and securely hash passwords.
-- Authenticate players and issue JWT bearer access tokens.
-- Register configured backend service identities and issue audience/scope-restricted client-credentials tokens.
-- Expose read-only internal service-to-service account username search and lookup endpoints (never exposing password hashes) so Player Profile can discover and invite newly registered accounts for US-28.
-- Support authentication and input-protection requirements.
-
-**Stories:** US-01, US-02, US-05.
-
-**Owns:** accounts, usernames, password hashes and configured service-client credentials. It does not own gameplay progress.
-
-The complete IAM/OAuth flow, design rationale and planned external-provider/account-linking model are in `../authentication/authentication.md`.
-
-### 2. Player Profile
-
-**Responsibilities**
-
-- Store and update player name and avatar.
-- Associate a valid faction with the player.
+- Store and update player name, avatar and IANA timezone.
+- Project the player's verified Keycloak `preferred_username` locally on player write activity so initialized players (`initialized = true`) are discoverable in US-28 friend search without calling the Keycloak Admin API.
 - Track whether first-time game initialization has completed.
 - Coordinate initial profile, collection and wallet setup.
 - Manage the player's friends and friend list.
 
-**Stories:** US-04, US-08, US-28; supports US-06 and US-07.
+**Stories:** US-04, US-28; supports US-06 and US-07.
 
-US-28 covers searching active players by IAM username, sending friend requests (including to newly registered accounts without a customized profile), idempotent recipient acceptance, decline/cancel, active-friend removal, separated friends/pending overviews, and strict participant/role authorization; detailed service contracts live in `../backend/player-profile.md`.
+US-28 covers searching initialized players (`initialized = true`) by their locally projected Keycloak username, sending friend requests to initialized targets, idempotent recipient acceptance, decline/cancel, active-friend removal, separated friends/pending overviews, and strict participant/role authorization. Uninitialized accounts are intentionally not found in search—first-time profile/game initialization is the player's first required action, avoiding any coupling between Player Profile and Keycloak/auth; detailed service contracts live in `../backend/player-profile.md`.
 
-### 3. Monster Catalog
+### 2. Monster Catalog
 
 **Responsibilities**
 
@@ -83,7 +73,7 @@ US-28 covers searching active players by IAM username, sending friend requests (
 
 The catalog contains global game definitions, not player-owned monster instances.
 
-### 4. Collection & Team
+### 3. Collection & Team
 
 **Responsibilities**
 
@@ -98,7 +88,7 @@ The catalog contains global game definitions, not player-owned monster instances
 
 Merging Collection and Team allows operations such as replacing a monster or validating a team to use one transaction and one ownership boundary. Clients do not need to coordinate separate collection and team calls.
 
-### 5. Encounter
+### 4. Encounter
 
 **Responsibilities**
 
@@ -114,7 +104,7 @@ Merging Collection and Team allows operations such as replacing a monster or val
 
 Encounter owns battle rules and state. It does not directly edit wallet balances or history tables.
 
-### 6. Economy & Progression
+### 5. Economy & Progression
 
 **Responsibilities**
 
@@ -146,7 +136,7 @@ Claim recording, streak updating, ledger insertion and balance updating must be 
 - Economy snapshots the configured rule and version in each settlement. Defeat and flight grant no coins.
 - Durable workers recover interrupted purchases and settlements with leases and bounded exponential backoff; an uncertain remote result is retried idempotently, never compensated as a proven failure.
 
-### 7. Encounter History
+### 6. Encounter History
 
 **Responsibilities**
 
@@ -192,7 +182,7 @@ The complete state, crash, retry and compensation behavior for these workflows i
 
 ### First-time initialization
 
-1. IAM creates the account during registration; gameplay initialization remains a separate operation.
+1. Keycloak creates the account during hosted registration; gameplay initialization remains a separate operation.
 2. On first game initialization, Player Profile creates or resumes a durable initialization operation and checks its initialization state.
 3. Collection & Team grants the selected starter or initial set at level 1 and full HP through an idempotent initialization command.
 4. Player Profile records starter completion.
@@ -206,7 +196,7 @@ The workflow uses forward recovery without granting starters or wallets twice. A
 Healing purchases follow the healing-specific flow below. Paid level upgrades use the same purchase principles but charge a configured price based on Economy's count of successful paid upgrades for that owned-monster ID: 500 coins initially and +150 coins per prior successful paid upgrade, with both values configurable. Encounter-earned level increases do not change this count. A read-only Economy quote combines Collection's current authoritative level/eligibility with Economy's next configured price. The purchase request includes the quote's successful-upgrade count as a stale-quote precondition; Economy computes the price itself.
 
 1. Economy & Progression creates or loads a persistent purchase operation from the authenticated player, idempotency key, monster ID and potion tier. It snapshots the configured price, fixed heal amount and rule version.
-2. Economy calls Collection's prevalidation endpoint with an IAM client-credentials token for audience `collection-team-internal` and scope `collection:read`. Collection verifies ownership and current eligibility; this check is advisory.
+2. Economy calls Collection's prevalidation endpoint with a Keycloak client-credentials token for audience `collection-team-internal` and scope `collection:read`. Collection verifies ownership and current eligibility; this check is advisory.
 3. Economy locks the wallet, rechecks funds, debits the full configured price, records the signed ledger entry and marks the operation `DEBITED` in one local transaction.
 4. Economy calls Collection's heal-apply endpoint using scope `collection:write` and the durable purchase operation ID as Collection's idempotency key. Collection rechecks ownership/eligibility and applies the capped fixed heal atomically with its operation record.
 5. Economy stores Collection's result and marks the operation complete, returning the actual HP restored and the post-debit wallet balance.
