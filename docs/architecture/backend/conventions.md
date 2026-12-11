@@ -20,7 +20,7 @@ Use the following canonical module names:
 
 | Deployable | Module directory | Maven `artifactId` | Kotlin base package | PostgreSQL schema |
 |---|---|---|---|---|
-| IAM | `backend/services/iam` | `iam-service` | `it.uni.monstertamer.iam` | `iam` |
+| Legacy IAM User Storage | `backend/libs/legacy-iam-user-storage` | `legacy-iam-user-storage` | `it.uni.monstertamer.legacyiam` | Reads legacy `iam` during migration |
 | Player Profile | `backend/services/player-profile` | `player-profile-service` | `it.uni.monstertamer.profile` | `player_profile` |
 | Monster Catalog | `backend/services/monster-catalog` | `monster-catalog-service` | `it.uni.monstertamer.catalog` | `monster_catalog` |
 | Collection & Team | `backend/services/collection-team` | `collection-team-service` | `it.uni.monstertamer.collection` | `collection_team` |
@@ -79,13 +79,11 @@ Do not name a class `Impl` merely because an interface exists. Its name should i
 Public APIs use `/api/v1` and resource-oriented paths. Existing representative routes are:
 
 ```text
-POST  /api/v1/auth/register
-POST  /api/v1/auth/login
-POST  /api/v1/auth/logout
-GET   /oauth2/authorize
-POST  /oauth2/token
-GET   /.well-known/jwks.json
-GET   /.well-known/oauth-authorization-server
+GET   /realms/monster-tamer/.well-known/openid-configuration
+GET   /realms/monster-tamer/protocol/openid-connect/auth
+POST  /realms/monster-tamer/protocol/openid-connect/token
+GET   /realms/monster-tamer/protocol/openid-connect/certs
+GET   /realms/monster-tamer/protocol/openid-connect/logout
 GET   /api/v1/players/me
 PATCH /api/v1/players/me
 POST  /api/v1/players/me/initialization
@@ -129,7 +127,7 @@ Conventions:
 - Economy's potion catalog `GET` is read-only and reports configured prices/healing. A heal-purchase `POST` accepts the tier and owned-monster ID, derives player identity from the user JWT, and requires `Idempotency-Key`; the client never supplies the amount or price.
 - Economy's upgrade quote `GET` is read-only and reports Collection's current level plus the configured next price. The upgrade `POST` requires `Idempotency-Key` and the quote's `expectedSuccessfulUpgradeCount`; that count is only a stale-quote precondition. Economy derives the price from server-owned state/configuration, while Collection owns monster validation and mutation.
 
-Services receive the full `/api/v1/...` path. Traefik does not strip this prefix under the baseline configuration. OAuth 2.0 endpoints use `/oauth2/authorize` and `/oauth2/token`; the authorization-server and JWKS documents use their standard `/.well-known` paths and are likewise forwarded unchanged.
+Services receive the full `/api/v1/...` path. Traefik does not strip this prefix under the baseline configuration. Keycloak OIDC endpoints use `/realms/monster-tamer/protocol/openid-connect/*`; discovery uses `/realms/monster-tamer/.well-known/openid-configuration`. Paths are forwarded unchanged.
 
 ## JSON conventions
 
@@ -307,13 +305,13 @@ Migration versions are never reused or edited after promotion to a shared enviro
 - Environment variables: `UPPER_SNAKE_CASE`.
 - Prefer Quarkus-standard configuration property names and their built-in environment mappings where available.
 - Non-secret defaults live in `application.properties` or documented Compose configuration.
-- Database credentials, JWT private keys and RabbitMQ credentials come from the deployment secret mechanism.
+- Database credentials, Keycloak bootstrap/service/provider secrets and RabbitMQ credentials come from the deployment secret mechanism.
 - Browser/Vite configuration contains public values only.
 - The game timezone is one explicit backend configuration value shared by daily-bonus behavior; it is not inferred per request from the browser.
 
 Service configuration includes explicit HTTP client connect/read timeouts, database settings, RabbitMQ retry/dead-letter settings and JWT issuer/audience expectations.
 
-IAM service clients are registered under `iam.service-clients.clients.<client-id>` with a bcrypt `secret-hash`, one internal `audience`, and an explicit `scopes` allow-list. Raw client secrets belong only in each caller's deployment secret configuration. Service access tokens default to five minutes and never include a refresh token. See `../authentication/authentication.md` for the client and resource-server adoption pattern.
+Keycloak service clients are confidential, service-account-enabled clients with explicit audience/scope/`client_id` mappers. Raw client secrets belong only in each caller's deployment secret configuration and Keycloak's runtime configuration. Service tokens do not include a refresh token. See `../authentication/authentication.md` for the client and resource-server adoption pattern.
 
 ## Test naming and placement
 

@@ -15,7 +15,7 @@ Following the domain vocabulary, **species** denote global catalog templates ser
 Images and ASCII manifests are **not** stored as PostgreSQL BLOBs, embedded data URIs, or coupled to the React `frontend/` bundle.
 Instead they are owned directly by `monster-catalog-service` under `src/main/resources/catalog-assets/species/` and served read-only via `GET /api/v1/catalog/assets/species/{fileName}` with `Cache-Control: public, max-age=31536000, immutable` behind Traefik.
 
-PostgreSQL (`monster_catalog.monster_species.image_key`) and the domain/application layers store only the environment-independent logical asset key (such as `species/pyrokit.svg`), guarded by both a domain invariant and a PostgreSQL `CHECK` constraint (`^species/[a-z0-9-]+\.(svg|png|webp)$`). At the inbound REST adapter boundary, `CatalogRestMapper` combines `catalog.assets.base-url` (`CATALOG_ASSETS_BASE_URL`, defaulting in Compose to `${IAM_JWT_ISSUER}/api/v1/catalog/assets`) with `imageKey` to emit a complete `imageUrl` link (e.g. `https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg`). Changing the public domain or migrating sprites to an external CDN / object store requires only updating `CATALOG_ASSETS_BASE_URL`.
+PostgreSQL (`monster_catalog.monster_species.image_key`) and the domain/application layers store only the environment-independent logical asset key (such as `species/pyrokit.svg`), guarded by both a domain invariant and a PostgreSQL `CHECK` constraint (`^species/[a-z0-9-]+\.(svg|png|webp)$`). At the inbound REST adapter boundary, `CatalogRestMapper` combines `catalog.assets.base-url` (`CATALOG_ASSETS_BASE_URL`, defaulting in Compose to `${KEYCLOAK_PUBLIC_URL}/api/v1/catalog/assets`) with `imageKey` to emit a complete `imageUrl` link (e.g. `https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg`). Changing the public domain or migrating sprites to an external CDN / object store requires only updating `CATALOG_ASSETS_BASE_URL`.
 
 ### Versioned ASCII art manifests
 
@@ -185,7 +185,7 @@ Using `NUMERIC(4, 2)` in PostgreSQL mapped to `BigDecimal` in JPA and validated 
 
 ## REST endpoints & security
 
-All routes are mounted under `/api/v1/catalog` and forwarded unchanged by Traefik. Catalog data endpoints require RS256 JWT validation (via IAM's JWKS endpoint) plus `CatalogScopeFilter` enforcing the `game:read` scope, while static species sprites and ASCII manifests under `/api/v1/catalog/assets/species/{fileName}` are publicly readable (`GET`) so browser image/text loads and external caches can fetch immutable assets without bearer headers:
+All routes are mounted under `/api/v1/catalog` and forwarded unchanged by Traefik. Catalog data endpoints require RS256 JWT validation (via Keycloak's realm JWKS endpoint) plus `CatalogScopeFilter` enforcing the `game:read` scope, while static species sprites and ASCII manifests under `/api/v1/catalog/assets/species/{fileName}` are publicly readable (`GET`) so browser image/text loads and external caches can fetch immutable assets without bearer headers:
 
 | Method & Path | Query / Path Parameters | Auth | Success Response | Error Cases (`application/problem+json`) |
 |---|---|---|---|---|
@@ -245,7 +245,7 @@ Design properties:
   - Exercises every REST endpoint with RestAssured for valid queries, filters, `LIKE` wildcard escaping, `400 VALIDATION_FAILED`, `404 SPECIES_NOT_FOUND` / `ABILITY_NOT_FOUND` / `RESOURCE_NOT_FOUND`, `401` (missing, malformed, expired, wrong-issuer, wrong-audience, tampered RS256 JWTs), `403 INSUFFICIENT_SCOPE` (`game:read` required), OpenAPI/health/metrics exposure, and fetches every species `imageUrl` and `asciiArtUrl` over HTTP to verify self-contained SVG/JSON delivery, front/back idle frames, and immutable caching headers.
 - **Packaged artifact integration test** (`CatalogPackagedIT`, `@QuarkusIntegrationTest`):
   - Runs via Maven Failsafe against the built `quarkus-run.jar` and disposable PostgreSQL container, including HTTP retrieval of the packaged species `imageUrl` and `asciiArtUrl`.
-- **Full-stack Gateway + NGINX + PostgreSQL + IAM smoke & Bruno tests**:
+- **Full-stack Gateway + NGINX + PostgreSQL + Keycloak smoke & Bruno tests**:
   - `infra/scripts/smoke-test.sh` and `docs/bruno/monster-tamer-catalog/` verify OAuth PKCE token retrieval, Traefik HTTPS routing (`/api/v1/catalog/*`), Problem Details error payloads, and species sprite/ASCII manifest delivery via the `imageUrl` and `asciiArtUrl` links returned by Monster Catalog.
 
 ### Running the tests
@@ -256,13 +256,13 @@ Run the unit, architecture, PostgreSQL persistence, REST/JWT integration, packag
 ./mvnw -B -ntp -pl backend/libs/monster-stats,backend/services/monster-catalog verify
 ```
 
-Run the entire backend multi-module suite (`monster-stats`, `iam-service`, `monster-catalog-service`, `game-bff`):
+Run the entire backend multi-module suite (`monster-stats`, `service-auth`, `legacy-iam-user-storage`, `monster-catalog-service`, `encounter-service`, `game-bff`):
 
 ```bash
 ./mvnw -B -ntp clean verify
 ```
 
-Verify the full Docker Compose stack (Traefik + IAM + Monster Catalog + Game BFF + PostgreSQL + NGINX):
+Verify the full Docker Compose stack (Traefik + Keycloak + Monster Catalog + Encounter + Game BFF + PostgreSQL + RabbitMQ + NGINX):
 
 ```bash
 ./infra/scripts/generate-local-secrets.sh

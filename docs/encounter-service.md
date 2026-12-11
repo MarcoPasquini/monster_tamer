@@ -59,7 +59,7 @@ Quando un'azione conduce a un esito terminale (`VICTORY`, `DEFEAT` o `FLIGHT`), 
 
 ## Contratti REST, integrazione di piattaforma e verifica
 
-Tutte le rotte pubbliche sono esposte sotto `/api/v1/encounters` dietro Traefik senza alterazione del prefisso, protette da validazione JWT RS256 tramite JWKS di IAM, filtro di autorizzazione `EncounterScopeFilter` (`game:read` per letture, `game:write` per comandi) e verifica rigorosa dell'ownership sul claim `sub` (`403 OWNERSHIP_VIOLATION` su tentativi di accesso incrociato tra giocatori).
+Tutte le rotte pubbliche sono esposte sotto `/api/v1/encounters` dietro Traefik senza alterazione del prefisso, protette da validazione JWT RS256 tramite JWKS di Keycloak, filtro di autorizzazione `EncounterScopeFilter` (`game:read` per letture, `game:write` per comandi) e verifica rigorosa dell'ownership sul claim `sub` (`403 OWNERSHIP_VIOLATION` su tentativi di accesso incrociato tra giocatori).
 
 | Endpoint | Scope | Scopo operativo | Codici di errore principali |
 |---|---|---|---|

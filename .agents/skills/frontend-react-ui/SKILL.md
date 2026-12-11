@@ -79,13 +79,13 @@ Default mutation retry is disabled. Reuse the same idempotency key/command ID on
 ## API and authentication rules
 
 - Extend the feature's HTTP gateway/use-case pattern and the shared typed HTTP approach rather than calling `fetch` directly from visual components.
-- Use same-origin `/api`, `/oauth2` and documented IAM paths. Vite proxies these in development; production traffic goes through Traefik.
+- Use same-origin `/api` and `/realms/monster-tamer` paths. Vite proxies these and Keycloak `/resources` in development; production traffic goes through Traefik.
 - Parse untrusted API payloads and Problem Details with Zod or generated contract types. Preserve stable error codes, field errors, status semantics and correlation IDs.
 - Generate/reuse TypeScript transport types from OpenAPI when the project provides that path. Do not create a parallel handwritten contract that can drift.
 - Attach bearer tokens through the auth/API layer. Coordinate refresh as a single flight and retry the original request at most once after confirmed expiration, only when safe or idempotency-protected.
-- Access and refresh tokens never go into `localStorage`, `sessionStorage`, URLs, logs or analytics. Session storage is allowed for short-lived OAuth transaction data, and the existing local-storage session indicator is not a credential.
+- Access, refresh and ID tokens never go into `localStorage`, `sessionStorage`, URLs, logs or analytics. Session storage is allowed for short-lived OAuth transaction data, and the existing local-storage session indicator is not a credential.
 - Validate OAuth `state`, use S256 PKCE and the standard form-encoded token grant. Do not add a SPA client secret.
-- Login does not initialize gameplay or claim a bonus inside a safe query. Invoke explicit domain commands through their owning service.
+- Keycloak-hosted login does not initialize gameplay or claim a bonus inside a safe query. Invoke explicit domain commands through their owning service.
 - Vite environment values are public. Never place private keys, provider secrets or database credentials in frontend configuration.
 
 ## Visual language

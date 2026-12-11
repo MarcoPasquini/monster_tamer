@@ -2,7 +2,7 @@
 
 ## Scope
 
-This directory defines the backend and edge architecture for Monster Tamers. It covers the seven domain services, the Game BFF, Traefik, NGINX, PostgreSQL, RabbitMQ, optional Redis and the contracts connecting them.
+This directory defines the backend and edge architecture for Monster Tamers. It covers the six application domain services, Keycloak, the Game BFF, Traefik, NGINX, PostgreSQL, RabbitMQ, optional Redis and the contracts connecting them.
 
 The requirements source is `../User_Stories.md`. US-01 through US-28, including US-05b and US-13b, plus US-30 are covered as described in `overview/services.md`. US-29 friend challenges remains outside scope.
 
@@ -26,7 +26,7 @@ architecture/
 │   └── encounter-history.md
 ├── edge/                     # Public gateway, frontend delivery and BFF
 │   └── edge.md
-├── authentication/           # IAM, OAuth/OIDC flows and social sign-on
+├── authentication/           # Keycloak, OAuth/OIDC, MFA, clans and social sign-on
 │   └── authentication.md
 ├── workflows/                # Cross-service behavior and consistency
 │   └── workflows.md
@@ -52,7 +52,7 @@ architecture/
    Traefik versus BFF versus NGINX, routing, authentication, aggregation, timeout and partial-failure behavior.
 
 6. **[Authentication, OAuth 2.0 and Social Sign-On](authentication/authentication.md)**
-   IAM's identity and token model, design rationale, complete local-login/OAuth sequences and the planned Google/Facebook and account-linking flows.
+   Keycloak's identity/token model, hosted local and social authentication, TOTP, clan claims, service clients and legacy account migration.
 
 7. **[Business Workflows and Consistency](workflows/workflows.md)**
    Initialization, daily claims, team edits, purchases, encounter lifecycle, settlement, History, outboxes, idempotency and recovery.
@@ -93,7 +93,7 @@ To avoid contradictory documentation, use each document for its stated purpose:
 
 ## Agreed architectural baseline
 
-1. The backend contains seven domain services and one separate Game BFF.
+1. The backend contains six application domain services, Keycloak identity infrastructure and one separate Game BFF.
 2. Services are business-capability/bounded-context boundaries, not table boundaries.
 3. Collection and Team share one consistency boundary while remaining separate aggregates.
 4. Player Profile owns initialization orchestration; Economy & Progression owns purchases and encounter settlement.
@@ -101,7 +101,7 @@ To avoid contradictory documentation, use each document for its stated purpose:
 6. Each deployable uses pragmatic Clean Architecture with a framework-free domain and application-owned outbound ports.
 7. CDI and `@Transactional` are allowed at application use-case boundaries; REST, JPA and messaging technologies are not allowed in domain code.
 8. One Maven module per deployable is the initial granularity; architecture tests enforce internal dependency rules.
-9. No shared domain entities, JPA repositories or generic `common` gameplay module are introduced. Shared libraries are limited to explicit stable policies such as `monster-stats` and technical `service-auth`.
+9. No shared domain entities, JPA repositories or generic `common` gameplay module are introduced. Shared libraries are limited to explicit stable policies such as `monster-stats`, technical `service-auth`, and the temporary Keycloak-owned legacy account migration provider.
 10. Traefik is the only public entry point and handles transport/routing, not game rules or aggregation.
 11. The Game BFF composes screen queries only. It owns no business state and does not coordinate domain commands.
 12. PostgreSQL is authoritative. RabbitMQ uses transactional outboxes and idempotent consumers. Redis is optional and disposable.

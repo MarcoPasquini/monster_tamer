@@ -2,8 +2,8 @@
 
 ## Pipeline behavior
 
-- **CI** runs on every push and pull request. It checks the backend with Detekt and Maven `verify`, the frontend with Biome, TypeScript, Bun tests and a production build, and the infrastructure with ShellCheck, Hadolint and Compose validation. A disposable PostgreSQL test provisions a pre-Collection/pre-Encounter/pre-Economy/pre-History volume and repeats provisioning (including password rotation) to verify upgrade safety and idempotency. A disposable full-stack smoke test also covers HTTPS, OAuth, the API gateway, gameplay settlement/history, and the frontend.
-- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The nine application images are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server provisions all service database roles/schemas, pulls the commit-tagged images and recreates changed containers.
+- **CI** runs on every push and pull request. It checks the backend with Detekt and Maven `verify` (including live Keycloak, PostgreSQL, and RabbitMQ Testcontainers integration tests), the frontend with Biome, TypeScript, Bun tests and a production build, and the infrastructure with ShellCheck, Hadolint and Compose validation. A disposable PostgreSQL test provisions a pre-Profile/pre-Collection/pre-Encounter/pre-Economy/pre-History volume and repeats provisioning (including password rotation) to verify upgrade safety and idempotency. A disposable full-stack smoke test also covers HTTPS, Keycloak OIDC, service-to-service client credentials, the API gateway, gameplay initialization/settlement/history, and the frontend.
+- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The nine application images (`keycloak`, the six domain services, `game-bff`, and `frontend`) are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server provisions all service database roles/schemas, pulls the commit-tagged images and recreates changed containers.
 
 The CD workflow uses the `production` GitHub environment. Optional environment protection rules can require approval before deployment.
 
@@ -56,7 +56,7 @@ ssh monster-tamer-deploy upload < deploy.tar.gz
 rm deploy.tar.gz
 ```
 
-CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images—including per-client OAuth 2.0 `client_credentials` secrets (`collection-team-client-secret`, `economy-service-client-secret`, `player-profile-client-secret`, `player-profile-economy-client-secret`, and `player-profile-iam-client-secret`) and their matching OpenBSD `$2a$` bcrypt hashes (`*-hash`, derived via the pure-JDK `infra/scripts/bcrypt-hash.java` helper and mounted only into `iam` alongside `infra/iam/service-clients.properties`). Generation is idempotent and runs as the deploy user. On startup and upgrade, PostgreSQL runs `infra/postgres/postgres-entrypoint.sh` -> `infra/postgres/provision-roles.sh` before reporting healthy (`iam`, `player-profile`, `monster-catalog`, `collection-team`, `encounter`, `economy-progression`, and `encounter-history` wait on `postgres: service_healthy`), and CD also runs `provision-roles.sh` idempotently before recreating application containers. Provisioning creates any missing service role/schema (`CREATE ROLE` / `CREATE SCHEMA IF NOT EXISTS`), converges schema ownership and `search_path`, and applies rotated database passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`) on existing `postgres-data` volumes without manual SQL steps. Do not replace the JWT signing key or delete `postgres-data` while preserving accounts. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
+CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images—including the three confidential Keycloak service-client secrets (`collection-team-client-secret`, `economy-service-client-secret`, and `player-profile-client-secret`, mounted into Keycloak for startup synchronization and into each respective calling service as `/run/secrets/oidc_client_secret`). Generation is idempotent and runs as the deploy user. On startup and upgrade, PostgreSQL runs `infra/postgres/postgres-entrypoint.sh` -> `infra/postgres/provision-roles.sh` before reporting healthy (`keycloak`, `player-profile`, `monster-catalog`, `collection-team`, `encounter`, `economy-progression`, and `encounter-history` wait on `postgres: service_healthy`), and CD also runs `provision-roles.sh` idempotently before recreating application containers. Provisioning creates any missing service role/schema (`CREATE ROLE` / `CREATE SCHEMA IF NOT EXISTS`), converges schema ownership and `search_path`, and applies rotated database passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`) on existing `postgres-data` volumes without manual SQL steps. Do not delete `postgres-data` while preserving accounts. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
 
 To generate or repair missing files manually, run:
 
@@ -70,15 +70,16 @@ For production, use certificates trusted by clients rather than the generated se
 Create `/srv/public-apps/monster-tamer/.env` with the externally visible HTTPS URL and the SPA callback:
 
 ```dotenv
-IAM_JWT_ISSUER=https://monsters.example.com
-IAM_OAUTH_REDIRECT_URIS=https://monsters.example.com/auth/callback
-# Optional override when hosting catalog assets on a separate CDN/bucket (defaults to ${IAM_JWT_ISSUER}/api/v1/catalog/assets):
+KEYCLOAK_PUBLIC_URL=https://monsters.example.com
+KEYCLOAK_WEB_REDIRECT_URI=https://monsters.example.com/auth/callback
+KEYCLOAK_WEB_LOGOUT_REDIRECT_URI=https://monsters.example.com/login
+# Optional override when hosting catalog assets on a separate CDN/bucket (defaults to ${KEYCLOAK_PUBLIC_URL}/api/v1/catalog/assets):
 # CATALOG_ASSETS_BASE_URL=https://cdn.monsters.example.com
 HTTP_PORT=80
 HTTPS_PORT=8443
 ```
 
-If Traefik terminates TLS on a different external port or sits behind another proxy, make the issuer, callback and exposed ports match that public configuration. The issuer must be identical in IAM-issued tokens and Game BFF validation.
+If Traefik terminates TLS on a different external port or sits behind another proxy, make the public URL, callbacks and exposed ports match that configuration. Resource servers validate the issuer `${KEYCLOAK_PUBLIC_URL}/realms/monster-tamer`. The realm import registers local development callbacks; the two `KEYCLOAK_WEB_*_URI` values configure the deployed callback and post-logout destination.
 
 ## Tailscale access from GitHub Actions
 
@@ -127,8 +128,16 @@ To roll back, set the image variables to the GHCR image names and `IMAGE_TAG` to
 
 ```bash
 cd /srv/public-apps/monster-tamer
-docker compose pull iam player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff frontend
+docker compose pull keycloak player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff frontend
 docker compose up --detach --wait --remove-orphans
 ```
 
-Do not use `docker compose down -v`: the `postgres-data` volume contains persistent accounts.
+Do not use `docker compose down -v`: the `postgres-data` volume contains Keycloak accounts and gameplay state.
+
+## Keycloak providers and email
+
+Keycloak reads its bootstrap admin, database, service-client and optional provider credentials from `.local/secrets`. `KEYCLOAK_ADMIN_USERNAME` defaults to `admin`; the admin console and master realm are not publicly routed.
+
+Local Compose sends email to the private Mailpit service, which captures messages for development and does not deliver them to real inboxes. Production requires an external transactional email provider with SMTP support. Set `KEYCLOAK_SMTP_HOST`, `KEYCLOAK_SMTP_PORT`, `KEYCLOAK_SMTP_FROM`, TLS options and, when required, `KEYCLOAK_SMTP_AUTH=true`, `KEYCLOAK_SMTP_USERNAME` and `.local/secrets/keycloak-smtp-password`. Until those settings are supplied, email verification and password recovery remain local-only capabilities.
+
+Google/Facebook sign-in is enabled only when `KEYCLOAK_GOOGLE_CLIENT_ID` or `KEYCLOAK_FACEBOOK_CLIENT_ID` and the matching `.local/secrets/google-client-secret` or `facebook-client-secret` are present. Register each provider's exact Keycloak broker callback in the provider console. Keep provider credentials out of Git, frontend configuration and logs.

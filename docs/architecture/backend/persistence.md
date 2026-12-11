@@ -14,8 +14,8 @@ Hibernate Reactive Panache and Redis solve different problems: Reactive Panache 
 
 | Data | Authoritative storage | Optional Redis use |
 |---|---|---|
-| Accounts and credentials | PostgreSQL | None |
-| Profiles, avatars and factions | PostgreSQL | None |
+| Keycloak accounts, credentials, sessions and clan groups/roles | PostgreSQL `keycloak` schema | None |
+| Profiles, avatars and initialization state | PostgreSQL | None |
 | Friend relationships | PostgreSQL | Optional friend-list cache only if needed |
 | Monster species and abilities | PostgreSQL | Catalog read cache |
 | Owned monsters and HP | PostgreSQL | None |
@@ -40,36 +40,9 @@ Each service should use versioned schema migrations. PostgreSQL backups must cov
 
 The following are logical models rather than mandatory physical table layouts. JSONB is appropriate for immutable snapshots and compact encounter state; frequently queried identifiers and constraints should remain relational columns.
 
-### IAM
+### Keycloak
 
-**Account**
-
-- Account ID
-- Normalized username, with a unique constraint
-- Password hash
-- Account status and timestamps
-
-Store only a secure password hash, never the plaintext or reversibly encrypted password. Username normalization and uniqueness must be enforced by the database as well as application validation.
-
-**Authentication session**
-
-- Session ID, account ID and hashed opaque session token.
-- Creation, expiration and optional revocation timestamps.
-- Secure `HttpOnly`, `SameSite=Lax` browser-cookie transport; only the hash is authoritative in PostgreSQL.
-
-**Authorization code**
-
-- Code ID, account ID, client ID, exact redirect URI, scopes and S256 PKCE challenge.
-- Hashed authorization code, short expiration and single-use consumption timestamp.
-- Associated refresh-token family ID for replay-driven family revocation.
-
-**Refresh token**
-
-- Token ID, account ID, client ID and session-family ID.
-- Hashed opaque token, scopes, creation and expiration timestamps.
-- Rotation and revocation timestamps, with a unique token-hash constraint and family index.
-
-Authorization codes and refresh tokens are stored only as SHA-256 hashes. Code consumption and refresh rotation use local transactions and row locks. A reused rotated refresh token revokes every active token in its family; a reused authorization code revokes its associated family. Access tokens are stateless JWTs and are not persisted.
+Keycloak owns and migrates its `keycloak` schema. Its database contains users, credentials, SSO sessions, clients, groups, roles and related identity metadata. Application services do not query that schema. The temporary legacy migration provider is the documented exception for read-only access to the old `iam.accounts` table during the migration window.
 
 ### Player Profile
 

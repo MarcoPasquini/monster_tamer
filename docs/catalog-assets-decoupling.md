@@ -41,7 +41,7 @@ Browser (<img src={species.imageUrl} />)
 Traefik --> monster-catalog (CatalogAssetResource)
 ```
 
-In `compose.yaml`, `CATALOG_ASSETS_BASE_URL` eredita automaticamente l'origine pubblica definita da `IAM_JWT_ISSUER` (`${IAM_JWT_ISSUER}/api/v1/catalog/assets`). Cambiare dominio tra locale e produzione richiede quindi soltanto l'aggiornamento di `IAM_JWT_ISSUER` nel file `.env`, senza toccare né il codice né il database.
+In `compose.yaml`, `CATALOG_ASSETS_BASE_URL` eredita automaticamente l'origine pubblica definita da `KEYCLOAK_PUBLIC_URL` (`${KEYCLOAK_PUBLIC_URL}/api/v1/catalog/assets`). Cambiare dominio tra locale e produzione richiede quindi soltanto l'aggiornamento di `KEYCLOAK_PUBLIC_URL` nel file `.env`, senza toccare né il codice né il database.
 
 Qualora in futuro si volessero spostare gli sprite su un object storage o una CDN dedicata mantenendo le stesse chiavi `species/<slug>.svg`, è sufficiente sovrascrivere la variabile nell'ambiente di deploy:
 
