@@ -307,7 +307,89 @@ class CatalogApiTest {
                 .contentType("application/problem+json")
                 .body("code", equalTo("INSUFFICIENT_SCOPE"))
                 .header("WWW-Authenticate", containsString("insufficient_scope"))
+
+            // Internal service token must not access public user catalog endpoints
+            val serviceToken = token(
+                subject = "collection-team",
+                clientId = "collection-team",
+                audience = "monster-catalog-internal",
+                scope = "catalog:read",
+            )
+            given()
+                .header("Authorization", "Bearer $serviceToken")
+                .`when`().get(path)
+                .then()
+                .statusCode(403)
+                .contentType("application/problem+json")
+                .body("code", equalTo("FORBIDDEN"))
         }
+    }
+
+    @Test
+    fun `internal species endpoints enforce service client audience scope and caller allowlist`() {
+        val internalPaths = listOf(
+            "/internal/v1/catalog/species",
+            "/internal/v1/catalog/species/51111111-1111-4111-8111-000000000001",
+        )
+        val forbiddenTokens = listOf(
+            // User token with monster-tamer-api audience and game:read/write scopes
+            token(scope = "game:read game:write"),
+            // Wrong audience
+            token(subject = "collection-team", clientId = "collection-team", audience = "monster-tamer-api", scope = "catalog:read"),
+            // Wrong scope
+            token(subject = "collection-team", clientId = "collection-team", audience = "monster-catalog-internal", scope = "game:read"),
+            // Unlisted caller client_id
+            token(subject = "other-service", clientId = "other-service", audience = "monster-catalog-internal", scope = "catalog:read"),
+        )
+        internalPaths.forEach { path ->
+            given().`when`().get(path).then().statusCode(401)
+            given().header("Authorization", "Bearer not-a-jwt").`when`().get(path).then().statusCode(401)
+            given()
+                .header(
+                    "Authorization",
+                    "Bearer ${
+                        token(
+                            subject = "collection-team",
+                            clientId = "collection-team",
+                            audience = "monster-catalog-internal",
+                            scope = "catalog:read",
+                            expiresAt = Instant.now().minusSeconds(60),
+                        )
+                    }",
+                )
+                .`when`().get(path)
+                .then().statusCode(401)
+            forbiddenTokens.forEach { forbidden ->
+                given()
+                    .header("Authorization", "Bearer $forbidden")
+                    .`when`().get(path)
+                    .then()
+                    .statusCode(403)
+                    .contentType("application/problem+json")
+                    .body("code", equalTo("FORBIDDEN"))
+            }
+        }
+
+        val validServiceToken = token(
+            subject = "collection-team",
+            clientId = "collection-team",
+            audience = "monster-catalog-internal",
+            scope = "catalog:read",
+        )
+        given()
+            .header("Authorization", "Bearer $validServiceToken")
+            .`when`().get("/internal/v1/catalog/species")
+            .then()
+            .statusCode(200)
+            .body("species", hasSize<Any>(12))
+
+        given()
+            .header("Authorization", "Bearer $validServiceToken")
+            .`when`().get("/internal/v1/catalog/species/51111111-1111-4111-8111-000000000001")
+            .then()
+            .statusCode(200)
+            .body("code", equalTo("pyrokit"))
+            .body("imageUrl", endsWith("/api/v1/catalog/assets/species/pyrokit.svg"))
     }
 
     @Test
@@ -332,6 +414,8 @@ class CatalogApiTest {
 
     private fun token(
         issuer: String = "https://iam.test",
+        subject: String = UUID.randomUUID().toString(),
+        clientId: String = "monster-tamer-web",
         audience: String = "monster-tamer-api",
         expiresAt: Instant = Instant.now().plusSeconds(300),
         scope: String = "game:read game:write",
@@ -339,7 +423,7 @@ class CatalogApiTest {
         val now = Instant.now()
         val header = base64("""{"alg":"RS256","typ":"at+jwt"}""")
         val payload = base64(
-            """{"iss":"$issuer","sub":"${UUID.randomUUID()}","aud":["$audience"],"client_id":"monster-tamer-web","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
+            """{"iss":"$issuer","sub":"$subject","aud":["$audience"],"client_id":"$clientId","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
         )
         val input = "$header.$payload"
         val signature = Signature.getInstance("SHA256withRSA").apply {

@@ -28,6 +28,8 @@ jobs:
             dockerfile: backend/services/iam/Dockerfile
           - image: monster-catalog-service
             dockerfile: backend/services/monster-catalog/Dockerfile
+          - image: collection-team-service
+            dockerfile: backend/services/collection-team/Dockerfile
           - image: encounter-service
             dockerfile: backend/services/encounter/Dockerfile
           - image: game-bff

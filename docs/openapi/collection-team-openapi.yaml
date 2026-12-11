@@ -1,0 +1,1176 @@
+---
+openapi: 3.1.0
+components:
+  schemas:
+    ApplyEncounterConsequencesRequest:
+      type: object
+      required:
+      - playerId
+      - encounterId
+      - outcome
+      - teamMonsters
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        encounterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        outcome:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        teamMonsters:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/BattleMonsterOutcomeDto"
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - "null"
+        defeatedOpponent:
+          anyOf:
+          - $ref: "#/components/schemas/DefeatedOpponentDto"
+          - type: "null"
+    ApplyHealPurchaseRequest:
+      type: object
+      required:
+      - playerId
+      - ownedMonsterId
+      - healAmount
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        healAmount:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 1
+    ApplyLevelUpgradeRequest:
+      type: object
+      required:
+      - playerId
+      - ownedMonsterId
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        expectedCurrentLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+    BattleMonsterOutcomeDto:
+      type: object
+      required:
+      - ownedMonsterId
+      - remainingHp
+      properties:
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        remainingHp:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 0
+    DefeatedOpponentDto:
+      type: object
+      required:
+      - speciesId
+      - level
+      properties:
+        speciesId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        level:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 1
+    EncounterConsequencesResponse:
+      type: object
+      required:
+      - operationId
+      - encounterId
+      - playerId
+      - outcome
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsterIds
+      - knockedDownMonsters
+      - updatedTeamMonsters
+      properties:
+        operationId:
+          type: string
+        encounterId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: "#/components/schemas/OwnedMonsterResponse"
+          - type: "null"
+        upgradedMonster:
+          anyOf:
+          - $ref: "#/components/schemas/OwnedMonsterResponse"
+          - type: "null"
+        duplicateSpeciesId:
+          type:
+          - string
+          - "null"
+        lostMonsterIds:
+          type: array
+          items:
+            type: string
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMonsterResponse"
+        updatedTeamMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMonsterResponse"
+    GrantStartersRequest:
+      type: object
+      required:
+      - playerId
+      - speciesIds
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        speciesIds:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
+    GrantStartersResponse:
+      type: object
+      required:
+      - operationId
+      - playerId
+      - monsters
+      properties:
+        operationId:
+          type: string
+        playerId:
+          type: string
+        monsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMonsterResponse"
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    MonsterAbilityResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    OwnedMonsterResponse:
+      type: object
+      required:
+      - id
+      - playerId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      - inTeam
+      - teamSlotPosition
+      - abilities
+      - acquiredAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        playerId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+        inTeam:
+          type: boolean
+        teamSlotPosition:
+          type:
+          - integer
+          - "null"
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityResponse"
+        acquiredAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+    PrevalidatePurchaseRequest:
+      type: object
+      required:
+      - playerId
+      - ownedMonsterId
+      - operationType
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        ownedMonsterId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        operationType:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        healAmount:
+          type:
+          - integer
+          - "null"
+          format: int32
+        expectedCurrentLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+    ProblemDetails:
+      description: RFC 9457 Problem Details error response
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+          description: Stable problem-type URI
+        title:
+          type: string
+          description: Short human-readable summary of the problem
+        status:
+          type: integer
+          format: int32
+          description: HTTP status code
+        detail:
+          type: string
+          description: Human-readable explanation specific to this occurrence
+        instance:
+          type: string
+          description: Request path identifying this error occurrence
+        code:
+          type: string
+          description: Stable machine-readable UPPER_SNAKE_CASE error code
+        correlationId:
+          type: string
+          description: Request correlation ID
+        fieldErrors:
+          type:
+          - object
+          - "null"
+          additionalProperties:
+            type: string
+          description: Optional map of field-level validation errors
+    PurchaseHealResponse:
+      type: object
+      required:
+      - operationId
+      - playerId
+      - healedAmount
+      - monster
+      properties:
+        operationId:
+          type: string
+        playerId:
+          type: string
+        healedAmount:
+          type: integer
+          format: int32
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterResponse"
+    PurchaseLevelUpgradeResponse:
+      type: object
+      required:
+      - operationId
+      - playerId
+      - previousLevel
+      - monster
+      properties:
+        operationId:
+          type: string
+        playerId:
+          type: string
+        previousLevel:
+          type: integer
+          format: int32
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterResponse"
+    PurchasePrevalidationResponse:
+      type: object
+      required:
+      - eligible
+      - ownedMonsterId
+      - currentLevel
+      - currentHp
+      - maxHp
+      properties:
+        eligible:
+          type: boolean
+        ownedMonsterId:
+          type: string
+        currentLevel:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+    RosterResponse:
+      type: object
+      required:
+      - monsters
+      - totalCount
+      - availableCount
+      - knockedDownCount
+      properties:
+        monsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedMonsterResponse"
+        totalCount:
+          type: integer
+          format: int32
+        availableCount:
+          type: integer
+          format: int32
+        knockedDownCount:
+          type: integer
+          format: int32
+    SaveTeamRequest:
+      type: object
+      required:
+      - monsterIds
+      properties:
+        monsterIds:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
+        expectedVersion:
+          type:
+          - integer
+          - "null"
+          format: int64
+    TeamResponse:
+      type: object
+      required:
+      - teamId
+      - playerId
+      - version
+      - valid
+      - validationErrors
+      - slots
+      - updatedAt
+      properties:
+        teamId:
+          type:
+          - string
+          - "null"
+        playerId:
+          type: string
+        version:
+          type: integer
+          format: int64
+        valid:
+          type: boolean
+        validationErrors:
+          type: array
+          items:
+            type: string
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSlotResponse"
+        updatedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    TeamSlotResponse:
+      type: object
+      required:
+      - slotPosition
+      - monster
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterResponse"
+    ValidateTeamRequest:
+      type: object
+      required:
+      - playerId
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+          pattern: \S
+        expectedVersion:
+          type:
+          - integer
+          - "null"
+          format: int64
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: IAM-issued RS256 JWT access token with required game:* or collection:*
+        scopes.
+      scheme: bearer
+      bearerFormat: JWT
+info:
+  description: "Manages player-owned monster instances, active teams, knockdown/healing\
+    \ state, and internal collection workflows."
+  title: collection-team-service API
+  version: 1.0.0-SNAPSHOT
+security:
+- bearerAuth: []
+tags:
+- name: Internal Collection Workflows
+  description: Service-to-service collection workflow endpoints (never routed publicly
+    via Traefik)
+- name: Roster
+  description: Public authenticated player roster query endpoints
+- name: Team
+  description: Public authenticated active-team management endpoints
+paths:
+  /api/v1/roster/monsters:
+    get:
+      summary: List owned monsters
+      description: Lists monsters owned by the authenticated player with optional
+        status and team-membership filters. Requires game:read scope.
+      tags:
+      - Roster
+      parameters:
+      - description: Optional filter for team membership
+        required: false
+        name: inTeam
+        in: query
+        schema:
+          type:
+          - boolean
+          - "null"
+      - description: Optional status filter (AVAILABLE or KNOCKED_DOWN)
+        required: false
+        name: status
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      responses:
+        "200":
+          description: Authenticated player's monster roster
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RosterResponse"
+        "400":
+          description: Invalid filter parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:read scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/roster/monsters/{ownedMonsterId}:
+    get:
+      summary: Get owned monster details
+      description: Returns a single monster owned by the authenticated player with
+        scaled stats and abilities. Requires game:read scope.
+      tags:
+      - Roster
+      parameters:
+      - description: Owned monster UUID
+        required: true
+        name: ownedMonsterId
+        in: path
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Owned monster details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnedMonsterResponse"
+        "400":
+          description: Invalid ownedMonsterId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:read scope or monster owned by another player
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Owned monster not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/teams/current:
+    put:
+      summary: Replace current active team
+      description: "Replaces the authenticated player's active team with 1-3 distinct,\
+        \ living, owned monsters. Requires game:write scope."
+      tags:
+      - Team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveTeamRequest"
+        required: true
+      responses:
+        "200":
+          description: Updated active team state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamResponse"
+        "400":
+          description: Malformed request body or invalid UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:write scope or monster owned by another player
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Optimistic team version mismatch (TEAM_VERSION_CONFLICT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: "Team composition violates domain rules (TEAM_EMPTY, TEAM_TOO_LARGE,\
+            \ TEAM_DUPLICATE_MONSTER, TEAM_MONSTER_MISSING, TEAM_MONSTER_INELIGIBLE)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+    get:
+      summary: Get current active team
+      description: "Returns the authenticated player's current team, slot order, optimistic\
+        \ version, and encounter validity. Requires game:read scope."
+      tags:
+      - Team
+      responses:
+        "200":
+          description: Current active team state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:read scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/collection/encounters/consequences:
+    post:
+      summary: Apply encounter consequences
+      description: "Atomically applies battle HP updates, permanent losses (> 3 monsters)\
+        \ or knockdowns (<= 3 monsters, including flight penalties), team compaction,\
+        \ and capture/duplicate-upgrade outcomes using encounterId as the natural\
+        \ idempotency key. Requires service token for audience collection-team-internal\
+        \ with collection:write scope from economy-progression."
+      tags:
+      - Internal Collection Workflows
+      parameters:
+      - description: Optional caller idempotency key; encounterId already enforces
+          natural idempotency
+        name: Idempotency-Key
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyEncounterConsequencesRequest"
+        required: true
+      responses:
+        "200":
+          description: Encounter consequences applied (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterConsequencesResponse"
+        "400":
+          description: Invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing collection:write scope or monster owned by another
+            player
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Encounter ID or Idempotency-Key reused with a different request
+            payload (IDEMPOTENCY_KEY_REUSED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: "Domain rule violation (MONSTER_KNOCKED_DOWN, TEAM_MONSTER_MISSING,\
+            \ UNKNOWN_SPECIES, INVALID_MONSTER_LEVEL)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/collection/purchases/heal:
+    post:
+      summary: Apply heal purchase
+      description: "Idempotently heals an injured or knocked-down owned monster up\
+        \ to its scaled maxHp, restoring KNOCKED_DOWN monsters to AVAILABLE. This\
+        \ is the only way to restore HP to a knocked-down monster. Requires service\
+        \ token for audience collection-team-internal with collection:write scope\
+        \ from economy-progression and Idempotency-Key header."
+      tags:
+      - Internal Collection Workflows
+      parameters:
+      - description: Required idempotency key for heal purchase
+        name: Idempotency-Key
+        required: true
+        schema:
+          type:
+          - string
+          - "null"
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyHealPurchaseRequest"
+        required: true
+      responses:
+        "200":
+          description: Monster healed (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseHealResponse"
+        "400":
+          description: Missing Idempotency-Key or invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing collection:write scope or monster owned by another
+            player
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Owned monster not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Idempotency-Key reused with a different request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Monster ineligible for healing (MONSTER_ALREADY_FULL_HP)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/collection/purchases/prevalidate:
+    post:
+      summary: Prevalidate heal or level-upgrade purchase
+      description: Advisory check of ownership and eligibility before debiting a player's
+        wallet. Requires service token for audience collection-team-internal with
+        collection:read scope from economy-progression.
+      tags:
+      - Internal Collection Workflows
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrevalidatePurchaseRequest"
+        required: true
+      responses:
+        "200":
+          description: Purchase is eligible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchasePrevalidationResponse"
+        "400":
+          description: Invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing collection:read scope or monster owned by another player
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Owned monster not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Expected monster level mismatch (MONSTER_LEVEL_CONFLICT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Monster ineligible for purchase (MONSTER_ALREADY_FULL_HP for
+            HEAL; MONSTER_KNOCKED_DOWN or MAX_LEVEL_REACHED for LEVEL_UPGRADE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/collection/purchases/upgrade:
+    post:
+      summary: Apply level-upgrade purchase
+      description: Idempotently increments an active owned monster's level by 1 and
+        scales currentHp proportionally. Requires service token for audience collection-team-internal
+        with collection:write scope from economy-progression and Idempotency-Key header.
+      tags:
+      - Internal Collection Workflows
+      parameters:
+      - description: Required idempotency key for level-upgrade purchase
+        name: Idempotency-Key
+        required: true
+        schema:
+          type:
+          - string
+          - "null"
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyLevelUpgradeRequest"
+        required: true
+      responses:
+        "200":
+          description: Monster upgraded (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseLevelUpgradeResponse"
+        "400":
+          description: Missing Idempotency-Key or invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing collection:write scope or monster owned by another
+            player
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Owned monster not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Idempotency-Key reused or expectedCurrentLevel mismatch
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Monster ineligible for upgrade (MONSTER_KNOCKED_DOWN or MAX_LEVEL_REACHED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/collection/starters:
+    post:
+      summary: Grant starter monsters
+      description: Idempotently grants starter monster(s) for a newly initialized
+        player. Requires service token for audience collection-team-internal with
+        collection:write scope from player-profile and Idempotency-Key header.
+      tags:
+      - Internal Collection Workflows
+      parameters:
+      - description: Required idempotency key for starter initialization
+        name: Idempotency-Key
+        required: true
+        schema:
+          type:
+          - string
+          - "null"
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantStartersRequest"
+        required: true
+      responses:
+        "201":
+          description: Starter monsters granted (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrantStartersResponse"
+        "400":
+          description: Missing Idempotency-Key or invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing collection:write scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Starters already granted or Idempotency-Key reused with different
+            payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Unknown species ID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/collection/teams/validate:
+    post:
+      summary: Validate active team for encounter
+      description: Authoritatively validates a player's active team and returns its
+        scaled stat snapshot for starting an encounter. Requires service token for
+        audience collection-team-internal with collection:read scope from encounter.
+      tags:
+      - Internal Collection Workflows
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ValidateTeamRequest"
+        required: true
+      responses:
+        "200":
+          description: Validated active team snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamResponse"
+        "400":
+          description: Invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing collection:read scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Optimistic team version mismatch (TEAM_VERSION_CONFLICT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: "Active team invalid for encounter (TEAM_EMPTY, TEAM_MONSTER_INELIGIBLE)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+servers:
+- url: http://localhost:8080
+  description: Auto generated value
+- url: http://0.0.0.0:8080
+  description: Auto generated value

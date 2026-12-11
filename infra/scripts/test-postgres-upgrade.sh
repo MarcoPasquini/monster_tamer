@@ -15,22 +15,44 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for command in docker openssl; do
+for command in docker openssl python3; do
     command -v "$command" >/dev/null 2>&1 || { echo "Required command not found: $command" >&2; exit 1; }
 done
 
+# Verify compose.yaml wires postgres-entrypoint.sh, all DB secrets, and health dependencies.
+docker compose -f "$ROOT_DIR/compose.yaml" config --format json | python3 -c '
+import json, sys
+cfg = json.load(sys.stdin)
+pg = cfg["services"]["postgres"]
+assert "/infra/postgres/postgres-entrypoint.sh" in pg.get("entrypoint", []), pg.get("entrypoint")
+hc_test = " ".join(pg.get("healthcheck", {}).get("test", []))
+assert "/tmp/postgres-provisioned" in hc_test, hc_test
+pg_secrets = {s["source"] if isinstance(s, dict) else s for s in pg.get("secrets", [])}
+expected_secrets = {
+    "postgres_admin_password",
+    "iam_db_password",
+    "catalog_db_password",
+    "collection_db_password",
+    "encounter_db_password",
+}
+assert expected_secrets.issubset(pg_secrets), f"Missing postgres secrets: {expected_secrets - pg_secrets}"
+for svc in ("iam", "monster-catalog", "collection-team", "encounter"):
+    dep = cfg["services"][svc].get("depends_on", {}).get("postgres", {})
+    assert dep.get("condition") == "service_healthy", f"{svc} must wait for healthy postgres"
+'
+
 mkdir -p "$TEMP_DIR/secrets"
-chmod 700 "$TEMP_DIR/secrets"
+chmod 755 "$TEMP_DIR/secrets"
 secret_names=(
     postgres_admin_password
     iam_db_password
     catalog_db_password
+    collection_db_password
     encounter_db_password
 )
-secret_mounts=()
 for secret_name in "${secret_names[@]}"; do
     openssl rand -hex 32 > "$TEMP_DIR/secrets/$secret_name"
-    secret_mounts+=(--volume "$TEMP_DIR/secrets/$secret_name:/run/secrets/$secret_name:ro")
+    chmod 0444 "$TEMP_DIR/secrets/$secret_name"
 done
 
 start_postgres() {
@@ -48,7 +70,7 @@ start_postgres() {
         --name "$CONTAINER_NAME" \
         --volume "$VOLUME_NAME:/var/lib/postgresql" \
         --volume "$ROOT_DIR/infra/postgres:/infra/postgres:ro" \
-        "${secret_mounts[@]}" \
+        --volume "$TEMP_DIR/secrets:/run/secrets:ro" \
         --env POSTGRES_DB=monster_tamer \
         --env POSTGRES_USER=postgres \
         --env POSTGRES_PASSWORD_FILE=/run/secrets/postgres_admin_password \
@@ -85,27 +107,94 @@ query_scalar() {
         _ "$1"
 }
 
-# Initialize a persistent volume with only the roles/schemas available before Encounter.
+assert_role_login() {
+    local role="$1"
+    local password="$2"
+    local expected_schema="$3"
+    local pg_ip
+    pg_ip="$(docker exec "$CONTAINER_NAME" sh -c 'hostname -i | awk "{print \$1}"')"
+    local result
+    result="$(docker exec --env PGPASSWORD="$password" "$CONTAINER_NAME" \
+        psql -v ON_ERROR_STOP=1 -At -h "$pg_ip" -U "$role" -d monster_tamer \
+        -c "SELECT current_user || ':' || current_schema();")"
+    [[ "$result" == "$role:$expected_schema" ]] || {
+        echo "Role '$role' login/search_path check failed: got '$result', expected '$role:$expected_schema'" >&2
+        exit 1
+    }
+}
+
+assert_no_secrets_in_logs() {
+    local logs
+    logs="$(docker logs "$CONTAINER_NAME" 2>&1)"
+    local secret_val
+    for secret_val in "$@"; do
+        if grep -Fq "$secret_val" <<< "$logs"; then
+            echo "Secret password leaked in PostgreSQL container logs!" >&2
+            exit 1
+        fi
+    done
+}
+
+admin_pw="$(cat "$TEMP_DIR/secrets/postgres_admin_password")"
+iam_pw="$(cat "$TEMP_DIR/secrets/iam_db_password")"
+catalog_pw="$(cat "$TEMP_DIR/secrets/catalog_db_password")"
+collection_pw="$(cat "$TEMP_DIR/secrets/collection_db_password")"
+encounter_pw="$(cat "$TEMP_DIR/secrets/encounter_db_password")"
+
+# Initialize a persistent volume with only the roles/schemas available before Collection & Encounter.
 start_postgres
 wait_for_postgres
 docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/01-create-iam.sh
 docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/02-create-monster-catalog.sh
-[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname = 'encounter'")" == "0" ]]
-[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name = 'encounter'")" == "0" ]]
+[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('collection_team', 'encounter')")" == "0" ]]
+[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('collection_team', 'encounter')")" == "0" ]]
+query_scalar "CREATE TABLE iam.upgrade_sentinel (marker text NOT NULL); INSERT INTO iam.upgrade_sentinel VALUES ('pre-upgrade-preserved');" >/dev/null
 docker stop "$CONTAINER_NAME" >/dev/null
 docker rm "$CONTAINER_NAME" >/dev/null
 
 # Reuse that volume through the current entrypoint, as an upgraded deployment does.
 start_postgres current
 wait_for_provisioning
-[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'encounter')")" == "3" ]]
-[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'encounter')")" == "3" ]]
-docker exec "$CONTAINER_NAME" bash -c \
-    'PGPASSWORD="$(cat /run/secrets/encounter_db_password)" psql -h 127.0.0.1 -U encounter -d monster_tamer --command "SELECT 1" >/dev/null'
+[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'collection_team', 'encounter')")" == "4" ]]
+[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'collection_team', 'encounter')")" == "4" ]]
+ownership_count="$(query_scalar "
+SELECT count(*)
+FROM pg_namespace n
+JOIN pg_roles r ON r.oid = n.nspowner
+WHERE (n.nspname = 'iam' AND r.rolname = 'iam')
+   OR (n.nspname = 'monster_catalog' AND r.rolname = 'monster_catalog')
+   OR (n.nspname = 'collection_team' AND r.rolname = 'collection_team')
+   OR (n.nspname = 'encounter' AND r.rolname = 'encounter');
+")"
+[[ "$ownership_count" == "4" ]] || { echo "Schema ownership check failed: expected 4, got $ownership_count" >&2; exit 1; }
+[[ "$(query_scalar "SELECT marker FROM iam.upgrade_sentinel;")" == "pre-upgrade-preserved" ]]
+
+assert_role_login iam "$iam_pw" iam
+assert_role_login monster_catalog "$catalog_pw" monster_catalog
+assert_role_login collection_team "$collection_pw" collection_team
+assert_role_login encounter "$encounter_pw" encounter
+assert_no_secrets_in_logs "$admin_pw" "$iam_pw" "$catalog_pw" "$collection_pw" "$encounter_pw"
 
 # A second administrative pass must preserve the existing installation without errors.
 docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/provision-roles.sh
-[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'encounter')")" == "3" ]]
-[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'encounter')")" == "3" ]]
+[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'collection_team', 'encounter')")" == "4" ]]
+[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'collection_team', 'encounter')")" == "4" ]]
+[[ "$(query_scalar "SELECT marker FROM iam.upgrade_sentinel;")" == "pre-upgrade-preserved" ]]
 
-echo "PostgreSQL existing-volume provisioning test passed"
+# Password rotation with special characters must converge without leaking secrets.
+rotated_pw="rot'\$%\\$(openssl rand -hex 12)"
+chmod 0644 "$TEMP_DIR/secrets/collection_db_password"
+printf '%s\n' "$rotated_pw" > "$TEMP_DIR/secrets/collection_db_password"
+chmod 0444 "$TEMP_DIR/secrets/collection_db_password"
+
+docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/provision-roles.sh
+assert_role_login collection_team "$rotated_pw" collection_team
+pg_ip="$(docker exec "$CONTAINER_NAME" sh -c 'hostname -i | awk "{print \$1}"')"
+if docker exec --env PGPASSWORD="$collection_pw" "$CONTAINER_NAME" \
+    psql -v ON_ERROR_STOP=1 -At -h "$pg_ip" -U collection_team -d monster_tamer -c "SELECT 1;" >/dev/null 2>&1; then
+    echo "Old collection_team password still worked after password rotation!" >&2
+    exit 1
+fi
+assert_no_secrets_in_logs "$admin_pw" "$iam_pw" "$catalog_pw" "$collection_pw" "$encounter_pw" "$rotated_pw"
+
+echo "PostgreSQL existing-volume provisioning, idempotency, and password-rotation test passed"

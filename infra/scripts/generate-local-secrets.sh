@@ -6,7 +6,7 @@ SECRETS_DIR="$ROOT_DIR/.local/secrets"
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
 
-for command in openssl keytool; do
+for command in openssl keytool java; do
     if ! command -v "$command" >/dev/null 2>&1; then
         echo "Required command not found: $command" >&2
         exit 1
@@ -27,6 +27,9 @@ create_password "$SECRETS_DIR/iam-tls-keystore-password"
 create_password "$SECRETS_DIR/catalog-db-password"
 create_password "$SECRETS_DIR/catalog-tls-keystore-password"
 create_password "$SECRETS_DIR/catalog-truststore-password"
+create_password "$SECRETS_DIR/collection-db-password"
+create_password "$SECRETS_DIR/collection-tls-keystore-password"
+create_password "$SECRETS_DIR/collection-truststore-password"
 create_password "$SECRETS_DIR/encounter-db-password"
 create_password "$SECRETS_DIR/encounter-tls-keystore-password"
 create_password "$SECRETS_DIR/encounter-truststore-password"
@@ -35,6 +38,17 @@ create_password "$SECRETS_DIR/rabbitmq-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-truststore-password"
 create_password "$SECRETS_DIR/traefik-tls-keystore-password"
+
+if [[ ! -f "$SECRETS_DIR/collection-team-client-secret" ]]; then
+    create_password "$SECRETS_DIR/collection-team-client-secret"
+    rm -f "$SECRETS_DIR/collection-team-client-secret-hash"
+fi
+if [[ ! -f "$SECRETS_DIR/collection-team-client-secret-hash" ]]; then
+    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
+        < "$SECRETS_DIR/collection-team-client-secret" \
+        > "$SECRETS_DIR/collection-team-client-secret-hash"
+    chmod 0444 "$SECRETS_DIR/collection-team-client-secret-hash"
+fi
 
 if [[ ! -f "$SECRETS_DIR/iam-signing-key.pem" ]]; then
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$SECRETS_DIR/iam-signing-key.pem" >/dev/null 2>&1
@@ -90,12 +104,16 @@ import_cert_if_missing() {
 
 create_certificate iam iam
 create_certificate monster-catalog catalog
+create_certificate collection-team collection
 create_certificate encounter encounter
 create_certificate rabbitmq rabbitmq
 create_certificate game-bff bff
 create_certificate traefik traefik
 
 import_cert_if_missing "$SECRETS_DIR/catalog-truststore.p12" "$SECRETS_DIR/catalog-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+
+import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
 
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"

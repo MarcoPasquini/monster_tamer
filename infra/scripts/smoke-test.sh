@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE_URL="${BASE_URL:-https://localhost:8443}"
 CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
+COLLECTION_CLIENT_SECRET_FILE="${COLLECTION_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/collection-team-client-secret}"
 CLIENT_ID="monster-tamer-web"
 REDIRECT_URI="http://localhost:3000/auth/callback"
 PASSWORD="correct-horse"
@@ -112,6 +113,108 @@ catalog_bad_status="$(curl -sS -o "$TEMP_DIR/catalog-bad.json" -w '%{http_code}'
     echo "Invalid catalog filter did not return 400 VALIDATION_FAILED" >&2
     exit 1
 }
+
+roster_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/roster/monsters")"
+[[ "$roster_unauth_status" == "401" ]] || { echo "Unauthenticated roster route did not return 401" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/roster/monsters" > "$TEMP_DIR/roster.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["totalCount"]==0 and d["monsters"]==[]' < "$TEMP_DIR/roster.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/teams/current" > "$TEMP_DIR/team.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["valid"] is False and "TEAM_EMPTY" in d["validationErrors"]' < "$TEMP_DIR/team.json"
+
+team_empty_status="$(curl -sS -o "$TEMP_DIR/team-empty.json" -w '%{http_code}' --cacert "$CA_CERT" -X PUT -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' -d '{"monsterIds":[]}' "$BASE_URL/api/v1/teams/current")"
+[[ "$team_empty_status" == "422" && "$(json_field code < "$TEMP_DIR/team-empty.json")" == "TEAM_EMPTY" ]] || {
+    echo "Empty team PUT did not return 422 TEAM_EMPTY" >&2
+    exit 1
+}
+
+internal_public_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/collection/starters")"
+[[ "$internal_public_status" != "200" && "$internal_public_status" != "201" ]] || {
+    echo "Internal collection endpoint should not be routed publicly" >&2
+    exit 1
+}
+
+if [[ -f "$COLLECTION_CLIENT_SECRET_FILE" ]]; then
+    collection_client_secret="$(cat "$COLLECTION_CLIENT_SECRET_FILE")"
+    printf 'user = "collection-team:%s"\n' "$collection_client_secret" | \
+        curl -sS --fail-with-body --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=catalog:read' \
+            "$BASE_URL/oauth2/token" > "$TEMP_DIR/service-token.json"
+    service_access_token="$(python3 -c '
+import base64, json, sys
+body = json.load(sys.stdin)
+assert body["token_type"] == "Bearer", body
+assert body["scope"] == "catalog:read", body
+assert "refresh_token" not in body, body
+token = body["access_token"]
+payload = token.split(".")[1]
+payload += "=" * (-len(payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(payload))
+assert claims["sub"] == "collection-team", claims
+assert claims["client_id"] == "collection-team", claims
+assert claims["aud"] in ("monster-catalog-internal", ["monster-catalog-internal"]), claims
+assert claims["scope"] == "catalog:read", claims
+print(token)
+' < "$TEMP_DIR/service-token.json")"
+
+    internal_catalog_meta="$(curl -sS -o "$TEMP_DIR/internal-catalog-public.out" -w '%{http_code} %{content_type}' \
+        --cacert "$CA_CERT" \
+        -H "Authorization: Bearer $service_access_token" \
+        "$BASE_URL/internal/v1/catalog/species")"
+    if [[ "$internal_catalog_meta" == 200*application/json* ]] || grep -Fq '"pyrokit"' "$TEMP_DIR/internal-catalog-public.out"; then
+        echo "Internal catalog endpoint should not be routed publicly ($internal_catalog_meta)" >&2
+        exit 1
+    fi
+
+    bad_secret_status="$(curl -sS -o "$TEMP_DIR/bad-service-secret.json" -w '%{http_code}' \
+        --cacert "$CA_CERT" \
+        -u 'collection-team:wrong-secret' \
+        -H 'Content-Type: application/x-www-form-urlencoded' \
+        --data-urlencode 'grant_type=client_credentials' \
+        --data-urlencode 'scope=catalog:read' \
+        "$BASE_URL/oauth2/token")"
+    [[ "$bad_secret_status" == "401" && "$(json_field error < "$TEMP_DIR/bad-service-secret.json")" == "invalid_client" ]] || {
+        echo "Invalid service client secret did not return 401 invalid_client" >&2
+        exit 1
+    }
+
+    bad_scope_status="$(printf 'user = "collection-team:%s"\n' "$collection_client_secret" | \
+        curl -sS -o "$TEMP_DIR/bad-service-scope.json" -w '%{http_code}' \
+            --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=catalog:read collection:write' \
+            "$BASE_URL/oauth2/token")"
+    [[ "$bad_scope_status" == "400" && "$(json_field error < "$TEMP_DIR/bad-service-scope.json")" == "invalid_scope" ]] || {
+        echo "Excessive service client scope did not return 400 invalid_scope" >&2
+        exit 1
+    }
+
+    service_on_public_catalog="$(curl -sS -o "$TEMP_DIR/service-public-catalog.json" -w '%{http_code}' \
+        --cacert "$CA_CERT" \
+        -H "Authorization: Bearer $service_access_token" \
+        "$BASE_URL/api/v1/catalog/species")"
+    [[ "$service_on_public_catalog" == "403" && "$(json_field code < "$TEMP_DIR/service-public-catalog.json")" == "FORBIDDEN" ]] || {
+        echo "Service token was not rejected with 403 FORBIDDEN on public catalog route (got $service_on_public_catalog)" >&2
+        exit 1
+    }
+
+    service_on_public_roster="$(curl -sS -o /dev/null -w '%{http_code}' \
+        --cacert "$CA_CERT" \
+        -H "Authorization: Bearer $service_access_token" \
+        "$BASE_URL/api/v1/roster/monsters")"
+    [[ "$service_on_public_roster" == "401" ]] || {
+        echo "Catalog-audience service token was not rejected with 401 on collection route (got $service_on_public_roster)" >&2
+        exit 1
+    }
+fi
 
 sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
 [[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }

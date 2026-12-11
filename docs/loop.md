@@ -25,22 +25,22 @@ Si consulta il mostro selvaggio da affrontare: viene generato casualmente 1 most
 Scontro a turni, uno contro uno, ad ogni turno possibile effettuare una delle azioni:
 - attacco (tra una delle abilità disponibili)
 - cambio con un altro mostro che entra nel combattimento
-- fuga, evita lo scontro e con una probabilità del 58% perdi uno dei 3 mostri dalla collezione (cioè lo dimentichi per strada), a meno che non sia uno degli ultimi 3 nella collezione.
+- fuga, evita lo scontro e con una probabilità del 58% applica una penalità su uno dei mostri della squadra: viene perso e rimosso definitivamente dalla collezione se il giocatore possiede più di 3 mostri, oppure entra in stato di knockdown (`0 HP`) invece di essere rimosso se il giocatore possiede 3 o meno mostri nella collezione.
 Il mostro con velocità maggiore esegue il primo attacco, in caso di cambio viene eseguito prima.
 
 Nel caso in cui il mostro del giocatore finisce la vita, il giocatore sceglie il nuovo mostro tra quallei disponibili, se non ce ne sono disponibili, lo scontro termina con esito "sconfitta".
 
-Se un mostro del giocatore muore, questo viene perso e rimosso dalla collezione, a meno che non sia uno degli ultimi 3, altrimenti in knockdown, senza vita e devono rimanere in rest per tot tempo per rigenerare vita.
+Se un mostro del giocatore muore, questo viene perso e rimosso dalla collezione, a meno che non sia uno degli ultimi 3, nel qual caso entra in stato di knockdown (`0 HP`, inutilizzabile in combattimento). Il knockdown non ha timeout né rigenerazione automatica: l'unico modo per ripristinare i punti vita e rendere il mostro nuovamente disponibile è curarlo con una pozione.
 
 Se il mostro nemico finisce la vita lo scontro termina con esito "vittoria".
 
 
 ## Result (Esito)
 
-In caso di vittoria si ha un premio in monete (in base a quanto più forte il mostro nemico, cioè la threshold) e il mostro entra a far parte della collezione del giocatore con il 25% di vita, nel caso in cui il mostro è già nella collezione, aumenta al livello in cui è stato sconfitto, se già presente a un livello >= si ha una ricompensa bonus di monete.
+In caso di vittoria si ha un premio in monete (in base a quanto più forte il mostro nemico, cioè la threshold) e il mostro entra a far parte della collezione del giocatore con il 25% di vita; nel caso in cui il mostro è già nella collezione a livello inferiore, aumenta al livello in cui è stato sconfitto mantenendo in percentuale la vita attuale (scalata proporzionalmente con la nuova vita massima, almeno 1 HP se attivo, oppure restando esausto a 0 HP in knockdown finché non viene curato con una pozione); se già presente a un livello >= si ha una ricompensa bonus di monete.
 In caso di sconfitta non si ottengono ricompense.
 In ogni caso a fine scontro i mostri non rigenerano la vita.
 
 ## Progress (Progresso)
 
-Possibilità di acquisto di potenziamento di un livello in cambio di monete.
+Possibilità di acquisto di potenziamento di un livello in cambio di monete (per mostri non esausti): la vita attuale scala proporzionalmente in percentuale rispetto alla nuova vita massima, garantendo sempre almeno 1 HP.

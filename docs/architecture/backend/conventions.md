@@ -132,7 +132,7 @@ Services receive the full `/api/v1/...` path. Traefik does not strip this prefix
 - IDs: canonical UUID strings unless a specific contract documents another stable identifier.
 - Instants: ISO-8601 UTC strings with offset, mapped to `Instant` in backend code.
 - Game dates: ISO-8601 `YYYY-MM-DD`, mapped to `LocalDate` and interpreted in the configured game timezone.
-- Durations and timestamps use explicit field meanings: `knockdownUntil` is an instant; a duration field must include its unit or use a documented ISO-8601 duration representation.
+- Durations and timestamps use explicit field meanings: timestamp fields such as `acquiredAt` and `updatedAt` are instants; a duration field must include its unit or use a documented ISO-8601 duration representation.
 - Coins and other integer monetary amounts use integer types, never `Float` or `Double`.
 - Versions, quantities and amounts use appropriately bounded integer types.
 - Absence and explicit null must not be conflated in PATCH contracts. Define field optionality and nullability in OpenAPI.
@@ -273,7 +273,7 @@ Dead-letter queues append `.dlq`. Queue names do not contain environment secrets
 ## Database conventions
 
 - Tables: plural `snake_case`, such as `owned_monsters`, `team_slots` and `wallet_transactions`.
-- Columns: `snake_case`, such as `player_id`, `created_at` and `knockdown_until`.
+- Columns: `snake_case`, such as `player_id`, `created_at` and `updated_at`.
 - Primary keys: `id` unless a documented natural key is more appropriate.
 - Reference columns: singular referenced concept plus `_id`, such as `owned_monster_id`.
 - Unique constraints: `uq_<table>_<columns>`.

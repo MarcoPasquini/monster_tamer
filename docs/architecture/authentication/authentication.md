@@ -335,7 +335,7 @@ iam.service-clients.clients.economy-progression.audience=collection-team-interna
 iam.service-clients.clients.economy-progression.scopes=encounter-consequences:apply
 ```
 
-No service client is registered by default. The raw secret is supplied only to the calling service through deployment secrets; IAM receives its bcrypt hash. A client that needs tokens for a different internal audience uses a separate registration and named OIDC client configuration.
+No service client is registered by default in `iam-service`'s packaged `application.properties`. In Docker Compose and deployment, active service clients are registered via `infra/iam/service-clients.properties` (loaded through `SMALLRYE_CONFIG_LOCATIONS`)—starting with `collection-team` (`audience=monster-catalog-internal`, `scopes=catalog:read`) for `collection-team-service` -> `monster-catalog-service` species lookups. The raw secret is supplied only to the calling service through deployment secrets; IAM receives only its bcrypt hash. A client that needs tokens for a different internal audience uses a separate registration and named OIDC client configuration.
 
 ### Token grant
 

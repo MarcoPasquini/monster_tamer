@@ -120,10 +120,10 @@ Catalog may use straightforward entities and application validation. A rich aggr
 - Owned-monster ID and player ID.
 - Species ID.
 - Level and current HP.
-- Knockdown state and `knockdownUntil`.
+- Availability/knockdown status (`AVAILABLE` vs `KNOCKED_DOWN`, with no timeout; healing is the only way to restore HP).
 - Acquisition and update timestamps.
 
-Meaningful behavior includes operations such as heal, increase level, apply battle HP, knock down and recover. These operations enforce their local invariants rather than exposing unrestricted setters.
+Meaningful behavior includes operations such as heal (including reviving knocked-down monsters), increase level, apply battle HP and knock down. These operations enforce their local invariants rather than exposing unrestricted setters.
 
 Maximum HP and derived combat statistics may be calculated from the species definition and level. Current HP is authoritative mutable progress and must be persisted.
 

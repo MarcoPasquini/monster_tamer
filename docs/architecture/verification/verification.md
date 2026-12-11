@@ -46,9 +46,9 @@ Cover at least:
 - Another player's monster cannot enter a team.
 - Knocked-down/ineligible monsters cannot enter a team.
 - Replacement preserves all invariants.
-- Healing does not exceed allowed HP.
-- Level changes obey game limits.
-- Knockdown and recovery transitions respect `knockdownUntil` and deterministic time.
+- Healing restores injured and knocked-down monsters up to allowed max HP, transitioning `KNOCKED_DOWN` back to `AVAILABLE`.
+- Level changes obey game limits and reject knocked-down monsters until healed.
+- Knockdown has no automatic timeout; both `0 HP` defeat and flight penalties apply `KNOCKDOWN` instead of permanent removal when collection size is 3 or fewer.
 - Duplicate species constraints are honored when required by game rules.
 
 ### Encounter

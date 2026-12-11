@@ -200,7 +200,7 @@
 >
 > **Caso 2**: Visualizzazione dettagli di un mostro posseduto nella collezione.
 >
-> **Dato che** il giocatore sta consultando la propria collezione personale, **quando** seleziona uno dei mostri che possiede, **allora** il sistema mostra immagine, tipo, livello attuale, punti vita residui rispetto ai massimi, valori di attacco e velocità al livello attuale, abilità ed eventuale stato di riposo (knockdown).
+> **Dato che** il giocatore sta consultando la propria collezione personale, **quando** seleziona uno dei mostri che possiede, **allora** il sistema mostra immagine, tipo, livello attuale, punti vita residui rispetto ai massimi, valori di attacco e velocità al livello attuale, abilità ed eventuale stato di knockdown (`0 HP`).
 >
 > **Dipendenze**: US-09, US-10
 
@@ -228,23 +228,27 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Acquisto di un potenziamento di livello con successo.
 >
-> **Dato che** il giocatore visualizza un mostro nella propria collezione e possiede un saldo monete pari o superiore al costo di potenziamento previsto per il livello attuale del mostro, **quando** acquista il potenziamento, **allora** il sistema scala le monete dal saldo, aumenta di 1 il livello del mostro, incrementa le sue statistiche (vita massima, attacco, velocità) e aggiorna il prezzo incrementale per il livello successivo.
+> **Dato che** il giocatore visualizza un mostro non esausto (`HP > 0`) nella propria collezione e possiede un saldo monete pari o superiore al costo di potenziamento previsto per il livello attuale del mostro, **quando** acquista il potenziamento, **allora** il sistema scala le monete dal saldo, aumenta di 1 il livello del mostro, incrementa le sue statistiche (vita massima, attacco, velocità), scala proporzionalmente la salute attuale mantenendo la percentuale di vita precedente rispetto alla nuova vita massima (garantendo sempre almeno `1 HP`, mai `0 HP`) e aggiorna il prezzo incrementale per il livello successivo.
 >
 > **Caso 2**: Monete insufficienti per il potenziamento.
 >
 > **Dato che** il giocatore ha un saldo monete inferiore al costo richiesto per potenziare il mostro selezionato, **quando** tenta di acquistare il potenziamento, **allora** il sistema rifiuta l'operazione, mantiene invariati livello e saldo monete e mostra un messaggio di errore.
+>
+> **Caso 3**: Potenziamento non consentito su mostro esausto (`0 HP`).
+>
+> **Dato che** il mostro selezionato è in stato esausto (`KNOCKED_DOWN`, `0 HP`), **quando** il giocatore tenta di acquistarne il potenziamento di livello, **allora** il sistema rifiuta l'operazione, mantiene invariati saldo monete, livello e stato di knockdown del mostro (che deve prima essere curato con una pozione) e mostra un messaggio di errore.
 >
 > **Dipendenze**: US-09, US-11, US-21
 
 > [!danger] US-13b — Curare un mostro della collezione tramite pozioni
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
-> **Come** giocatore, **voglio** spendere monete direttamente dalla mia collezione per curare un mostro tramite pozioni di tre diversi livelli, **in modo da** ripristinarne una quantità fissa di punti vita prima di affrontare un incontro.
+> **Come** giocatore, **voglio** spendere monete direttamente dalla mia collezione per curare un mostro tramite pozioni di tre diversi livelli, **in modo da** ripristinarne una quantità fissa di punti vita (anche quando è in knockdown a `0 HP`) prima di affrontare un incontro.
 >
 > ### Criteri di accettazione:
-> **Caso 1**: Acquisto e applicazione immediata della pozione.
+> **Caso 1**: Acquisto e applicazione immediata della pozione (anche su mostri in knockdown).
 >
-> **Dato che** un mostro nella collezione ha punti vita inferiori al massimo e il giocatore possiede monete sufficienti per il livello di pozione scelto (Livello 1, 2 o 3), **quando** acquista la pozione sulla scheda del mostro, **allora** il sistema scala il costo dal saldo monete e incrementa istantaneamente i punti vita del mostro del valore fisso associato alla pozione (senza superare la vita massima).
+> **Dato che** un mostro nella collezione ha punti vita inferiori al massimo (compreso un mostro in stato `KNOCKED_DOWN` con `0 HP`) e il giocatore possiede monete sufficienti per il livello di pozione scelto (Livello 1, 2 o 3), **quando** acquista la pozione sulla scheda del mostro, **allora** il sistema scala il costo dal saldo monete, incrementa istantaneamente i punti vita del mostro del valore fisso associato alla pozione (senza superare la vita massima) e, se era in knockdown, lo riporta allo stato `AVAILABLE` rendendolo nuovamente selezionabile in squadra.
 >
 > **Caso 2**: Monete insufficienti per la cura.
 >
@@ -253,6 +257,10 @@
 > **Caso 3**: Mostro già con punti vita al massimo.
 >
 > **Dato che** il mostro selezionato ha già i punti vita pari al valore massimo, **quando** il giocatore tenta di acquistare una pozione per quel mostro, **allora** il sistema impedisce l'operazione per evitare lo spreco di monete.
+>
+> **Caso 4**: Unico metodo di recupero per i mostri in knockdown.
+>
+> **Dato che** un mostro si trova in stato `KNOCKED_DOWN` (`0 HP`), **quando** il tempo trascorre senza alcun acquisto di pozione, **allora** il mostro non rigenera automaticamente i punti vita; l'acquisto di una pozione è l'unico modo per ripristinarne gli HP e farlo tornare disponibile.
 >
 > **Dipendenze**: US-09, US-11, US-21
 
@@ -423,7 +431,7 @@
 >
 > **Caso 3**: Mostro già posseduto di livello inferiore.
 > 
-> **Dato che** il giocatore possiede già quel mostro ma a un livello inferiore rispetto all'avversario sconfitto, **quando** vince lo scontro, **allora** il mostro in collezione sale automaticamente al livello dell'avversario sconfitto, mantenendo la quantità di salute.
+> **Dato che** il giocatore possiede già quel mostro ma a un livello inferiore rispetto all'avversario sconfitto, **quando** vince lo scontro, **allora** il mostro in collezione sale automaticamente al livello dell'avversario sconfitto, aggiornando le statistiche massime e scalando proporzionalmente la sua vita attuale in percentuale rispetto alla nuova vita massima (garantendo sempre almeno `1 HP` per i mostri attivi; se era esausto/`0 HP` in knockdown, aggiorna il livello ma resta in stato `KNOCKED_DOWN` a `0 HP` finché non viene curato con una pozione).
 >
 > **Caso 4**: Mostro già posseduto di livello uguale o superiore.
 > 
@@ -431,43 +439,47 @@
 > 
 > **Dipendenze**: US-19
 
-> [!danger] US-22 — Gestire la perdita o il recupero (knockdown) dei mostri sconfitti
+> [!danger] US-22 — Gestire la perdita o il knockdown dei mostri sconfitti
 >
 > **Fase**: Funzionalità essenziali / prima consegna.
-> 
-> **Come** giocatore, **voglio** che i mostri sconfitti vengano rimossi o messi in recupero secondo le regole del gioco, **in modo da** avere conseguenze chiare in combattimento senza rischiare di restare bloccato senza mostri.
+>
+> **Come** giocatore, **voglio** che i mostri sconfitti vengano rimossi o messi in knockdown secondo le regole del gioco, **in modo da** avere conseguenze chiare in combattimento senza rischiare di restare bloccato senza mostri.
 >
 > ### Criteri di accettazione:
-> 
+>
 > **Caso 1**: Rimozione definitiva.
-> 
+>
 > **Dato che** il giocatore possiede più di 3 mostri nella collezione, **quando** un suo mostro raggiunge 0 punti vita durante uno scontro, **allora** il mostro viene rimosso definitivamente dalla collezione.
 >
-> **Caso 2**: Stato di knockdown per gli ultimi 3 mostri.
+> **Caso 2**: Stato di knockdown per gli ultimi 3 mostri (senza timeout).
 >
-> **Dato che** il giocatore possiede 3 o meno mostri nella collezione, **quando** un suo mostro raggiunge 0 punti vita, **allora** il mostro non viene eliminato ma entra nello stato di "knockdown" (0 HP, inutilizzabile in combattimento).
+> **Dato che** il giocatore possiede 3 o meno mostri nella collezione, **quando** un suo mostro raggiunge 0 punti vita, **allora** il mostro non viene eliminato ma entra nello stato di "knockdown" (`0 HP`, inutilizzabile in combattimento e senza alcun timeout di recupero automatico).
 >
-> **Caso 3**: Recupero della vita tramite riposo (rest).
+> **Caso 3**: Ripristino della vita esclusivamente tramite cura con pozione.
 >
-> **Dato che** un mostro si trova in stato di knockdown, **quando** trascorre il tempo di riposo previsto, **allora** il mostro rigenera la vita e torna selezionabile per gli incontri.
-> 
-> **Dipendenze**: US-19
+> **Dato che** un mostro si trova in stato di knockdown (`0 HP`), **quando** il giocatore lo cura tramite una pozione (US-13b), **allora** i suoi punti vita vengono incrementati del valore della pozione (fino al massimo) e il mostro torna allo stato `AVAILABLE` e nuovamente selezionabile per gli incontri; nessun recupero automatico a tempo è previsto.
+>
+> **Dipendenze**: US-13b, US-19
 
 > [!success] US-23 — Abbandonare un incontro
 > **Fase:** Funzionalità facoltative.
 >
 > **Come** giocatore, **voglio** abbandonare un incontro o fuggire quando le regole del gioco lo consentono, **in modo da** poter interrompere una sfida che non desidero più proseguire.
 > ### Criteri di accettazione:
-> 
-> **Caso 1**: Fuga senza perdita di mostri. 
-> 
-> **Dato che** il giocatore sceglie l'azione "Fuga" durante il proprio turno, **quando** l'estrazione casuale non attiva la penalità (42% dei casi) oppure il giocatore possiede 3 o meno mostri nella collezione, **allora** lo scontro termina senza ricompense e nessun mostro viene perso.
-> 
-> **Caso 2**: Fuga con perdita di un mostro.
-> 
+>
+> **Caso 1**: Fuga senza penalità.
+>
+> **Dato che** il giocatore sceglie l'azione "Fuga" durante il proprio turno, **quando** l'estrazione casuale non attiva la penalità (42% dei casi), **allora** lo scontro termina senza ricompense e nessun mostro viene perso o mandato in knockdown.
+>
+> **Caso 2**: Fuga con perdita definitiva di un mostro (più di 3 mostri in collezione).
+>
 > **Dato che** il giocatore possiede più di 3 mostri nella collezione e sceglie "Fuga", **quando** si attiva la probabilità di penalità (58% dei casi), **allora** lo scontro termina, uno dei mostri della squadra attuale viene rimosso definitivamente dalla collezione e il giocatore ne riceve notifica.
 >
-> **Dipendenze**: US-19
+> **Caso 3**: Fuga con knockdown di un mostro (3 o meno mostri in collezione).
+>
+> **Dato che** il giocatore possiede 3 o meno mostri nella collezione e sceglie "Fuga", **quando** si attiva la probabilità di penalità (58% dei casi), **allora** lo scontro termina, uno dei mostri della squadra attuale non viene rimosso dalla collezione ma entra nello stato di knockdown (`0 HP`, inutilizzabile finché non viene curato con una pozione) e il giocatore ne riceve notifica.
+>
+> **Dipendenze**: US-19, US-22
 
 > [!success] US-24 — Scegliere le azioni durante un incontro
 > **Fase:** Funzionalità facoltative.
@@ -505,7 +517,7 @@
 >
 > **Caso 2**: Registrazione della fuga.
 >
-> **Dato che** il giocatore ha concluso un incontro fuggendo, **quando** apre la cronologia, **allora** l'incontro è mostrato con esito "Fuga", senza ricompense, squadra utilizzata e l'eventuale mostro perso indicato.
+> **Dato che** il giocatore ha concluso un incontro fuggendo, **quando** apre la cronologia, **allora** l'incontro è mostrato con esito "Fuga", senza ricompense, squadra utilizzata e l'eventuale mostro perso o mandato in knockdown indicato.
 >
 > **Caso 3**: Ordinamento cronologico.
 >
@@ -530,7 +542,7 @@
 >
 > **Caso 2**: Dettagli coerenti con l'esito.
 >
-> **Dato che** il giocatore apre i dettagli di un incontro concluso con fuga, **quando** consulta il riepilogo, **allora** questo indica che non sono state ottenute ricompense e mostra l'eventuale mostro perso; per una vittoria o sconfitta mostra invece le ricompense e le conseguenze previste per quell'esito.
+> **Dato che** il giocatore apre i dettagli di un incontro concluso con fuga, **quando** consulta il riepilogo, **allora** questo indica che non sono state ottenute ricompense e mostra l'eventuale mostro perso o mandato in knockdown; per una vittoria o sconfitta mostra invece le ricompense e le conseguenze previste per quell'esito.
 >
 > **Caso 3**: Accesso ai soli incontri del giocatore.
 >

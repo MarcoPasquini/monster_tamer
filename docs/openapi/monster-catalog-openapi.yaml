@@ -194,6 +194,9 @@ paths:
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema: {}
       summary: Get Species Asset
       tags:
       - Catalog Asset Resource
@@ -291,6 +294,180 @@ paths:
       - Catalog Resource
       security:
       - SecurityScheme: []
+  /internal/v1/catalog/species:
+    get:
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesCatalogResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List Species
+      tags:
+      - Internal Catalog Resource
+      security:
+      - SecurityScheme: []
+  /internal/v1/catalog/species/{speciesId}:
+    get:
+      parameters:
+      - name: speciesId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Get Species
+      tags:
+      - Internal Catalog Resource
+      security:
+      - SecurityScheme: []
+components:
+  schemas:
+    AbilityCatalogResponse:
+      type: object
+      required:
+      - abilities
+      properties:
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbilityResponse"
+    AbilityResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    SpeciesCatalogResponse:
+      type: object
+      required:
+      - species
+      properties:
+        species:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpeciesResponse"
+    SpeciesResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - description
+      - imageUrl
+      - baseStats
+      - abilities
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        baseStats:
+          $ref: "#/components/schemas/SpeciesStatsResponse"
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbilityResponse"
+    SpeciesStatsResponse:
+      type: object
+      required:
+      - hp
+      - attack
+      - speed
+      properties:
+        hp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+    TypeEffectivenessEntryResponse:
+      type: object
+      required:
+      - attackingType
+      - defendingType
+      - multiplier
+      properties:
+        attackingType:
+          type: string
+        defendingType:
+          type: string
+        multiplier:
+          type: number
+          format: double
+    TypeEffectivenessResponse:
+      type: object
+      required:
+      - types
+      - entries
+      properties:
+        types:
+          type: array
+          items:
+            type: string
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TypeEffectivenessEntryResponse"
+  securitySchemes:
+    SecurityScheme:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Authentication
 info:
   title: monster-catalog-service API
   version: 1.0.0-SNAPSHOT
+servers:
+- url: http://localhost:8080
+  description: Auto generated value
+- url: http://0.0.0.0:8080
+  description: Auto generated value

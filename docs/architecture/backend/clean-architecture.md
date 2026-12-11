@@ -145,7 +145,7 @@ Domain objects expose business behavior instead of unrestricted mutation:
 wallet.debit(amount, operationReference)
 team.replaceMonster(slot, replacement)
 encounter.executeAction(action)
-ownedMonster.knockDown(until)
+ownedMonster.knockDown(now)
 ```
 
 These signatures are illustrative; the persisted action log and transaction coordination remain application/persistence concerns.

@@ -24,7 +24,7 @@ Hibernate Reactive Panache and Redis solve different problems: Reactive Panache 
 | Daily claims and login streaks | PostgreSQL | None |
 | Active encounter state and actions | PostgreSQL | Versioned hot-state cache |
 | Completed encounter history | PostgreSQL | Optional read cache |
-| Knockdown recovery deadlines | PostgreSQL | None |
+| Knockdown status | PostgreSQL | None |
 
 Redis eviction, restart or failure must never change a player's coins, monsters, team, streak, encounter outcome or history.
 
@@ -124,7 +124,7 @@ Store image references or object-storage keys rather than large image binaries i
 - Owned-monster ID and player ID
 - Species ID
 - Level and current HP
-- Knockdown status and `knockdownUntil` timestamp
+- Availability/knockdown status (`AVAILABLE` vs `KNOCKED_DOWN`)
 - Acquisition and update timestamps
 
 If game rules permit only one owned monster of each species, enforce this with a unique constraint on `(playerId, speciesId)`. This directly supports the duplicate-monster reward rules in US-21.
@@ -146,7 +146,7 @@ Maximum HP, attack and speed may be derived from the species definition and leve
 
 Application rules enforce one to three living, owned monsters. Keeping roster and team in the same service permits ownership, HP and team-slot checks in local transactions.
 
-Knockdown recovery is based on `knockdownUntil`. Collection & Team can restore HP lazily when the monster is read or through a scheduled database job. Redis key expiration is not part of recovery correctness.
+Knockdown has no automatic timeout or rest timer; a knocked-down monster (`status = KNOCKED_DOWN`, `current_hp = 0`) remains persisted in PostgreSQL until revived by a potion-healing command (`POST /internal/v1/collection/purchases/heal`). Redis is not involved in knockdown or healing correctness.
 
 **Collection operation**
 
@@ -321,7 +321,7 @@ For active encounters, use a database-first flow:
 3. On a cache miss or version mismatch, reload from PostgreSQL.
 4. Treat Redis TTL only as an eviction policy, never as a game rule.
 
-Do not use Redis as the sole store for encounters, wallets, purchases, daily claims, streaks, rosters, teams, friendships, knockdown recovery or history. Do not rely on ordinary Redis pub/sub for durable encounter-completion events.
+Do not use Redis as the sole store for encounters, wallets, purchases, daily claims, streaks, rosters, teams, friendships, knockdown status or history. Do not rely on ordinary Redis pub/sub for durable encounter-completion events.
 
 ## ORM recommendation
 

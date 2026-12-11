@@ -75,6 +75,7 @@ it.uni.monstertamer.catalog/
     ├── inbound/rest/
     │   ├── CatalogAssetResource.kt
     │   ├── CatalogResource.kt
+    │   ├── InternalCatalogResource.kt
     │   ├── dto/CatalogDtos.kt
     │   ├── error/
     │   │   ├── ApplicationExceptionMappers.kt
@@ -269,4 +270,4 @@ docker compose up --build --detach --wait
 ./infra/scripts/smoke-test.sh
 ```
 
-> **Note for existing local PostgreSQL volumes**: If upgrading an already-initialized `postgres-data` volume (where `/docker-entrypoint-initdb.d/` already ran previously), create the `monster_catalog` role and schema once before starting `monster-catalog`, or recreate the disposable local volume if account data does not need to be preserved.
+> **PostgreSQL provisioning on existing volumes**: `compose.yaml` starts PostgreSQL via `infra/postgres/postgres-entrypoint.sh`, which runs `infra/postgres/provision-roles.sh` before reporting healthy (`iam`, `monster-catalog`, `collection-team`, and `encounter` wait on `postgres: service_healthy`), automatically creating missing roles/schemas and converging passwords, schema ownership, and `search_path` on already-initialized `postgres-data` volumes.
