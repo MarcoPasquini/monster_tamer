@@ -22,8 +22,11 @@ create_password() {
 }
 
 create_password "$SECRETS_DIR/postgres-admin-password"
+create_password "$SECRETS_DIR/keycloak-db-password"
+create_password "$SECRETS_DIR/keycloak-admin-password"
+create_password "$SECRETS_DIR/keycloak-tls-keystore-password"
+create_password "$SECRETS_DIR/economy-service-client-secret"
 create_password "$SECRETS_DIR/iam-db-password"
-create_password "$SECRETS_DIR/iam-tls-keystore-password"
 create_password "$SECRETS_DIR/catalog-db-password"
 create_password "$SECRETS_DIR/catalog-tls-keystore-password"
 create_password "$SECRETS_DIR/economy-db-password"
@@ -47,6 +50,13 @@ create_password "$SECRETS_DIR/rabbitmq-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-truststore-password"
 create_password "$SECRETS_DIR/traefik-tls-keystore-password"
+
+for optional_secret in google-client-secret facebook-client-secret keycloak-smtp-password; do
+    if [[ ! -f "$SECRETS_DIR/$optional_secret" ]]; then
+        : > "$SECRETS_DIR/$optional_secret"
+        chmod 0444 "$SECRETS_DIR/$optional_secret"
+    fi
+done
 
 if [[ ! -f "$SECRETS_DIR/collection-team-client-secret" ]]; then
     create_password "$SECRETS_DIR/collection-team-client-secret"
@@ -103,10 +113,7 @@ if [[ ! -f "$SECRETS_DIR/player-profile-iam-client-secret-hash" ]]; then
     chmod 0444 "$SECRETS_DIR/player-profile-iam-client-secret-hash"
 fi
 
-if [[ ! -f "$SECRETS_DIR/iam-signing-key.pem" ]]; then
-    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$SECRETS_DIR/iam-signing-key.pem" >/dev/null 2>&1
-    chmod 0444 "$SECRETS_DIR/iam-signing-key.pem"
-fi
+
 
 create_certificate() {
     local name="$1"
@@ -155,7 +162,7 @@ import_cert_if_missing() {
     chmod 0444 "$keystore"
 }
 
-create_certificate iam iam
+create_certificate keycloak keycloak
 create_certificate player-profile profile
 create_certificate monster-catalog catalog
 create_certificate collection-team collection
@@ -166,28 +173,28 @@ create_certificate economy-progression economy
 create_certificate game-bff bff
 create_certificate traefik traefik
 
-import_cert_if_missing "$SECRETS_DIR/catalog-truststore.p12" "$SECRETS_DIR/catalog-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/catalog-truststore.p12" "$SECRETS_DIR/catalog-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 
-import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/collection-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
 
-import_cert_if_missing "$SECRETS_DIR/economy-truststore.p12" "$SECRETS_DIR/economy-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/economy-truststore.p12" "$SECRETS_DIR/economy-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/economy-truststore.p12" "$SECRETS_DIR/economy-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/economy-truststore.p12" "$SECRETS_DIR/economy-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"
 
-import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
 
-import_cert_if_missing "$SECRETS_DIR/history-truststore.p12" "$SECRETS_DIR/history-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/history-truststore.p12" "$SECRETS_DIR/history-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/history-truststore.p12" "$SECRETS_DIR/history-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"
 
-import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profile-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profile-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profile-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profile-truststore-password" economy-progression "$SECRETS_DIR/economy-tls-cert.pem"
 
-import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" player-profile "$SECRETS_DIR/profile-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter "$SECRETS_DIR/encounter-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter-history "$SECRETS_DIR/history-tls-cert.pem"

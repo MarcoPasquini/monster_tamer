@@ -39,11 +39,15 @@ case "$action" in
         cd "$DEPLOY_ROOT"
         required_secrets=(
             postgres-admin-password
+            keycloak-db-password
+            keycloak-admin-password
+            keycloak-tls-cert.pem
+            keycloak-tls-key.pem
+            keycloak-smtp-password
+            economy-service-client-secret
+            google-client-secret
+            facebook-client-secret
             iam-db-password
-            iam-signing-key.pem
-            iam-tls-keystore.p12
-            iam-tls-keystore-password
-            iam-tls-cert.pem
             profile-db-password
             profile-tls-keystore.p12
             profile-tls-keystore-password
@@ -121,7 +125,7 @@ case "$action" in
             chmod 0444 .local/secrets/*
         fi
         export IMAGE_TAG="$revision"
-        export IAM_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-iam-service"
+        export KEYCLOAK_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-keycloak"
         export PLAYER_PROFILE_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-player-profile-service"
         export MONSTER_CATALOG_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-monster-catalog-service"
         export COLLECTION_TEAM_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-collection-team-service"
@@ -131,7 +135,7 @@ case "$action" in
         export GAME_BFF_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-game-bff"
         export FRONTEND_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-frontend"
         docker login ghcr.io --username "$registry_actor" --password-stdin
-        docker compose pull iam player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff frontend
+        docker compose pull keycloak player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff frontend
         docker compose up --detach --wait postgres
         docker compose exec -T -e PGHOST=127.0.0.1 postgres bash /infra/postgres/provision-roles.sh
         docker compose up --detach --wait --remove-orphans

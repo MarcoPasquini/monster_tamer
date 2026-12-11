@@ -2,7 +2,7 @@ http:
   serversTransports:
     internal-tls:
       rootCAs:
-        - /run/secrets/iam_public_cert
+        - /run/secrets/keycloak_public_cert
         - /run/secrets/profile_public_cert
         - /run/secrets/catalog_public_cert
         - /run/secrets/collection_public_cert
@@ -12,26 +12,19 @@ http:
         - /run/secrets/bff_public_cert
 
   routers:
-    iam-auth:
-      rule: "PathPrefix(`/api/v1/auth`)"
+    keycloak-realm:
+      rule: "PathPrefix(`/realms/monster-tamer`)"
       entryPoints: [websecure]
       priority: 100
       middlewares: [auth-rate-limit, api-limits, security-headers]
-      service: iam
+      service: keycloak
       tls: {}
-    iam-oauth:
-      rule: "PathPrefix(`/oauth2`)"
-      entryPoints: [websecure]
-      priority: 100
-      middlewares: [auth-rate-limit, api-limits, security-headers]
-      service: iam
-      tls: {}
-    iam-well-known:
-      rule: "Path(`/.well-known/jwks.json`) || Path(`/.well-known/oauth-authorization-server`)"
+    keycloak-resources:
+      rule: "PathPrefix(`/resources`)"
       entryPoints: [websecure]
       priority: 100
       middlewares: [api-limits, security-headers]
-      service: iam
+      service: keycloak
       tls: {}
     player-profile:
       rule: "PathPrefix(`/api/v1/players`) || PathPrefix(`/api/v1/friends`)"
@@ -98,13 +91,13 @@ http:
       tls: {}
 
   services:
-    iam:
+    keycloak:
       loadBalancer:
         serversTransport: internal-tls
         servers:
-          - url: "https://iam:8443"
+          - url: "https://keycloak:8443"
         healthCheck:
-          path: /q/health/ready
+          path: /realms/monster-tamer
           interval: 10s
           timeout: 3s
     player-profile:
