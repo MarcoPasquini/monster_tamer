@@ -5,6 +5,9 @@ import it.uni.monstertamer.economy.adapter.inbound.rest.dto.ClaimDailyBonusRespo
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.DailyBonusStatusResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.HealPurchaseRequest
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.HealPurchaseResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.LevelUpgradePurchaseRequest
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.LevelUpgradePurchaseResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.LevelUpgradeQuoteResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.PotionOptionResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.WalletResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.mapper.EconomyRestMapper
@@ -14,11 +17,14 @@ import it.uni.monstertamer.economy.application.usecase.GetPotionOptionsUseCase
 import it.uni.monstertamer.economy.application.usecase.GetDailyBonusStatusUseCase
 import it.uni.monstertamer.economy.application.usecase.GetWalletUseCase
 import it.uni.monstertamer.economy.application.usecase.HealOwnedMonsterUseCase
+import it.uni.monstertamer.economy.application.usecase.GetLevelUpgradeQuoteUseCase
+import it.uni.monstertamer.economy.application.usecase.PurchaseLevelUpgradeUseCase
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.HeaderParam
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
+import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.core.MediaType
 import org.eclipse.microprofile.openapi.annotations.Operation
@@ -47,6 +53,8 @@ class EconomyResource(
     private val claimDailyBonus: ClaimDailyBonusUseCase,
     private val getPotionOptions: GetPotionOptionsUseCase,
     private val healOwnedMonster: HealOwnedMonsterUseCase,
+    private val quoteLevelUpgrade: GetLevelUpgradeQuoteUseCase,
+    private val purchaseUpgrade: PurchaseLevelUpgradeUseCase,
 ) {
     @GET
     @Path("/wallet")
@@ -89,6 +97,31 @@ class EconomyResource(
             playerId = playerId(),
             ownedMonsterId = request.ownedMonsterId,
             rawPotionTier = request.potionTier,
+            idempotencyKey = idempotencyKey,
+        ),
+    )
+
+    @GET
+    @Path("/upgrades/quote")
+    @Operation(summary = "Get the authenticated player's next level-up price for an owned monster")
+    fun getLevelUpgradeQuote(
+        @QueryParam("ownedMonsterId") ownedMonsterId: String?,
+    ): LevelUpgradeQuoteResponse = EconomyRestMapper.toResponse(
+        quoteLevelUpgrade.execute(playerId(), ownedMonsterId),
+    )
+
+    @POST
+    @Path("/purchases/upgrade")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Purchase one level-up for an owned monster")
+    fun purchaseLevelUpgrade(
+        @HeaderParam("Idempotency-Key") idempotencyKey: String?,
+        request: LevelUpgradePurchaseRequest,
+    ): LevelUpgradePurchaseResponse = EconomyRestMapper.toResponse(
+        purchaseUpgrade.execute(
+            playerId = playerId(),
+            rawOwnedMonsterId = request.ownedMonsterId,
+            expectedSuccessfulUpgradeCount = request.expectedSuccessfulUpgradeCount,
             idempotencyKey = idempotencyKey,
         ),
     )

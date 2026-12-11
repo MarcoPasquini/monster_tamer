@@ -275,6 +275,8 @@ GET  /api/v1/economy/wallet
 GET  /api/v1/economy/potions
 POST /api/v1/economy/daily-bonus/claim
 POST /api/v1/economy/purchases/heal
+GET  /api/v1/economy/upgrades/quote
+POST /api/v1/economy/purchases/upgrade
 POST /api/v1/economy/purchases/upgrade
 GET  /api/v1/history/encounters
 GET  /api/v1/history/encounters/{encounterId}

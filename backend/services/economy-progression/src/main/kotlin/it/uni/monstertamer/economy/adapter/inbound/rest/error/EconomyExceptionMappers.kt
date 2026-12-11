@@ -7,6 +7,12 @@ import it.uni.monstertamer.economy.application.exception.InvalidHealRequestExcep
 import it.uni.monstertamer.economy.application.exception.InvalidIdempotencyKeyException
 import it.uni.monstertamer.economy.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.economy.application.exception.InvalidPotionTierException
+import it.uni.monstertamer.economy.application.exception.InvalidUpgradeRequestException
+import it.uni.monstertamer.economy.application.exception.UpgradePurchaseInProgressException
+import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRejectedException
+import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRetryableException
+import it.uni.monstertamer.economy.application.exception.UpgradeQuoteConflictException
+import it.uni.monstertamer.economy.application.exception.UpgradeQuoteUnavailableException
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.Response
@@ -185,6 +191,132 @@ class HealPurchaseRetryableExceptionMapper : ExceptionMapper<HealPurchaseRetryab
         code = "PURCHASE_OUTCOME_PENDING",
         title = "Healing purchase is still processing",
         detail = "Retry the same request with the same Idempotency-Key to resume safely",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class InvalidUpgradeRequestExceptionMapper : ExceptionMapper<InvalidUpgradeRequestException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: InvalidUpgradeRequestException): Response = ProblemResponses.response(
+        status = Response.Status.BAD_REQUEST,
+        code = "INVALID_UPGRADE_PURCHASE",
+        title = "Invalid level-up request",
+        detail = "The supplied upgrade request fields must be valid",
+        path = uriInfo.path,
+        fieldErrors = mapOf(exception.field to exception.message.orEmpty()),
+    )
+}
+
+@Provider
+class UpgradeQuoteConflictExceptionMapper : ExceptionMapper<UpgradeQuoteConflictException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: UpgradeQuoteConflictException): Response = ProblemResponses.response(
+        status = Response.Status.CONFLICT,
+        code = exception.code,
+        title = "Level-up quote is stale",
+        detail = "Request a fresh quote before purchasing this level-up",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class UpgradePurchaseInProgressExceptionMapper : ExceptionMapper<UpgradePurchaseInProgressException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: UpgradePurchaseInProgressException): Response = ProblemResponses.response(
+        status = Response.Status.CONFLICT,
+        code = "UPGRADE_IN_PROGRESS",
+        title = "A level-up purchase is in progress",
+        detail = "Retry the same purchase with its original Idempotency-Key",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class UpgradePurchaseRejectedExceptionMapper : ExceptionMapper<UpgradePurchaseRejectedException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: UpgradePurchaseRejectedException): Response {
+        val problem = when (exception.code) {
+            "INSUFFICIENT_FUNDS" -> PurchaseProblem(
+                422,
+                "Insufficient coins",
+                "The wallet balance is lower than the level-up price",
+                exception.code,
+            )
+            "MONSTER_NOT_FOUND", "OWNERSHIP_VIOLATION" -> PurchaseProblem(
+                Response.Status.NOT_FOUND.statusCode,
+                "Monster not found",
+                "The requested monster is not available in the player's collection",
+                "MONSTER_NOT_FOUND",
+            )
+            "MONSTER_KNOCKED_DOWN", "MONSTER_MAX_LEVEL", "MONSTER_NOT_ELIGIBLE" -> PurchaseProblem(
+                422,
+                "Monster cannot be upgraded",
+                "Collection rejected the level-up for this monster",
+                exception.code,
+            )
+            "COLLECTION_SERVICE_UNAVAILABLE" -> PurchaseProblem(
+                Response.Status.SERVICE_UNAVAILABLE.statusCode,
+                "Collection unavailable",
+                "The level-up was rejected and the wallet debit was reversed",
+                exception.code,
+            )
+            else -> PurchaseProblem(
+                422,
+                "Level-up purchase rejected",
+                "Collection rejected the level-up purchase",
+                "UPGRADE_PURCHASE_REJECTED",
+            )
+        }
+        return ProblemResponses.response(
+            statusCode = problem.statusCode,
+            code = problem.code,
+            title = problem.title,
+            detail = problem.detail,
+            path = uriInfo.path,
+        )
+    }
+
+    private data class PurchaseProblem(
+        val statusCode: Int,
+        val title: String,
+        val detail: String,
+        val code: String,
+    )
+}
+
+@Provider
+class UpgradePurchaseRetryableExceptionMapper : ExceptionMapper<UpgradePurchaseRetryableException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: UpgradePurchaseRetryableException): Response = ProblemResponses.response(
+        status = Response.Status.SERVICE_UNAVAILABLE,
+        code = "UPGRADE_PURCHASE_OUTCOME_PENDING",
+        title = "Level-up purchase is still processing",
+        detail = "Retry the same request with the same Idempotency-Key to resume safely",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class UpgradeQuoteUnavailableExceptionMapper : ExceptionMapper<UpgradeQuoteUnavailableException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: UpgradeQuoteUnavailableException): Response = ProblemResponses.response(
+        status = Response.Status.SERVICE_UNAVAILABLE,
+        code = "UPGRADE_QUOTE_UNAVAILABLE",
+        title = "Level-up quote unavailable",
+        detail = "Collection could not provide the current monster level and eligibility",
         path = uriInfo.path,
     )
 }

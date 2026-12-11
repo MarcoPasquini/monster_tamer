@@ -18,7 +18,7 @@ import org.eclipse.microprofile.rest.client.inject.RegisterRestClient
 interface CollectionTeamClient {
     @POST
     @Path("/prevalidate")
-    fun prevalidate(request: PrevalidateHealRequest): Response
+    fun prevalidate(request: PrevalidatePurchaseRequest): Response
 
     @POST
     @Path("/heal")
@@ -26,13 +26,20 @@ interface CollectionTeamClient {
         @HeaderParam("Idempotency-Key") idempotencyKey: String,
         request: ApplyHealRequest,
     ): Response
+
+    @POST
+    @Path("/upgrade")
+    fun applyUpgrade(
+        @HeaderParam("Idempotency-Key") idempotencyKey: String,
+        request: ApplyUpgradeRequest,
+    ): Response
 }
 
-data class PrevalidateHealRequest(
+data class PrevalidatePurchaseRequest(
     val playerId: String,
     val ownedMonsterId: String,
     val operationType: String,
-    val healAmount: Int,
+    val healAmount: Int?,
 )
 
 data class ApplyHealRequest(
@@ -41,12 +48,26 @@ data class ApplyHealRequest(
     val healAmount: Int,
 )
 
+data class ApplyUpgradeRequest(
+    val playerId: String,
+    val ownedMonsterId: String,
+    val expectedLevel: Int,
+)
+
 data class CollectionPrevalidationResponse(
     val eligible: Boolean,
     val ownedMonsterId: String,
     val currentLevel: Int,
     val currentHp: Int,
     val maxHp: Int,
+    val code: String? = null,
+)
+
+data class CollectionUpgradePrevalidationResponse(
+    val eligible: Boolean,
+    val ownedMonsterId: String,
+    val currentLevel: Int,
+    val code: String? = null,
 )
 
 data class CollectionHealResponse(
@@ -60,6 +81,17 @@ data class CollectionHealMonsterResponse(
     val id: String,
     val currentHp: Int,
     val maxHp: Int,
+)
+
+data class CollectionUpgradeResponse(
+    val operationId: String,
+    val playerId: String,
+    val monster: CollectionUpgradeMonsterResponse,
+)
+
+data class CollectionUpgradeMonsterResponse(
+    val id: String,
+    val level: Int,
 )
 
 data class CollectionProblemResponse(

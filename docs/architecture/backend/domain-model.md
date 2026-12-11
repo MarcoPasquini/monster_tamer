@@ -233,6 +233,8 @@ Until Player Profile provides a user timezone preference, Economy uses one confi
 
 `PurchaseOperation` is a durable orchestration record. It is not an aggregate spanning Economy and Collection. For a heal it stores the authenticated player, owned-monster ID, potion tier, snapshotted price/heal amount/rule version, request fingerprint, idempotency key, status, Collection operation reference, resulting HP/balance and failure/compensation information. Collection alone decides ownership, eligibility and the resulting monster state.
 
+For a paid level upgrade, Economy tracks the number of successfully completed paid upgrades per `(playerId, ownedMonsterId)`. The initial configurable price is 500 coins and each prior successful paid upgrade of that same owned monster adds a configurable 150 coins to the next price. A durable upgrade purchase snapshots that count, price, rule version, expected Collection level, idempotency key and result. Failed or compensated operations do not advance the count; encounter-earned level changes do not affect it. Collection remains authoritative for eligibility and the actual level/stat/HP mutation.
+
 ### EncounterSettlement
 
 `EncounterSettlement` is a durable orchestration record uniquely identified by `encounterId`. It stores:

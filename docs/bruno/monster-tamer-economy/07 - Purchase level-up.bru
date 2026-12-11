@@ -1,0 +1,45 @@
+meta {
+  name: 07 - Purchase level-up
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/economy/purchases/upgrade
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+  Idempotency-Key: {{upgradePurchaseKey}}
+}
+
+body:json {
+  {
+    "ownedMonsterId": "{{ownedMonsterId}}",
+    "expectedSuccessfulUpgradeCount": {{successfulUpgradeCount}}
+  }
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+script:pre-request {
+  bru.setVar("upgradePurchaseKey", crypto.randomUUID());
+}
+
+tests {
+  test("level-up purchase returns an authoritative level and wallet result", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().operationId).to.be.a("string");
+    expect(res.getBody().coinsSpent).to.be.at.least(1);
+    expect(res.getBody().newLevel).to.be.at.least(2);
+    expect(res.getBody().walletBalanceCoins).to.be.at.least(0);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

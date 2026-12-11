@@ -240,6 +240,8 @@
 >
 > **Dato che** il mostro selezionato è in stato esausto (`KNOCKED_DOWN`, `0 HP`), **quando** il giocatore tenta di acquistarne il potenziamento di livello, **allora** il sistema rifiuta l'operazione, mantiene invariati saldo monete, livello e stato di knockdown del mostro (che deve prima essere curato con una pozione) e mostra un messaggio di errore.
 >
+> **Regola iniziale configurabile**: il primo potenziamento acquistato per ogni mostro costa 500 monete; ogni potenziamento acquistato con successo in precedenza per quello stesso mostro aumenta il prezzo successivo di 150 monete. Quindi i prezzi iniziali sono 500, 650, 800 e così via. Prezzo base e incremento sono configurazione, non costanti nel codice.
+>
 > **Dipendenze**: US-09, US-11, US-21
 
 > [!danger] US-13b — Curare un mostro della collezione tramite pozioni

@@ -149,6 +149,73 @@ components:
           type: integer
           format: int64
           minimum: 0
+    LevelUpgradeQuoteResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - currentLevel
+      - priceCoins
+      - successfulUpgradeCount
+      - pricingRuleVersion
+      properties:
+        ownedMonsterId:
+          type: string
+          format: uuid
+        currentLevel:
+          type: integer
+          minimum: 1
+        priceCoins:
+          type: integer
+          format: int64
+          minimum: 1
+        successfulUpgradeCount:
+          type: integer
+          minimum: 0
+        pricingRuleVersion:
+          type: string
+    LevelUpgradePurchaseRequest:
+      type: object
+      required:
+      - ownedMonsterId
+      - expectedSuccessfulUpgradeCount
+      properties:
+        ownedMonsterId:
+          type: string
+          format: uuid
+        expectedSuccessfulUpgradeCount:
+          type: integer
+          minimum: 0
+          description: Quote count used only to reject stale prices; Economy calculates the authoritative charge.
+    LevelUpgradePurchaseResponse:
+      type: object
+      required:
+      - operationId
+      - ownedMonsterId
+      - coinsSpent
+      - newLevel
+      - successfulUpgradeCount
+      - walletBalanceCoins
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        ownedMonsterId:
+          type: string
+          format: uuid
+        coinsSpent:
+          type: integer
+          format: int64
+          minimum: 1
+        newLevel:
+          type: integer
+          minimum: 2
+        successfulUpgradeCount:
+          type: integer
+          minimum: 1
+        walletBalanceCoins:
+          type: integer
+          format: int64
+          minimum: 0
   securitySchemes:
     SecurityScheme:
       type: http
@@ -280,6 +347,83 @@ paths:
         "503":
           description: Purchase result is pending or Collection is unavailable
       summary: Purchase and apply a healing potion
+      tags:
+      - Economy & Progression
+      security:
+      - SecurityScheme: []
+  /api/v1/economy/upgrades/quote:
+    get:
+      parameters:
+      - name: ownedMonsterId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Current Collection level and the Economy-calculated next price
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LevelUpgradeQuoteResponse"
+        "400":
+          description: Invalid owned-monster identifier
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: Monster not found or not owned by the authenticated player
+        "409":
+          description: A level-up purchase is currently in progress for this monster
+        "422":
+          description: Monster is not eligible for a level-up
+        "503":
+          description: Collection cannot provide the authoritative level/eligibility
+      summary: Get the next paid level-up quote for an owned monster
+      tags:
+      - Economy & Progression
+      security:
+      - SecurityScheme: []
+  /api/v1/economy/purchases/upgrade:
+    post:
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LevelUpgradePurchaseRequest"
+      responses:
+        "200":
+          description: The level-up was charged and applied; the result can be replayed with the same key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LevelUpgradePurchaseResponse"
+        "400":
+          description: Invalid request or missing idempotency key
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: Monster not found or not owned by the authenticated player
+        "409":
+          description: Stale quote, active purchase, or idempotency key conflict
+        "422":
+          description: Insufficient funds or Collection rejected the level-up
+        "503":
+          description: Purchase result is pending or Collection is unavailable
+      summary: Purchase one level-up for an owned monster
       tags:
       - Economy & Progression
       security:

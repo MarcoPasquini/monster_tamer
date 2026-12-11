@@ -177,6 +177,42 @@ class EconomyApiTest {
             .body("code", equalTo("INVALID_POTION_TIER"))
     }
 
+    @Test
+    fun `upgrade quote requires an owned monster identifier`() {
+        given()
+            .header("Authorization", "Bearer ${token()}")
+            .queryParam("ownedMonsterId", "not-a-uuid")
+            .`when`().get("/api/v1/economy/upgrades/quote")
+            .then()
+            .statusCode(400)
+            .body("code", equalTo("INVALID_UPGRADE_PURCHASE"))
+    }
+
+    @Test
+    fun `upgrade purchase requires the quoted upgrade count and an idempotency key`() {
+        val token = token()
+        val monsterId = UUID.randomUUID()
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .contentType("application/json")
+            .body("""{"ownedMonsterId":"$monsterId","expectedSuccessfulUpgradeCount":0}""")
+            .`when`().post("/api/v1/economy/purchases/upgrade")
+            .then()
+            .statusCode(400)
+            .body("code", equalTo("INVALID_IDEMPOTENCY_KEY"))
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType("application/json")
+            .body("""{"ownedMonsterId":"$monsterId"}""")
+            .`when`().post("/api/v1/economy/purchases/upgrade")
+            .then()
+            .statusCode(400)
+            .body("code", equalTo("INVALID_UPGRADE_PURCHASE"))
+    }
+
     private fun token(
         subject: UUID = UUID.randomUUID(),
         issuer: String = "https://iam.test",

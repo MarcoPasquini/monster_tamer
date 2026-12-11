@@ -210,6 +210,8 @@ Because Economy & Progression and Collection & Team have separate stores, healin
 
 A purchase debit and its ledger entry are atomic; a reversal uses a distinct transaction type and the same operation reference, with a unique `(player_id, transaction_type, operation_reference)` constraint.
 
+Economy stores paid level-up pricing state by `(player_id, owned_monster_id)`, with a non-negative count of successfully completed paid upgrades. Each upgrade operation snapshots the count, configured price and rule version, expected Collection level, idempotency key, status and resulting level. The first price defaults to 500 coins and increases by 150 coins for each prior successful paid upgrade on that same owned monster; both values are configurable. The counter increments in the same Economy transaction that marks the Collection-confirmed operation complete. A partial unique index permits at most one in-flight upgrade operation per player/owned-monster pair; failed or compensated operations do not advance the counter.
+
 **Encounter settlement**
 
 - Settlement ID and unique encounter ID.

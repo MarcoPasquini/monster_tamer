@@ -24,14 +24,14 @@ Currently implemented deployables/libraries are:
 - `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
 - `backend/services/collection-team`: player-owned monster instances, active teams, starter initialization, knockdown and potion-based healing, and idempotent internal purchase/encounter-consequence workflows.
 - `backend/services/encounter`: locked opponent previews, authoritative 1v1 battle state/actions, and a transactional outbox publishing completion events through RabbitMQ.
-- `backend/services/economy-progression`: zero-initialized wallet, immutable coin ledger, explicit daily bonus claims/streaks and calendar status API, configurable potion catalog, and heal-purchase orchestration over Collection's internal client-credentials API. The first claim in a streak grants 100 coins; each additional consecutive claim increases that day's reward by 25 coins. UTC is the temporary global game timezone.
+- `backend/services/economy-progression`: zero-initialized wallet, immutable coin ledger, explicit daily bonus claims/streaks and calendar status API, configurable potion-healing purchases, and configurable paid level-up pricing/purchase orchestration over Collection's internal client-credentials API. The first claim in a streak grants 100 coins; each additional consecutive claim increases that day's reward by 25 coins. UTC is the temporary global game timezone.
 - `backend/libs/monster-stats`: pure-Kotlin deterministic stat scaling.
 - `backend/libs/service-auth`: internal service JWT authorization policy; outbound token management uses standard Quarkus OIDC client extensions.
 - `backend/game-bff`: stateless JWT/API baseline; game aggregation is not implemented yet.
 - `frontend`: React SPA with the authentication flow.
 - `infra`, `compose.yaml`: PostgreSQL, RabbitMQ, Traefik, NGINX/frontend and the current backend stack.
 
-Player Profile and Encounter History remain unimplemented. Collection & Team implements roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences; Encounter implements options, battle actions/reconnect, and completion outbox publication; Economy & Progression implements wallets, the coin ledger, daily bonuses, and Economy-led heal-purchase orchestration. Encounter settlement and history consumption remain planned. Redis, social sign-on and BFF game aggregation are also planned, not current behavior.
+Player Profile and Encounter History remain unimplemented. Collection & Team implements roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences; Encounter implements options, battle actions/reconnect, and completion outbox publication; Economy & Progression implements wallets, the coin ledger, daily bonuses, and Economy-led heal/level-up purchase orchestration. Encounter settlement and history consumption remain planned. Redis, social sign-on and BFF game aggregation are also planned, not current behavior.
 
 Do not scaffold the entire roadmap, add a service, or expose a planned endpoint merely because it appears in the architecture docs. Implement the requested slice and make unimplemented behavior explicit.
 

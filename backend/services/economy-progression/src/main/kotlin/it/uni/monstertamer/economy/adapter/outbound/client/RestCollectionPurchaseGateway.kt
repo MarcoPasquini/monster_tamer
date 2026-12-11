@@ -5,6 +5,9 @@ import it.uni.monstertamer.economy.application.exception.CollectionUnavailableEx
 import it.uni.monstertamer.economy.application.port.outbound.CollectionHealPrevalidation
 import it.uni.monstertamer.economy.application.port.outbound.CollectionHealResult
 import it.uni.monstertamer.economy.application.port.outbound.CollectionPurchaseGateway
+import it.uni.monstertamer.economy.application.port.outbound.CollectionUpgradeGateway
+import it.uni.monstertamer.economy.application.port.outbound.CollectionUpgradePrevalidation
+import it.uni.monstertamer.economy.application.port.outbound.CollectionUpgradeResult
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.core.Response
@@ -14,7 +17,7 @@ import java.util.UUID
 @ApplicationScoped
 class RestCollectionPurchaseGateway(
     @RestClient private val client: CollectionTeamClient,
-) : CollectionPurchaseGateway {
+) : CollectionPurchaseGateway, CollectionUpgradeGateway {
     override fun prevalidateHeal(
         playerId: UUID,
         ownedMonsterId: UUID,
@@ -22,7 +25,7 @@ class RestCollectionPurchaseGateway(
     ): CollectionHealPrevalidation {
         val response = invoke {
             client.prevalidate(
-                PrevalidateHealRequest(
+                PrevalidatePurchaseRequest(
                     playerId = playerId.toString(),
                     ownedMonsterId = ownedMonsterId.toString(),
                     operationType = HEAL_OPERATION_TYPE,
@@ -68,6 +71,61 @@ class RestCollectionPurchaseGateway(
         }
     }
 
+    override fun prevalidateUpgrade(
+        playerId: UUID,
+        ownedMonsterId: UUID,
+    ): CollectionUpgradePrevalidation {
+        val response = invoke {
+            client.prevalidate(
+                PrevalidatePurchaseRequest(
+                    playerId = playerId.toString(),
+                    ownedMonsterId = ownedMonsterId.toString(),
+                    operationType = UPGRADE_OPERATION_TYPE,
+                    healAmount = null,
+                ),
+            )
+        }
+        val result = response.readContractBody<CollectionUpgradePrevalidationResponse>()
+        if (result.ownedMonsterId != ownedMonsterId.toString() || result.currentLevel < 1) {
+            throw CollectionUnavailableException()
+        }
+        return CollectionUpgradePrevalidation(
+            eligible = result.eligible,
+            currentLevel = result.currentLevel,
+            rejectionCode = result.code,
+        )
+    }
+
+    override fun applyUpgrade(
+        playerId: UUID,
+        ownedMonsterId: UUID,
+        expectedLevel: Int,
+        idempotencyKey: String,
+    ): CollectionUpgradeResult {
+        val response = invoke {
+            client.applyUpgrade(
+                idempotencyKey = idempotencyKey,
+                request = ApplyUpgradeRequest(
+                    playerId = playerId.toString(),
+                    ownedMonsterId = ownedMonsterId.toString(),
+                    expectedLevel = expectedLevel,
+                ),
+            )
+        }
+        val result = response.readContractBody<CollectionUpgradeResponse>()
+        return try {
+            if (result.playerId != playerId.toString() || result.monster.id != ownedMonsterId.toString()) {
+                throw IllegalArgumentException("Collection returned an unexpected owner or monster")
+            }
+            CollectionUpgradeResult(
+                collectionOperationId = UUID.fromString(result.operationId),
+                newLevel = result.monster.level,
+            )
+        } catch (exception: IllegalArgumentException) {
+            throw CollectionUnavailableException(exception)
+        }
+    }
+
     private fun invoke(call: () -> Response): Response = try {
         call()
     } catch (exception: ProcessingException) {
@@ -97,5 +155,6 @@ class RestCollectionPurchaseGateway(
 
     companion object {
         private const val HEAL_OPERATION_TYPE = "HEAL"
+        private const val UPGRADE_OPERATION_TYPE = "UPGRADE"
     }
 }

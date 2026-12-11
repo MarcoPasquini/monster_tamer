@@ -253,6 +253,12 @@ Transient failure does not require a new status: the operation remains at its la
 
 Collection's apply endpoint is an internal, narrowly authorized workflow command. It is not a generic public endpoint for setting HP or levels.
 
+### Paid level-up rules
+
+The public read-only quote is `GET /api/v1/economy/upgrades/quote?ownedMonsterId={ownedMonsterId}`. Economy reads the monster's current level and eligibility from Collection using the service token's `collection:read` scope, then calculates the next price from its own persisted count of completed paid upgrades for that monster. The default rule starts at 500 coins and adds 150 coins per successful previous paid upgrade for the same owned-monster ID; both parameters are configured, and the rule version is snapshotted in the purchase operation. The quote returns the successful-upgrade count, which the client sends as `expectedSuccessfulUpgradeCount`; Economy checks it against its persisted count and calculates the price itself. A mismatch returns `409 UPGRADE_QUOTE_EXPIRED`. Encounter-driven level increases do not change paid-upgrade pricing.
+
+`POST /api/v1/economy/purchases/upgrade` requires an `Idempotency-Key` and the owned-monster ID plus quoted successful-upgrade count. Economy permits one active purchase per owned monster, prevalidates through Collection, debits the wallet and inserts the ledger entry atomically, then calls Collection's internal upgrade command with the operation ID as its idempotency key and the expected current level. Collection rechecks ownership, knockdown/max-level eligibility and expected level, then alone mutates the monster and returns its resulting level. Economy advances its per-monster price count only while marking that confirmed result complete. A definitive rejection after debit is compensated; a timeout remains debited and is retried using the same Collection operation.
+
 ## Encounter option generation
 
 Encounter owns option generation.
