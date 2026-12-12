@@ -121,7 +121,6 @@ Use disposable PostgreSQL containers and real service migrations. Test behavior,
 ### Required database cases
 
 - Keycloak username and email uniqueness under concurrent registration attempts.
-- Legacy IAM account UUID preservation and required migration actions.
 - One wallet per player.
 - Balance and ledger commit or roll back together.
 - Wallet optimistic/locking behavior under concurrent debits.
@@ -269,7 +268,7 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 
 | Service | Essential verification focus |
 |---|---|
-| Keycloak | Username/email registration and login, password/TOTP policy, JWT/JWKS behavior, refresh protection, clan claims, client credentials and legacy migration |
+| Keycloak | Username/email registration and login, password/TOTP policy, JWT/JWKS behavior, refresh protection, clan claims and client credentials |
 | Service Auth (shared library) | Real HTTP service-token acquisition/caching, user-token propagation, and internal audience/scope/caller rejection |
 | Player Profile | Profile ownership, initialization resume and duplicate prevention |
 | Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, `imageUrl`/`asciiArtUrl` asset delivery & immutable caching, packaged JAR IT |

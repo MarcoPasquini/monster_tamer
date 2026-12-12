@@ -15,7 +15,6 @@ services:
     secrets:
       - postgres_admin_password
       - keycloak_db_password
-      - iam_db_password
       - profile_db_password
       - catalog_db_password
       - collection_db_password
@@ -90,15 +89,12 @@ services:
       KEYCLOAK_SMTP_USERNAME: ${KEYCLOAK_SMTP_USERNAME:-}
       GOOGLE_CLIENT_ID: ${KEYCLOAK_GOOGLE_CLIENT_ID:-}
       FACEBOOK_CLIENT_ID: ${KEYCLOAK_FACEBOOK_CLIENT_ID:-}
-      LEGACY_IAM_MIGRATION_ENABLED: ${LEGACY_IAM_MIGRATION_ENABLED:-true}
-      LEGACY_IAM_DB_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=iam
-      LEGACY_IAM_DB_USERNAME: iam
     secrets:
       - keycloak_db_password
       - keycloak_admin_password
-      - source: iam_db_password
-        target: legacy_iam_db_password
+      - collection_team_client_secret
       - economy_service_client_secret
+      - player_profile_client_secret
       - source: keycloak_tls_cert
         target: keycloak_tls_cert.pem
       - source: keycloak_tls_key
@@ -138,7 +134,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      iam:
+      keycloak:
         condition: service_healthy
       collection-team:
         condition: service_healthy
@@ -147,16 +143,12 @@ services:
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=player_profile
       QUARKUS_DATASOURCE_USERNAME: player_profile
-      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_INTERNAL_URL: https://iam:8443
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
-      PROFILE_COLLECTION_CLIENT_ID: player-profile
+      KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
+      KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
+      KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
+      PROFILE_SERVICE_CLIENT_ID: player-profile
       PROFILE_COLLECTION_CLIENT_SCOPES: collection:write
-      PROFILE_ECONOMY_CLIENT_ID: player-profile-economy
       PROFILE_ECONOMY_CLIENT_SCOPES: economy:write
-      PROFILE_IAM_CLIENT_ID: player-profile-iam
-      PROFILE_IAM_CLIENT_SCOPES: iam:read
       COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
       ECONOMY_PROGRESSION_URL: ${ECONOMY_PROGRESSION_URL:-https://economy-progression:8443}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
@@ -166,8 +158,6 @@ services:
         target: db_password
       - source: player_profile_client_secret
         target: oidc_client_secret
-      - player_profile_economy_client_secret
-      - player_profile_iam_client_secret
       - source: profile_tls_keystore
         target: tls_keystore.p12
       - source: profile_tls_keystore_password
@@ -245,17 +235,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      iam:
+      keycloak:
         condition: service_healthy
       monster-catalog:
         condition: service_healthy
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=collection_team
       QUARKUS_DATASOURCE_USERNAME: collection_team
-      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_INTERNAL_URL: https://iam:8443
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
+      KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
+      KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
+      KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
       COLLECTION_INTERNAL_AUDIENCE: collection-team-internal
       COLLECTION_CATALOG_CLIENT_ID: collection-team
       COLLECTION_CATALOG_CLIENT_SCOPES: catalog:read
@@ -357,7 +346,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      iam:
+      keycloak:
         condition: service_healthy
       collection-team:
         condition: service_healthy
@@ -366,9 +355,9 @@ services:
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=economy_progression
       QUARKUS_DATASOURCE_USERNAME: economy_progression
-      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
+      KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
+      KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
+      KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
       ECONOMY_INTERNAL_AUDIENCE: economy-progression-internal
       ECONOMY_GAME_TIMEZONE: ${ECONOMY_GAME_TIMEZONE:-UTC}
       ECONOMY_HEALING_RULES_VERSION: ${ECONOMY_HEALING_RULES_VERSION:-1}
@@ -390,7 +379,6 @@ services:
       RABBITMQ_TLS_ENABLED: "true"
       RABBITMQ_USERNAME: monster_tamer
       RABBITMQ_EXCHANGE: monster-tamer.events
-      IAM_INTERNAL_URL: https://iam:8443
       COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
@@ -431,16 +419,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      iam:
+      keycloak:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
     environment:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=encounter_history
       QUARKUS_DATASOURCE_USERNAME: encounter_history
-      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
-      IAM_JWT_AUDIENCE: monster-tamer-api
+      KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
+      KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
+      KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: "5671"
       RABBITMQ_TLS_ENABLED: "true"
@@ -619,8 +607,6 @@ secrets:
     file: .local/secrets/google-client-secret
   facebook_client_secret:
     file: .local/secrets/facebook-client-secret
-  iam_db_password:
-    file: .local/secrets/iam-db-password
   profile_db_password:
     file: .local/secrets/profile-db-password
   profile_tls_keystore:
@@ -635,40 +621,14 @@ secrets:
     file: .local/secrets/profile-truststore-password
   player_profile_client_secret:
     file: .local/secrets/player-profile-client-secret
-  player_profile_client_secret_hash:
-    file: .local/secrets/player-profile-client-secret-hash
-  player_profile_economy_client_secret:
-    file: .local/secrets/player-profile-economy-client-secret
-  player_profile_economy_client_secret_hash:
-    file: .local/secrets/player-profile-economy-client-secret-hash
-  player_profile_iam_client_secret:
-    file: .local/secrets/player-profile-iam-client-secret
-  player_profile_iam_client_secret_hash:
-    file: .local/secrets/player-profile-iam-client-secret-hash
   catalog_db_password:
     file: .local/secrets/catalog-db-password
-  economy_db_password:
-    file: .local/secrets/economy-db-password
-  economy_service_client_secret:
-    file: .local/secrets/economy-service-client-secret
-  economy_service_client_secret_hash:
-    file: .local/secrets/economy-service-client-secret-hash
   catalog_tls_keystore:
     file: .local/secrets/catalog-tls-keystore.p12
   catalog_tls_keystore_password:
     file: .local/secrets/catalog-tls-keystore-password
   catalog_tls_cert:
     file: .local/secrets/catalog-tls-cert.pem
-  economy_tls_keystore:
-    file: .local/secrets/economy-tls-keystore.p12
-  economy_tls_keystore_password:
-    file: .local/secrets/economy-tls-keystore-password
-  economy_tls_cert:
-    file: .local/secrets/economy-tls-cert.pem
-  economy_truststore:
-    file: .local/secrets/economy-truststore.p12
-  economy_truststore_password:
-    file: .local/secrets/economy-truststore-password
   catalog_truststore:
     file: .local/secrets/catalog-truststore.p12
   catalog_truststore_password:
@@ -687,8 +647,6 @@ secrets:
     file: .local/secrets/collection-truststore-password
   collection_team_client_secret:
     file: .local/secrets/collection-team-client-secret
-  collection_team_client_secret_hash:
-    file: .local/secrets/collection-team-client-secret-hash
   encounter_db_password:
     file: .local/secrets/encounter-db-password
   encounter_tls_keystore:
@@ -701,6 +659,20 @@ secrets:
     file: .local/secrets/encounter-truststore.p12
   encounter_truststore_password:
     file: .local/secrets/encounter-truststore-password
+  economy_db_password:
+    file: .local/secrets/economy-db-password
+  economy_service_client_secret:
+    file: .local/secrets/economy-service-client-secret
+  economy_tls_keystore:
+    file: .local/secrets/economy-tls-keystore.p12
+  economy_tls_keystore_password:
+    file: .local/secrets/economy-tls-keystore-password
+  economy_tls_cert:
+    file: .local/secrets/economy-tls-cert.pem
+  economy_truststore:
+    file: .local/secrets/economy-truststore.p12
+  economy_truststore_password:
+    file: .local/secrets/economy-truststore-password
   history_db_password:
     file: .local/secrets/history-db-password
   history_tls_keystore:

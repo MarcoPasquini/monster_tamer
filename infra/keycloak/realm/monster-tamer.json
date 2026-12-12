@@ -326,25 +326,7 @@
       }
     }
   ],
-  "components": {
-    "org.keycloak.storage.UserStorageProvider": [
-      {
-        "name": "legacy-iam",
-        "providerId": "legacy-iam",
-        "config": {
-          "enabled": [
-            "true"
-          ],
-          "priority": [
-            "100"
-          ],
-          "importEnabled": [
-            "true"
-          ]
-        }
-      }
-    ]
-  },
+  "components": {},
   "browserFlow": "browser",
   "registrationFlow": "registration",
   "directGrantFlow": "direct grant",
