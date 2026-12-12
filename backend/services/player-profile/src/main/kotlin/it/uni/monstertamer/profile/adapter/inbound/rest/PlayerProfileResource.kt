@@ -15,11 +15,9 @@ import it.uni.monstertamer.profile.adapter.inbound.rest.mapper.ProfileRestMapper
 import it.uni.monstertamer.profile.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.profile.application.query.GetInitializationStatusQuery
 import it.uni.monstertamer.profile.application.query.GetMyProfileQuery
-import it.uni.monstertamer.profile.application.query.GetPlayerProfileQuery
 import it.uni.monstertamer.profile.application.query.SearchPlayersQuery
 import it.uni.monstertamer.profile.application.usecase.GetInitializationStatusUseCase
 import it.uni.monstertamer.profile.application.usecase.GetMyProfileUseCase
-import it.uni.monstertamer.profile.application.usecase.GetPlayerProfileUseCase
 import it.uni.monstertamer.profile.application.usecase.InitializeGameUseCase
 import it.uni.monstertamer.profile.application.usecase.ListAvatarsUseCase
 import it.uni.monstertamer.profile.application.usecase.ListFactionsUseCase
@@ -31,7 +29,6 @@ import jakarta.ws.rs.HeaderParam
 import jakarta.ws.rs.PATCH
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
-import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.core.MediaType
@@ -59,7 +56,6 @@ class PlayerProfileResource(
     private val listAvatars: ListAvatarsUseCase,
     private val listFactions: ListFactionsUseCase,
     private val getMyProfile: GetMyProfileUseCase,
-    private val getPlayerProfile: GetPlayerProfileUseCase,
     private val updateMyProfile: UpdateMyProfileUseCase,
     private val getInitializationStatus: GetInitializationStatusUseCase,
     private val initializeGame: InitializeGameUseCase,
@@ -333,49 +329,6 @@ class PlayerProfileResource(
             ),
         ),
     )
-
-    @GET
-    @Path("/{playerId}")
-    @Operation(
-        summary = "Get a player profile by UUID (owner only)",
-        description = "Enforces strict JWT sub-based ownership (US-05 Case 2): returns the profile only when playerId matches the authenticated subject; returns 403 OWNERSHIP_VIOLATION for any other player UUID.",
-    )
-    @APIResponses(
-        value = [
-            APIResponse(
-                responseCode = "200",
-                description = "Authenticated player's profile",
-                content = [Content(mediaType = MediaType.APPLICATION_JSON, schema = Schema(implementation = PlayerProfileResponse::class))],
-            ),
-            APIResponse(
-                responseCode = "400",
-                description = "Malformed playerId UUID",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
-            APIResponse(
-                responseCode = "401",
-                description = "Missing, expired, or invalid JWT",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
-            APIResponse(
-                responseCode = "403",
-                description = "Attempted access to another player's profile (OWNERSHIP_VIOLATION) or insufficient scope",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
-        ],
-    )
-    fun getProfileById(@PathParam("playerId") rawPlayerId: String): PlayerProfileResponse {
-        val callerId = authenticatedPlayerId()
-        val targetId = ProfileRestMapper.parseRequiredUuid(rawPlayerId, "playerId")
-        return ProfileRestMapper.toResponse(
-            getPlayerProfile.execute(
-                GetPlayerProfileQuery(
-                    authenticatedPlayerId = callerId,
-                    targetPlayerId = targetId,
-                ),
-            ),
-        )
-    }
 
     private fun authenticatedPlayerId(): UUID {
         val subject = jsonWebToken.subject?.takeUnless(String::isBlank)

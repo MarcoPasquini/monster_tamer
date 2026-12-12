@@ -35,13 +35,14 @@ class PlayerProfilePackagedIT {
             .statusCode(403)
             .body("code", equalTo("INSUFFICIENT_SCOPE"))
 
-        // Ownership check
+        // Profile reads derive playerId strictly from JWT sub
         given()
             .header("Authorization", "Bearer $tokenA")
-            .`when`().get("/api/v1/players/$playerB")
+            .queryParam("playerId", playerB.toString())
+            .`when`().get("/api/v1/players/me")
             .then()
-            .statusCode(403)
-            .body("code", equalTo("OWNERSHIP_VIOLATION"))
+            .statusCode(200)
+            .body("playerId", equalTo(playerA.toString()))
 
         // Seeded avatars & factions
         val avatarId = given()
@@ -109,7 +110,7 @@ class PlayerProfilePackagedIT {
             .body("operationId", equalTo(operationId))
             .body("replayed", equalTo(true))
 
-        // Friend request + accept + remove
+        // Friend request + ownership enforcement + accept + remove
         val friendshipId = given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -118,6 +119,13 @@ class PlayerProfilePackagedIT {
             .then()
             .statusCode(201)
             .extract().jsonPath().getString("friendshipId")
+
+        given()
+            .header("Authorization", "Bearer $tokenA")
+            .`when`().post("/api/v1/friends/requests/$friendshipId/accept")
+            .then()
+            .statusCode(403)
+            .body("code", equalTo("OWNERSHIP_VIOLATION"))
 
         given()
             .header("Authorization", "Bearer $tokenB")

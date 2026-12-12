@@ -6,11 +6,6 @@ data class GetMyProfileQuery(
     val playerId: UUID,
 )
 
-data class GetPlayerProfileQuery(
-    val authenticatedPlayerId: UUID,
-    val targetPlayerId: UUID,
-)
-
 data class GetInitializationStatusQuery(
     val playerId: UUID,
 )

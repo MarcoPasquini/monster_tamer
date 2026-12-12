@@ -1,6 +1,5 @@
 package it.uni.monstertamer.profile.application.usecase
 
-import it.uni.monstertamer.profile.application.exception.OwnershipViolationException
 import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
@@ -9,7 +8,6 @@ import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileReposi
 import it.uni.monstertamer.profile.application.port.outbound.ProfilePolicySettings
 import it.uni.monstertamer.profile.application.query.GetInitializationStatusQuery
 import it.uni.monstertamer.profile.application.query.GetMyProfileQuery
-import it.uni.monstertamer.profile.application.query.GetPlayerProfileQuery
 import it.uni.monstertamer.profile.application.query.SearchPlayersQuery
 import it.uni.monstertamer.profile.application.result.InitializationStatusResult
 import it.uni.monstertamer.profile.application.result.PlayerProfileResult
@@ -50,19 +48,6 @@ class GetMyProfileUseCase(
         val profile = playerProfileRepository.findByPlayerId(query.playerId)
         val latestInit = gameInitializationRepository.findLatestByPlayerId(query.playerId)
         return assembler.toProfileResult(query.playerId, profile, latestInit)
-    }
-}
-
-@ApplicationScoped
-class GetPlayerProfileUseCase(
-    private val getMyProfileUseCase: GetMyProfileUseCase,
-) {
-    @Transactional(Transactional.TxType.SUPPORTS)
-    fun execute(query: GetPlayerProfileQuery): PlayerProfileResult {
-        if (query.authenticatedPlayerId != query.targetPlayerId) {
-            throw OwnershipViolationException("You do not have permission to view another player's private profile")
-        }
-        return getMyProfileUseCase.execute(GetMyProfileQuery(query.authenticatedPlayerId))
     }
 }
 

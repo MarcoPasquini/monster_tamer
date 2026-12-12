@@ -33,7 +33,7 @@ it.uni.monstertamer.profile/
 │       ├── ApplicationSupport.kt                    # TransactionRunner (REQUIRES_NEW) & ProfileViewAssembler
 │       ├── FriendshipUseCases.kt                    # List, Get, Send, Accept, Decline, Cancel, Remove friend use cases
 │       ├── InitializeGameUseCase.kt                 # Durable PENDING -> STARTER_GRANTED -> WALLET_INITIALIZED -> COMPLETED orchestrator
-│       ├── ProfileQueryUseCases.kt                  # ListAvatars, ListFactions, GetMyProfile, GetPlayerProfile, GetInitializationStatus, SearchPlayers
+│       ├── ProfileQueryUseCases.kt                  # ListAvatars, ListFactions, GetMyProfile, GetInitializationStatus, SearchPlayers
 │       └── UpdateMyProfileUseCase.kt                # Partial profile update with optimistic version & reference checks
 ├── adapter/
 │   ├── inbound/rest/
@@ -75,7 +75,7 @@ Dependencies strictly point inward and are verified at build time by `PlayerProf
 
 ### 1. Safe Read-Only Queries & Explicit PATCH Semantics (`US-04`, `US-08`)
 
-- `GET /api/v1/players/me`, `GET /api/v1/players/{playerId}`, `GET /api/v1/players/me/initialization`, `GET /api/v1/players/search`, and `GET /api/v1/friends` never insert or mutate database rows. For a newly registered IAM account that has not yet edited their profile or initialized gameplay, `GET /api/v1/players/me` returns a deterministic uninitialized projection (`displayName = null`, `avatar = null`, `faction = null`, `timezone = "UTC"`, `initialized = false`, `initializationStatus = "NOT_STARTED"`, `version = 0`).
+- `GET /api/v1/players/me`, `GET /api/v1/players/me/initialization`, `GET /api/v1/players/search`, and `GET /api/v1/friends` never insert or mutate database rows. For a newly registered IAM account that has not yet edited their profile or initialized gameplay, `GET /api/v1/players/me` returns a deterministic uninitialized projection (`displayName = null`, `avatar = null`, `faction = null`, `timezone = "UTC"`, `initialized = false`, `initializationStatus = "NOT_STARTED"`, `version = 0`).
 - `PATCH /api/v1/players/me` distinguishes **field absence** from **explicit `null`** via `PatchValue<T>` (`Absent` vs `Present`):
   - `displayName`: trimmed, `3..32` characters, starts/ends with alphanumeric, allows `[A-Za-z0-9 ._'-]` without consecutive spaces (blocks HTML/script/control characters). Explicit `null` or invalid values return `400 VALIDATION_FAILED`, leaving prior state unchanged (`US-04` Case 2).
   - `avatarId`: omitted leaves the current avatar unchanged; explicit `null` clears the avatar; a valid UUID must match an active seeded row in `player_profile.avatars` (`422 INVALID_AVATAR` otherwise).
@@ -116,7 +116,7 @@ PENDING -> FAILED (permanent rejection only, e.g., 422 UNKNOWN_SPECIES)
 - All endpoints under `/api/v1/players/**` and `/api/v1/friends/**` require `@Authenticated` RS256 IAM JWT verification (`mp.jwt.verify.issuer`, `mp.jwt.verify.audiences=monster-tamer-api`, signature via IAM JWKS over internal TLS).
 - `ProfileScopeFilter` rejects non-user-audience tokens (`403 FORBIDDEN`) and enforces `game:read` on `GET`/`HEAD` and `game:write` on `POST`/`PATCH`/`PUT`/`DELETE` (`403 INSUFFICIENT_SCOPE` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."`).
 - Player identity is always derived exclusively from the verified JWT `sub` UUID claim (`401 UNAUTHORIZED` if absent or non-UUID).
-- `GET /api/v1/players/{playerId}` enforces `sub == playerId` (`403 OWNERSHIP_VIOLATION` on cross-player access). All friendship inspection and mutation endpoints enforce strict participant and sender/recipient role ownership (`403 OWNERSHIP_VIOLATION` for unauthorized callers).
+- Private profile reads, updates, and game initialization are scoped exclusively to `/api/v1/players/me*` using the verified JWT `sub` claim (no arbitrary `/api/v1/players/{playerId}` lookup endpoint is exposed). All friendship inspection and mutation endpoints enforce strict participant and sender/recipient role ownership (`403 OWNERSHIP_VIOLATION` for unauthorized callers).
 - `CorrelationIdFilter` runs at `@PreMatching` (`Priorities.AUTHENTICATION - 100`), propagating `X-Correlation-ID` to MDC, response headers, RFC 9457 `ProblemDetails.correlationId`, and outbound calls to Collection & Economy, while applying `Cache-Control: no-store` to all protected responses.
 
 ## Database Schema & Constraints
@@ -138,7 +138,6 @@ Flyway manages schema `player_profile` under `src/main/resources/db/migration/`:
 | `GET /api/v1/players/avatars` | User JWT (`monster-tamer-api`, `game:read`) | List active avatars | `401`, `403 INSUFFICIENT_SCOPE` / `FORBIDDEN` |
 | `GET /api/v1/players/factions` | User JWT (`monster-tamer-api`, `game:read`) | List active factions | `401`, `403 INSUFFICIENT_SCOPE` / `FORBIDDEN` |
 | `GET /api/v1/players/me` | User JWT (`monster-tamer-api`, `game:read`) | Read authenticated player's profile (read-only) | `401`, `403 INSUFFICIENT_SCOPE` / `FORBIDDEN` |
-| `GET /api/v1/players/{playerId}` | User JWT (`monster-tamer-api`, `game:read`) | Read profile by UUID (`sub == playerId` only) | `400 VALIDATION_FAILED`, `401`, `403 OWNERSHIP_VIOLATION` |
 | `PATCH /api/v1/players/me` | User JWT (`monster-tamer-api`, `game:write`) | Update `displayName`, `avatarId`, `factionId` (once), `timezone` with optional `expectedVersion` | `400 VALIDATION_FAILED` / `MALFORMED_REQUEST`, `401`, `403`, `409 FACTION_ALREADY_SELECTED` / `PROFILE_VERSION_CONFLICT`, `422 INVALID_AVATAR` / `INVALID_FACTION` |
 | `GET /api/v1/players/me/initialization` | User JWT (`monster-tamer-api`, `game:read`) | Inspect durable initialization state | `401`, `403` |
 | `POST /api/v1/players/me/initialization` | User JWT (`monster-tamer-api`, `game:write` + `game:read` for Economy) | Durable, idempotent first-time game initialization (`Idempotency-Key` required) | `400`, `401`, `403 INSUFFICIENT_SCOPE`, `409 GAME_ALREADY_INITIALIZED` / `IDEMPOTENCY_KEY_REUSED` / `INITIALIZATION_IN_PROGRESS`, `422 UNKNOWN_SPECIES` / `INVALID_AVATAR` / `INVALID_FACTION`, `503 COLLECTION_UNAVAILABLE` / `ECONOMY_UNAVAILABLE` |
@@ -190,7 +189,7 @@ Verify PostgreSQL upgrade provisioning across all seven service roles/schemas (`
 ./infra/scripts/test-postgres-upgrade.sh
 ```
 
-Run the full Docker Compose HTTPS stack and end-to-end smoke test (including Traefik `/api/v1/players` & `/api/v1/friends` routing, OAuth `client_credentials` token issuance for `player-profile`, cross-player `403 OWNERSHIP_VIOLATION`, real end-to-end game initialization against `collection-team` and `economy-progression`, and US-28 friend lifecycle checks):
+Run the full Docker Compose HTTPS stack and end-to-end smoke test (including Traefik `/api/v1/players` & `/api/v1/friends` routing, OAuth `client_credentials` token issuance for `player-profile`, real end-to-end game initialization against `collection-team` and `economy-progression`, and US-28 friend lifecycle & `403 OWNERSHIP_VIOLATION` checks):
 
 ```bash
 ./infra/scripts/generate-local-secrets.sh

@@ -497,9 +497,9 @@ assert len(avatars) == 6 and len(factions) == 4
 me_before = call(token_a, "GET", "/api/v1/players/me")
 assert me_before["playerId"] == player_a and me_before["initialized"] is False and me_before["version"] == 0
 
-# Cross-player ownership check (US-05 Case 2)
-forbidden_other = call(token_a, "GET", f"/api/v1/players/{player_b}", expected=(403,))
-assert forbidden_other["code"] == "OWNERSHIP_VIOLATION"
+# Identity is derived strictly from JWT sub (ignoring client-supplied playerId)
+me_spoof = call(token_a, "GET", f"/api/v1/players/me?playerId={player_b}")
+assert me_spoof["playerId"] == player_a
 
 # US-04 & US-08 profile customization
 updated_a = call(

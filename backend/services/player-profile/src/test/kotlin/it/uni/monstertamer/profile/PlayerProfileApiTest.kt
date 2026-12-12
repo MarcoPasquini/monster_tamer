@@ -182,28 +182,23 @@ class PlayerProfileApiTest {
             .body("version", equalTo(0))
         assertNull(playerProfileRepository.findByPlayerId(playerA))
 
-        // GET /{playerId} returns 200 for self, 403 OWNERSHIP_VIOLATION for another player (US-05 Case 2)
+        // GET /me derives identity exclusively from JWT sub (ignoring client-supplied playerId query parameter)
         given()
             .header("Authorization", "Bearer $tokenA")
-            .`when`().get("/api/v1/players/$playerA")
+            .queryParam("playerId", playerB.toString())
+            .`when`().get("/api/v1/players/me")
             .then()
             .statusCode(200)
             .body("playerId", equalTo(playerA.toString()))
 
+        // Arbitrary /api/v1/players/{playerId} lookup is not exposed
         given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/players/$playerB")
             .then()
-            .statusCode(403)
+            .statusCode(404)
             .contentType(containsString("application/problem+json"))
-            .body("code", equalTo("OWNERSHIP_VIOLATION"))
-
-        given()
-            .header("Authorization", "Bearer $tokenA")
-            .`when`().get("/api/v1/players/not-a-uuid")
-            .then()
-            .statusCode(400)
-            .body("code", equalTo("VALIDATION_FAILED"))
+            .body("code", equalTo("RESOURCE_NOT_FOUND"))
 
         // Empty PATCH rejected
         given()

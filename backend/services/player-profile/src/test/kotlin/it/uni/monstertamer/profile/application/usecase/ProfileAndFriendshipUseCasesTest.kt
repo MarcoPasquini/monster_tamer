@@ -29,7 +29,6 @@ import it.uni.monstertamer.profile.application.port.outbound.WalletVerificationR
 import it.uni.monstertamer.profile.application.query.GetFriendshipQuery
 import it.uni.monstertamer.profile.application.query.GetInitializationStatusQuery
 import it.uni.monstertamer.profile.application.query.GetMyProfileQuery
-import it.uni.monstertamer.profile.application.query.GetPlayerProfileQuery
 import it.uni.monstertamer.profile.application.query.ListFriendsQuery
 import it.uni.monstertamer.profile.application.query.SearchPlayersQuery
 import it.uni.monstertamer.profile.domain.exception.DomainConflictException
@@ -87,10 +86,9 @@ class ProfileAndFriendshipUseCasesTest {
     private val species2 = UUID.fromString("51111111-1111-4111-8111-000000000003")
 
     @Test
-    fun `get profile is read-only enforces ownership and update validates references and versions`() {
+    fun `get profile is read-only and update validates references and versions`() {
         val harness = TestHarness()
         val playerA = UUID.randomUUID()
-        val playerB = UUID.randomUUID()
 
         val initial = harness.getMyProfile.execute(GetMyProfileQuery(playerA))
         assertEquals(playerA, initial.playerId)
@@ -98,10 +96,6 @@ class ProfileAndFriendshipUseCasesTest {
         assertEquals("NOT_STARTED", initial.initializationStatus)
         assertNull(initial.displayName)
         assertTrue(harness.profiles.store.isEmpty(), "GET must never insert a row")
-
-        assertThrows(OwnershipViolationException::class.java) {
-            harness.getPlayerProfile.execute(GetPlayerProfileQuery(playerA, playerB))
-        }
 
         // Unknown avatar rejected before any persistence write
         val invalidAvatar = assertThrows(DomainRuleException::class.java) {
@@ -388,7 +382,6 @@ class ProfileAndFriendshipUseCasesTest {
         val txRunner = TransactionRunner()
 
         val getMyProfile = GetMyProfileUseCase(profiles, initializations, assembler)
-        val getPlayerProfile = GetPlayerProfileUseCase(getMyProfile)
         val updateMyProfile = UpdateMyProfileUseCase(profiles, avatars, factions, initializations, locks, clock, assembler)
         val getInitStatus = GetInitializationStatusUseCase(profiles, initializations)
         val initializeGame = InitializeGameUseCase(
