@@ -442,6 +442,8 @@
 > **Caso 4**: Mostro già posseduto di livello uguale o superiore.
 > 
 > **Dato che** il giocatore possiede già quel mostro a un livello maggiore o uguale all'avversario sconfitto, **quando** vince lo scontro, **allora** riceve una ricompensa bonus in monete al posto del duplicato.
+>
+> **Regola iniziale configurabile**: `baseReward = ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`, con `coinsPerOpponentMaxHp = 1` e `thresholdIncrementPercent = 25`. Se Collection segnala un duplicato idoneo al bonus, `duplicateBonus = ceil(baseReward × duplicateBonusPercent / 100)`, con `duplicateBonusPercent = 50`. La regola e la sua versione sono salvate nel settlement, così i retry non cambiano la ricompensa dopo una modifica della configurazione.
 > 
 > **Dipendenze**: US-19
 

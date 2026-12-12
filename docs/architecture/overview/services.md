@@ -138,6 +138,13 @@ Encounter owns battle rules and state. It does not directly edit wallet balances
 
 Claim recording, streak updating, ledger insertion and balance updating must be atomic and idempotent.
 
+#### Encounter rewards
+
+- The implemented US-21 base reward is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`.
+- Defaults are `coinsPerOpponentMaxHp = 1` and `thresholdIncrementPercent = 25`; the duplicate bonus defaults to `ceil(baseReward × 50 / 100)` and applies only when Collection reports `DUPLICATE_BONUS_ELIGIBLE`.
+- Economy snapshots the configured rule and version in each settlement. Defeat and flight grant no coins.
+- Durable workers recover interrupted purchases and settlements with leases and bounded exponential backoff; an uncertain remote result is retried idempotently, never compensated as a proven failure.
+
 ### 7. Encounter History
 
 **Responsibilities**

@@ -76,6 +76,18 @@ class PurchaseOperationJpaEntity {
 
     @Column(name = "updated_at", nullable = false)
     lateinit var updatedAt: Instant
+
+    @Column(name = "recovery_attempts", nullable = false)
+    var recoveryAttempts: Int = 0
+
+    @Column(name = "next_attempt_at")
+    var nextAttemptAt: Instant? = null
+
+    @Column(name = "lease_until")
+    var leaseUntil: Instant? = null
+
+    @Column(name = "last_error", length = 128)
+    var lastError: String? = null
 }
 
 @Embeddable
@@ -160,4 +172,16 @@ class UpgradePurchaseOperationJpaEntity {
 
     @Column(name = "updated_at", nullable = false)
     lateinit var updatedAt: Instant
+
+    @Column(name = "recovery_attempts", nullable = false)
+    var recoveryAttempts: Int = 0
+
+    @Column(name = "next_attempt_at")
+    var nextAttemptAt: Instant? = null
+
+    @Column(name = "lease_until")
+    var leaseUntil: Instant? = null
+
+    @Column(name = "last_error", length = 128)
+    var lastError: String? = null
 }

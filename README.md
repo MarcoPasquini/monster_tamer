@@ -7,7 +7,7 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, RabbitMQ, T
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, and rotating user refresh tokens.
 - **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema), JWT verification, and service-owned SVG/ASCII assets.
 - **Collection & Team** (`backend/services/collection-team`): player-owned monster instances, active teams (1–3 distinct living owned monsters), starter initialization, knockdown and potion-based healing, idempotent internal purchase/encounter-consequence workflows, `monster-stats` scaling, `monster-catalog` species integration, Flyway PostgreSQL (`collection_team` schema), and JWT/scope/ownership checks.
-- **Economy & Progression** (`backend/services/economy-progression`): zero-initialized wallets, coin ledger, explicit daily bonus claims, login streaks, calendar status, and idempotent potion-healing and paid level-up purchase orchestration over Collection & Team. Potion rules and level-up base price/increment are configurable.
+- **Economy & Progression** (`backend/services/economy-progression`): zero-initialized wallets, coin ledger, explicit daily bonus claims, login streaks, calendar status, durable potion-healing and paid level-up purchase orchestration over Collection & Team, and US-21 encounter settlement. Victory rewards scale with opponent max HP and threshold; duplicate bonuses use Collection's actual outcome. Settlement consumes RabbitMQ events idempotently and publishes a final transactional outbox event for the future History service. Potion, level-up and reward rules are configurable.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
 - **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
 - **Encounter** (`backend/services/encounter`): authoritative 1v1 turn-based battle engine, anti-reroll single-opponent preview, harmonic-mean opponent level scaling, persistent action log for safe reconnection, and transactional outbox publishing `encounter.completed.v1` over RabbitMQ AMQPS/TLS.
@@ -24,7 +24,7 @@ For the containerized backend:
 - Docker with Compose v2
 - OpenSSL
 - A JDK with `keytool` (used only to generate local trust material)
-- `curl` and Python 3 for the smoke test
+- `curl`, Python 3 and Docker Compose for the smoke test
 
 For a host-side Maven build, use JDK 25 or newer. The Maven wrapper downloads the pinned Maven version. IAM tests require Docker because they start a disposable PostgreSQL container.
 
@@ -53,7 +53,7 @@ Run the complete HTTPS OAuth smoke test:
 ./infra/scripts/smoke-test.sh
 ```
 
-It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog, Collection, Economy, and BFF access, OAuth 2.0 `client_credentials` service-token issuance and audience-isolation checks, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets.
+It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog, Collection, Economy, and BFF access, OAuth 2.0 `client_credentials` service-token issuance and audience-isolation checks, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets. Because Player Profile is not implemented, the gameplay section seeds a roster/team fixture directly in PostgreSQL, then exercises a real encounter, reconnect and action replay, US-21 settlement, wallet/ledger/outbox assertions, healing and level-up happy paths, idempotent purchase replays, insufficient funds and full-HP rejection. History remains unimplemented.
 
 Test upgrading an existing pre-Collection/pre-Encounter/pre-Economy PostgreSQL volume in place (startup role/schema provisioning across all five services, idempotent rerun, and password rotation):
 
@@ -100,7 +100,7 @@ The named `postgres-data` volume is preserved. Do not use `down -v` unless inten
 
 ## Build and test
 
-Run all unit, architecture, REST/OAuth, and disposable-PostgreSQL integration tests:
+Run all unit, architecture, REST/OAuth, disposable-PostgreSQL integration tests, and RabbitMQ messaging tests:
 
 ```bash
 ./mvnw clean verify

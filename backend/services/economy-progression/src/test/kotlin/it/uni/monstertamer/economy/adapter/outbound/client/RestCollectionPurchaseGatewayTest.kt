@@ -82,6 +82,32 @@ class RestCollectionPurchaseGatewayTest {
     }
 
     @Test
+    fun `applyHeal rejects a response for another player or monster`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val client = StubCollectionTeamClient(
+            onApplyHeal = { _, _, _ ->
+                Response.ok(
+                    CollectionHealResponse(
+                        operationId = UUID.randomUUID().toString(),
+                        playerId = playerId.toString(),
+                        healedAmount = 25,
+                        monster = CollectionHealMonsterResponse(
+                            id = UUID.randomUUID().toString(),
+                            currentHp = 75,
+                            maxHp = 100,
+                        ),
+                    ),
+                ).build()
+            },
+        )
+
+        assertThrows(CollectionUnavailableException::class.java) {
+            RestCollectionPurchaseGateway(client).applyHeal(playerId, monsterId, 25, "heal-1")
+        }
+    }
+
+    @Test
     fun `maps OidcClientException, 429, 408, and non-ownership 403 to CollectionUnavailableException`() {
         val playerId = UUID.randomUUID()
         val monsterId = UUID.randomUUID()

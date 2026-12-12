@@ -208,7 +208,7 @@ The configured game timezone defines `gameDate`; the current global default is U
 
 Because Economy & Progression and Collection & Team have separate stores, healing and upgrades require a durable orchestrated operation. A definitive failed monster update after debit must trigger a compensating wallet reversal or a safely retryable continuation. A timeout has an unknown outcome and must be resolved through idempotent retry/status lookup before any compensation.
 
-A purchase debit and its ledger entry are atomic; a reversal uses a distinct transaction type and the same operation reference, with a unique `(player_id, transaction_type, operation_reference)` constraint.
+A purchase debit and its ledger entry are atomic; a reversal uses a distinct transaction type and the same operation reference, with a unique `(player_id, transaction_type, operation_reference)` constraint. New and abandoned operations also persist `next_attempt_at`, `lease_until`, `recovery_attempts` and `last_error`; scheduled recovery claims due work with `FOR UPDATE SKIP LOCKED` and clears the schedule only after a completed or definitive result.
 
 Economy stores paid level-up pricing state by `(player_id, owned_monster_id)`, with a non-negative count of successfully completed paid upgrades. Each upgrade operation snapshots the count, configured price and rule version, expected Collection level, idempotency key, status and resulting level. The first price defaults to 500 coins and increases by 150 coins for each prior successful paid upgrade on that same owned monster; both values are configurable. The counter increments in the same Economy transaction that marks the Collection-confirmed operation complete. A partial unique index permits at most one in-flight upgrade operation per player/owned-monster pair; failed or compensated operations do not advance the counter.
 
@@ -226,7 +226,8 @@ Economy stores paid level-up pricing state by `(player_id, owned_monster_id)`, w
 
 - Event ID, type/version and aggregate/settlement ID.
 - `EncounterSettlementCompletedV1` payload and publication state.
-- Creation and publication timestamps.
+- Attempt count, next retry timestamp, creation and publication timestamps.
+- Unique aggregate/event-type pair and a pending-publication index.
 
 Collection consequences are confirmed and stored before Economy commits the single final wallet credit. Economy then updates wallet/ledger, marks settlement complete and inserts its final outbox event in one local transaction. This ordering allows duplicate-monster rewards to use Collection's actual idempotent acquisition result and avoids a wallet compensation if Collection permanently rejects the consequences.
 

@@ -74,6 +74,7 @@ class JpaUpgradePurchaseRepository(
             status = PurchaseOperationStatus.PENDING
             createdAt = now
             updatedAt = now
+            nextAttemptAt = now.plusSeconds(DEFAULT_RECOVERY_DELAY_SECONDS)
         }
         entityManager.persist(entity)
         entityManager.flush()
@@ -282,5 +283,6 @@ class JpaUpgradePurchaseRepository(
         private const val PURCHASE_DEBIT_TRANSACTION_TYPE = "LEVEL_UPGRADE_PURCHASE"
         private const val PURCHASE_REVERSAL_TRANSACTION_TYPE = "PURCHASE_REVERSAL"
         private const val INSUFFICIENT_FUNDS_CODE = "INSUFFICIENT_FUNDS"
+        private const val DEFAULT_RECOVERY_DELAY_SECONDS = 30L
     }
 }

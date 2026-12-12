@@ -19,7 +19,7 @@ auth:bearer {
 }
 
 script:pre-request {
-  bru.setVar("claimKey", crypto.randomUUID());
+  bru.setVar("claimKey", bru.getVar("claimKey") || crypto.randomUUID());
 }
 
 tests {

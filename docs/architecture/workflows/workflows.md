@@ -366,6 +366,8 @@ PENDING/COLLECTION_APPLIED -> FAILED
 
 The settlement record stores the actual consequence summary and calculated final reward before wallet credit, so retries cannot produce a different result because of later configuration changes.
 
+The implemented victory formula is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`, with defaults `1` and `25`. Collection's `DUPLICATE_BONUS_ELIGIBLE` outcome adds `ceil(baseReward × duplicateBonusPercent / 100)`, defaulting to 50 percent. The rule and version are persisted at intake; defeat and flight grant no coins.
+
 ### Normal path
 
 1. **Consume completion.** `EncounterCompletedConsumer` validates `EncounterCompletedV1`.

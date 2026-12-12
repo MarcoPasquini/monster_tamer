@@ -65,6 +65,9 @@ class RestCollectionPurchaseGateway(
         }
         val result = response.readContractBody<CollectionHealResponse>()
         return try {
+            if (result.playerId != playerId.toString() || result.monster.id != ownedMonsterId.toString()) {
+                throw IllegalArgumentException("Collection returned an unexpected owner or monster")
+            }
             CollectionHealResult(
                 collectionOperationId = UUID.fromString(result.operationId),
                 healedAmountHp = result.healedAmount,

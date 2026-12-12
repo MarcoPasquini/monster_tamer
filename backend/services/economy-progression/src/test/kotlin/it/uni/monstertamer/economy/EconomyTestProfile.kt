@@ -4,7 +4,7 @@ import io.quarkus.test.junit.QuarkusTestProfile
 import java.security.KeyPairGenerator
 import java.util.Base64
 
-class EconomyTestProfile : QuarkusTestProfile {
+open class EconomyTestProfile : QuarkusTestProfile {
     override fun getConfigOverrides(): Map<String, String> {
         ensureTestKeys()
         return mapOf(

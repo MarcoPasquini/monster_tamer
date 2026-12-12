@@ -132,6 +132,7 @@ import_cert_if_missing "$SECRETS_DIR/collection-truststore.p12" "$SECRETS_DIR/co
 
 import_cert_if_missing "$SECRETS_DIR/economy-truststore.p12" "$SECRETS_DIR/economy-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/economy-truststore.p12" "$SECRETS_DIR/economy-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/economy-truststore.p12" "$SECRETS_DIR/economy-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"
 
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"

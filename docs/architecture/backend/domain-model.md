@@ -248,6 +248,8 @@ For a paid level upgrade, Economy tracks the number of successfully completed pa
 
 It coordinates services without taking ownership of their business rules. Economy calculates coin rewards; Collection decides how roster consequences are applied; History stores the resulting immutable record.
 
+The implemented victory rule is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`, with defaults `1` and `25` respectively. A `DUPLICATE_BONUS_ELIGIBLE` result adds `ceil(baseReward × duplicateBonusPercent / 100)`, defaulting to 50 percent. `EncounterRewardRule` and its version are snapshotted in the settlement so later configuration changes cannot alter retries. Defeat and flight produce zero rewards.
+
 ### DDD level
 
 Use rich rules for wallet, claims and rewards. Treat purchases and settlements as explicit state machines/process managers rather than hiding distributed behavior in a method named `updateProgress`.
