@@ -257,7 +257,7 @@ Every integration event includes:
 }
 ```
 
-`eventId` identifies one event publication record. `aggregateId` is the encounter ID for encounter completion and settlement. Consumers also use operation-specific uniqueness such as `encounterId`; they must not assume broker delivery is unique.
+`eventId` identifies one event publication record. `aggregateId` identifies the emitting aggregate root: `encounterId` for `encounter.completed.v1` and `settlementId` for `encounter.settlement.completed.v1`. Consumers also enforce operation-specific natural uniqueness such as `payload.encounterId`; they must not assume broker delivery is unique.
 
 Events contain identifiers and the minimum immutable data required by consumers. They do not expose JPA entities, private table dumps or mutable references to producer state.
 

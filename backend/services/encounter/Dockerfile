@@ -9,6 +9,7 @@ COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/p
 COPY backend/services/collection-team/pom.xml backend/services/collection-team/pom.xml
 COPY backend/services/encounter/pom.xml backend/services/encounter/pom.xml
 COPY backend/services/economy-progression/pom.xml backend/services/economy-progression/pom.xml
+COPY backend/services/encounter-history/pom.xml backend/services/encounter-history/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/libs/monster-stats/src backend/libs/monster-stats/src
 COPY backend/services/encounter/src backend/services/encounter/src

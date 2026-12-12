@@ -21,7 +21,8 @@ architecture/
 │   ├── persistence.md
 │   ├── monster-catalog.md
 │   ├── collection-team.md
-│   └── encounter.md
+│   ├── encounter.md
+│   └── encounter-history.md
 ├── edge/                     # Public gateway, frontend delivery and BFF
 │   └── edge.md
 ├── authentication/           # IAM, OAuth/OIDC flows and social sign-on
@@ -72,6 +73,9 @@ architecture/
 
 13. **[Encounter Service](backend/encounter.md)**
     Encounter bounded context, anti-reroll opponent preview, harmonic-mean level scaling, deterministic integer combat & STAB formulas, turn state machine (`AWAITING_ACTION` / `AWAITING_FORCED_SWITCH`), PostgreSQL schema, and `EncounterCompletedV1` transactional outbox over RabbitMQ AMQPS/TLS.
+
+14. **[Encounter History Service](backend/encounter-history.md)**
+    Immutable settled-encounter projection (`encounter_history` schema), `EncounterSettlementCompletedV1` RabbitMQ AMQPS consumer with idempotency (`processed_events` + unique `encounterId`) and DLQ, JWT `sub`/scope ownership enforcement, RFC 9457 errors, and test guide.
 
 ## Document ownership
 

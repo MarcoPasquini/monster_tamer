@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "name": "Monster Tamers - Encounter History",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ],
+  "scripts": {
+    "moduleWhitelist": [
+      "crypto",
+      "url"
+    ],
+    "filesystemAccess": {
+      "allow": false
+    }
+  }
+}

@@ -7,6 +7,7 @@ http:
         - /run/secrets/collection_public_cert
         - /run/secrets/encounter_public_cert
         - /run/secrets/economy_public_cert
+        - /run/secrets/history_public_cert
         - /run/secrets/bff_public_cert
 
   routers:
@@ -58,6 +59,13 @@ http:
       priority: 90
       middlewares: [api-rate-limit, api-limits, security-headers]
       service: economy-progression
+      tls: {}
+    encounter-history:
+      rule: "PathPrefix(`/api/v1/history`)"
+      entryPoints: [websecure]
+      priority: 90
+      middlewares: [api-rate-limit, api-limits, security-headers]
+      service: encounter-history
       tls: {}
     game-bff:
       rule: "PathPrefix(`/api/v1/game`)"
@@ -123,6 +131,15 @@ http:
         serversTransport: internal-tls
         servers:
           - url: "https://economy-progression:8443"
+        healthCheck:
+          path: /q/health/ready
+          interval: 10s
+          timeout: 3s
+    encounter-history:
+      loadBalancer:
+        serversTransport: internal-tls
+        servers:
+          - url: "https://encounter-history:8443"
         healthCheck:
           path: /q/health/ready
           interval: 10s

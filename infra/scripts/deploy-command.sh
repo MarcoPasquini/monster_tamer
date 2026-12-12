@@ -66,6 +66,12 @@ case "$action" in
             encounter-tls-cert.pem
             encounter-truststore.p12
             encounter-truststore-password
+            history-db-password
+            history-tls-keystore.p12
+            history-tls-keystore-password
+            history-tls-cert.pem
+            history-truststore.p12
+            history-truststore-password
             rabbitmq-password
             rabbitmq-tls-cert.pem
             rabbitmq-tls-key.pem
@@ -108,10 +114,11 @@ case "$action" in
         export COLLECTION_TEAM_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-collection-team-service"
         export ENCOUNTER_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-encounter-service"
         export ECONOMY_PROGRESSION_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-economy-progression-service"
+        export ENCOUNTER_HISTORY_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-encounter-history-service"
         export GAME_BFF_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-game-bff"
         export FRONTEND_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-frontend"
         docker login ghcr.io --username "$registry_actor" --password-stdin
-        docker compose pull iam monster-catalog collection-team encounter economy-progression game-bff frontend
+        docker compose pull iam monster-catalog collection-team encounter economy-progression encounter-history game-bff frontend
         docker compose up --detach --wait postgres
         docker compose exec -T -e PGHOST=127.0.0.1 postgres bash /infra/postgres/provision-roles.sh
         docker compose up --detach --wait --remove-orphans

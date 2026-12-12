@@ -1,0 +1,684 @@
+---
+openapi: 3.1.0
+info:
+  description: Read-only immutable history projections of settled encounters owned
+    by the authenticated player.
+  title: encounter-history-service API
+  version: 1.0.0-SNAPSHOT
+security:
+- bearerAuth: []
+components:
+  schemas:
+    AbilitySnapshotResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    ConsequenceDetailResponse:
+      type: object
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: "#/components/schemas/SettledMonsterResponse"
+          - type: "null"
+        upgradedMonster:
+          anyOf:
+          - $ref: "#/components/schemas/SettledMonsterResponse"
+          - type: "null"
+        duplicateSpeciesId:
+          type:
+          - string
+          - "null"
+        lostMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/LostMonsterResponse"
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettledMonsterResponse"
+    ConsequenceListSummaryResponse:
+      type: object
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: "#/components/schemas/MonsterHeadlineResponse"
+          - type: "null"
+        upgradedMonster:
+          anyOf:
+          - $ref: "#/components/schemas/MonsterHeadlineResponse"
+          - type: "null"
+        duplicateSpeciesId:
+          type:
+          - string
+          - "null"
+        lostMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterHeadlineResponse"
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterHeadlineResponse"
+    EncounterHistoryDetailResponse:
+      type: object
+      required:
+      - historyId
+      - encounterId
+      - settlementId
+      - playerId
+      - outcome
+      - completedAt
+      - settledAt
+      - recordedAt
+      - totalTurns
+      - threshold
+      - opponent
+      - team
+      - rewards
+      - consequences
+      properties:
+        historyId:
+          type: string
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+        settledAt:
+          $ref: "#/components/schemas/Instant"
+        recordedAt:
+          $ref: "#/components/schemas/Instant"
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        opponent:
+          $ref: "#/components/schemas/OpponentDetailResponse"
+        team:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMemberDetailResponse"
+        rewards:
+          $ref: "#/components/schemas/RewardSummaryResponse"
+        consequences:
+          $ref: "#/components/schemas/ConsequenceDetailResponse"
+    EncounterHistoryListResponse:
+      type: object
+      required:
+      - entries
+      - totalCount
+      - limit
+      - offset
+      - hasMore
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/EncounterHistorySummaryResponse"
+        totalCount:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+          format: int32
+        offset:
+          type: integer
+          format: int32
+        hasMore:
+          type: boolean
+    EncounterHistorySummaryResponse:
+      type: object
+      required:
+      - historyId
+      - encounterId
+      - settlementId
+      - playerId
+      - outcome
+      - completedAt
+      - settledAt
+      - recordedAt
+      - totalTurns
+      - threshold
+      - opponent
+      - team
+      - rewards
+      - consequences
+      properties:
+        historyId:
+          type: string
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+        settledAt:
+          $ref: "#/components/schemas/Instant"
+        recordedAt:
+          $ref: "#/components/schemas/Instant"
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        opponent:
+          $ref: "#/components/schemas/OpponentSummaryResponse"
+        team:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMemberSummaryResponse"
+        rewards:
+          $ref: "#/components/schemas/RewardSummaryResponse"
+        consequences:
+          $ref: "#/components/schemas/ConsequenceListSummaryResponse"
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    LostMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+    MonsterHeadlineResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+    OpponentDetailResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbilitySnapshotResponse"
+    OpponentSummaryResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - threshold
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+    ProblemDetails:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        fieldErrors:
+          type:
+          - object
+          - "null"
+          additionalProperties:
+            type: string
+    RewardSummaryResponse:
+      type: object
+      required:
+      - totalCoins
+      - baseCoins
+      - duplicateBonusCoins
+      - walletTransactionId
+      properties:
+        totalCoins:
+          type: integer
+          format: int32
+        baseCoins:
+          type: integer
+          format: int32
+        duplicateBonusCoins:
+          type: integer
+          format: int32
+        walletTransactionId:
+          type:
+          - string
+          - "null"
+    SettledMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+    TeamMemberDetailResponse:
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - initialHp
+      - remainingHp
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        initialHp:
+          type: integer
+          format: int32
+        remainingHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbilitySnapshotResponse"
+    TeamMemberSummaryResponse:
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - initialHp
+      - remainingHp
+      - maxHp
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        initialHp:
+          type: integer
+          format: int32
+        remainingHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: IAM-issued RS256 JWT access token with audience monster-tamer-api
+        and scope game:read.
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+- name: Encounter History
+  description: Immutable settled encounter history for the authenticated player
+paths:
+  /api/v1/history/encounters:
+    get:
+      summary: List settled encounters for the authenticated player
+      description: Returns the authenticated player's immutable settled encounters
+        ordered from most recent to oldest.
+      tags:
+      - Encounter History
+      parameters:
+      - description: "Maximum number of entries to return (1..100, default 20)"
+        required: false
+        name: limit
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      - description: "Zero-based offset for pagination (>= 0, default 0)"
+        required: false
+        name: offset
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      - description: "Optional encounter outcome filter (VICTORY, DEFEAT, FLIGHT)"
+        required: false
+        name: outcome
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      responses:
+        "200":
+          description: Paginated list of settled encounter history entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterHistoryListResponse"
+        "400":
+          description: Invalid pagination or outcome filter parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT access token"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:read scope or disallowed token audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/history/encounters/{encounterId}:
+    get:
+      summary: Get settled encounter history details by encounter ID
+      description: "Returns immutable snapshots, final rewards, and actual monster\
+        \ consequences for one encounter owned by the authenticated player."
+      tags:
+      - Encounter History
+      parameters:
+      - description: UUID of the settled encounter
+        required: true
+        name: encounterId
+        in: path
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Detailed immutable encounter history entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterHistoryDetailResponse"
+        "400":
+          description: Malformed encounterId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT access token"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Entry belongs to another player or token lacks required scope/audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Settled encounter history entry does not exist
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+servers:
+- url: http://localhost:8080
+  description: Auto generated value
+- url: http://0.0.0.0:8080
+  description: Auto generated value

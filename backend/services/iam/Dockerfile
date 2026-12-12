@@ -9,6 +9,7 @@ COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/p
 COPY backend/services/collection-team/pom.xml backend/services/collection-team/pom.xml
 COPY backend/services/encounter/pom.xml backend/services/encounter/pom.xml
 COPY backend/services/economy-progression/pom.xml backend/services/economy-progression/pom.xml
+COPY backend/services/encounter-history/pom.xml backend/services/encounter-history/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/services/iam/src backend/services/iam/src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/iam -am -Dmaven.test.skip=true package

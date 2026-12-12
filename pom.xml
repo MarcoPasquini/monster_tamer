@@ -21,6 +21,7 @@
         <skipITs>false</skipITs>
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
         <archunit.version>1.4.1</archunit.version>
+        <rabbitmq-amqp-client.version>5.35.0</rabbitmq-amqp-client.version>
     </properties>
 
     <modules>
@@ -35,6 +36,11 @@
                 <version>${quarkus.platform.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.rabbitmq</groupId>
+                <artifactId>amqp-client</artifactId>
+                <version>${rabbitmq-amqp-client.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

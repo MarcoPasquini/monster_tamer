@@ -1,0 +1,21 @@
+meta {
+  name: 05 - Reject unauthenticated history request
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/history/encounters
+  body: none
+  auth: none
+}
+
+tests {
+  test("unauthenticated history request returns 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+}
+
+settings {
+  encodeUrl: true
+}
