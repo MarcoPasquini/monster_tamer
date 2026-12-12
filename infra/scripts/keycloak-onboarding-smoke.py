@@ -45,6 +45,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class AdditionalVerificationRequired(RuntimeError):
+    pass
+
+
 class KeycloakFlow:
     def __init__(self, args):
         self.args = args
@@ -160,8 +164,15 @@ class KeycloakFlow:
     def provision_account(self):
         users = json.loads(self.admin("get", "users", {"q username": self.args.username}))
         if len(users) != 1:
-            raise RuntimeError("Keycloak registration did not create exactly one account")
+            raise RuntimeError("Keycloak did not create or import exactly one account")
         user_id = users[0]["id"]
+        if self.args.expected_subject and user_id != self.args.expected_subject:
+            raise RuntimeError("Keycloak did not preserve the legacy account UUID")
+        if self.args.legacy:
+            expected_actions = {"UPDATE_PROFILE", "UPDATE_PASSWORD", "VERIFY_EMAIL", "CONFIGURE_TOTP"}
+            actual_actions = set(users[0].get("requiredActions", []))
+            if not expected_actions.issubset(actual_actions):
+                raise RuntimeError("Legacy account import did not require every migration action")
         self.current_password = f"{self.args.password}-updated"
         credentials = [
             {
@@ -174,6 +185,7 @@ class KeycloakFlow:
             "update",
             f"users/{user_id}",
             {
+                "email": self.args.email,
                 "emailVerified": "true",
                 "requiredActions": "[]",
                 "credentials": json.dumps(credentials),
@@ -244,7 +256,10 @@ class KeycloakFlow:
             parser = FormParser()
             parser.feed(body)
         available = [list(form["fields"]) for form in parser.forms]
-        raise RuntimeError(f"Keycloak authorization requires an additional verification step; available fields: {available}")
+        message = f"Keycloak authorization requires an additional verification step; available fields: {available}"
+        if any("password" in form["fields"] and "username" in form["fields"] for form in parser.forms):
+            raise RuntimeError(f"Keycloak rejected the supplied credentials; available fields: {available}")
+        raise AdditionalVerificationRequired(message)
 
     def exchange(self, callback):
         query = urllib.parse.parse_qs(urllib.parse.urlparse(callback).query)
@@ -267,6 +282,10 @@ class KeycloakFlow:
         claims = self.claims(tokens["id_token"])
         if claims.get("nonce") != self.nonce:
             raise RuntimeError("Keycloak ID-token nonce mismatch")
+        if self.args.expected_subject:
+            access_claims = self.claims(tokens["access_token"])
+            if claims.get("sub") != self.args.expected_subject or access_claims.get("sub") != self.args.expected_subject:
+                raise RuntimeError("Keycloak tokens did not preserve the legacy account UUID")
         with open(self.args.output, "w", encoding="utf-8") as output:
             json.dump(tokens, output)
         os.chmod(self.args.output, 0o600)
@@ -286,12 +305,22 @@ def main():
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--password", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--expected-subject")
     parser.add_argument("--existing", action="store_true")
+    parser.add_argument("--legacy", action="store_true")
     args = parser.parse_args()
     args.base_url = args.base_url.rstrip("/")
 
     flow = KeycloakFlow(args)
-    if not args.existing:
+    if args.legacy:
+        try:
+            flow.login()
+        except AdditionalVerificationRequired:
+            pass
+        else:
+            raise RuntimeError("Legacy account login did not require migration actions")
+        flow.provision_account()
+    elif not args.existing:
         flow.register()
     callback = flow.login()
     flow.exchange(callback)

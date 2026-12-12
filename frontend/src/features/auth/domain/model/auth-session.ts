@@ -21,7 +21,7 @@ const accessTokenClaimsSchema = z.object({
 
 const idTokenClaimsSchema = z.object({
 	sub: z.string().uuid(),
-	nonce: z.string().min(1),
+	nonce: z.string().min(1).optional(),
 });
 
 function decodeClaims(token: string) {
