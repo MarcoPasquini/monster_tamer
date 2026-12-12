@@ -24,13 +24,14 @@ Currently implemented deployables/libraries are:
 - `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
 - `backend/services/collection-team`: player-owned monster instances, active teams, starter initialization, knockdown and potion-based healing, and idempotent internal purchase/encounter-consequence workflows.
 - `backend/services/encounter`: locked opponent previews, authoritative 1v1 battle state/actions, and a transactional outbox publishing completion events through RabbitMQ.
+- `backend/services/economy-progression`: zero-initialized wallet, immutable coin ledger, explicit daily bonus claims/streaks and calendar status API, configurable potion-healing purchases, configurable paid level-up pricing/purchase orchestration with durable recovery, and US-21 encounter settlement with configurable victory/duplicate rewards, Collection consequences, RabbitMQ consumption and a transactional final-event outbox. The first claim in a streak grants 100 coins; each additional consecutive claim increases that day's reward by 25 coins. UTC is the temporary global game timezone.
 - `backend/libs/monster-stats`: pure-Kotlin deterministic stat scaling.
 - `backend/libs/service-auth`: internal service JWT authorization policy; outbound token management uses standard Quarkus OIDC client extensions.
 - `backend/game-bff`: stateless JWT/API baseline; game aggregation is not implemented yet.
 - `frontend`: React SPA with the authentication flow.
 - `infra`, `compose.yaml`: PostgreSQL, RabbitMQ, Traefik, NGINX/frontend and the current backend stack.
 
-Player Profile, Economy & Progression and Encounter History are target services, not existing implementations. Encounter completion publication is implemented, but downstream settlement and history consumers are not. Redis, social sign-on and BFF game aggregation are also planned, not current behavior. Update this section when implementation status changes.
+Player Profile and Encounter History remain unimplemented. Collection & Team implements roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences; Encounter implements options, battle actions/reconnect, and completion outbox publication; Economy & Progression implements wallets, the coin ledger, daily bonuses, durable heal/level-up purchase orchestration and encounter settlement with a final outbox. The durable `history.encounter-settlement.v1` queue exists, but no History consumer or history API is implemented. Redis, social sign-on and BFF game aggregation are also planned, not current behavior.
 
 Do not scaffold the entire roadmap, add a service, or expose a planned endpoint merely because it appears in the architecture docs. Implement the requested slice and make unimplemented behavior explicit.
 
@@ -94,6 +95,7 @@ Run from the repository root unless noted otherwise. Select the checks that cove
 # Focused backend examples
 ./mvnw -B -ntp -pl backend/services/iam test
 ./mvnw -B -ntp -pl backend/services/monster-catalog verify
+./mvnw -B -ntp -pl backend/services/economy-progression verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify
 ./mvnw -B -ntp -pl backend/libs/service-auth verify
 ./mvnw -B -ntp -pl backend/game-bff test

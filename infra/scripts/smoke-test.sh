@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE_URL="${BASE_URL:-https://localhost:8443}"
 CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
 COLLECTION_CLIENT_SECRET_FILE="${COLLECTION_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/collection-team-client-secret}"
+ECONOMY_CLIENT_SECRET_FILE="${ECONOMY_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/economy-service-client-secret}"
 CLIENT_ID="monster-tamer-web"
 REDIRECT_URI="http://localhost:3000/auth/callback"
 PASSWORD="correct-horse"
@@ -12,12 +13,17 @@ USERNAME="smoke$(openssl rand -hex 6)"
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
-for command in curl openssl python3; do
+for command in curl openssl python3 docker; do
     command -v "$command" >/dev/null 2>&1 || { echo "Required command not found: $command" >&2; exit 1; }
 done
 
 json_field() {
     python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
+}
+
+db_scalar() {
+    docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
+        exec -T postgres psql -U postgres -d monster_tamer -Atqc "$1"
 }
 
 register_status="$(curl -sS -o "$TEMP_DIR/register.json" -w '%{http_code}' \
@@ -66,6 +72,49 @@ bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
     "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
 [[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
+
+economy_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/economy/wallet")"
+[[ "$economy_unauth_status" == "401" ]] || { echo "Unauthenticated economy route did not return 401" >&2; exit 1; }
+
+wallet_status="$(curl -sS -o "$TEMP_DIR/wallet.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/wallet")"
+[[ "$wallet_status" == "200" ]] || { echo "Economy wallet request failed with status $wallet_status" >&2; exit 1; }
+[[ "$(json_field balanceCoins < "$TEMP_DIR/wallet.json")" == "0" ]] || { echo "Initial wallet balance was not zero" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/daily-bonus" > "$TEMP_DIR/daily-bonus-status.json"
+python3 -c '
+import json,sys
+status=json.load(sys.stdin)
+assert status["claimedToday"] is False
+assert status["todayRewardCoins"] == 100
+assert status["nextDayRewardCoins"] == 125
+' < "$TEMP_DIR/daily-bonus-status.json"
+
+claim_key="$(openssl rand -hex 16)"
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
+    -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-claim.json"
+[[ "$(json_field coinsGranted < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus amount was not 100" >&2; exit 1; }
+[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus was not credited to the wallet" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
+    -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-retry.json"
+[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-retry.json")" == "100" ]] || { echo "Daily bonus idempotent retry changed the balance" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/wallet" > "$TEMP_DIR/claimed-wallet.json"
+[[ "$(json_field balanceCoins < "$TEMP_DIR/claimed-wallet.json")" == "100" ]] || { echo "Daily bonus was credited more than once" >&2; exit 1; }
+
+economy_quote_status="$(curl -sS -o "$TEMP_DIR/economy-quote.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/upgrades/quote?ownedMonsterId=11111111-1111-4111-8111-111111111111")"
+[[ "$economy_quote_status" == "404" && "$(json_field code < "$TEMP_DIR/economy-quote.json")" == "MONSTER_NOT_FOUND" ]] || {
+    echo "Economy upgrade quote for unknown monster did not return 404 MONSTER_NOT_FOUND (got $economy_quote_status)" >&2
+    exit 1
+}
 
 unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
@@ -216,6 +265,30 @@ print(token)
     }
 fi
 
+if [[ -f "$ECONOMY_CLIENT_SECRET_FILE" ]]; then
+    economy_client_secret="$(cat "$ECONOMY_CLIENT_SECRET_FILE")"
+    printf 'user = "economy-progression:%s"\n' "$economy_client_secret" | \
+        curl -sS --fail-with-body --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=collection:read collection:write' \
+            "$BASE_URL/oauth2/token" > "$TEMP_DIR/economy-service-token.json"
+    python3 -c '
+import base64, json, sys
+body = json.load(sys.stdin)
+assert body["token_type"] == "Bearer", body
+assert set(body["scope"].split()) == {"collection:read", "collection:write"}, body
+assert "refresh_token" not in body, body
+payload = body["access_token"].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(payload))
+assert claims["sub"] == "economy-progression", claims
+assert claims["client_id"] == "economy-progression", claims
+assert claims["aud"] in ("collection-team-internal", ["collection-team-internal"]), claims
+assert set(claims["scope"].split()) == {"collection:read", "collection:write"}, claims
+' < "$TEMP_DIR/economy-service-token.json"
+fi
+
 sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
 [[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }
 grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Catalog species image is not SVG" >&2; exit 1; }
@@ -252,6 +325,196 @@ encounter_missing_idem_status="$(curl -sS -o "$TEMP_DIR/encounter-no-idem.json" 
     exit 1
 }
 
+player_id="$(python3 -c '
+import base64,json,sys
+payload=sys.argv[1].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
+' "$access_token")"
+heal_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+upgrade_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+battle_monster_1_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+battle_monster_2_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+battle_monster_3_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+gameplay_team_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+
+# Player Profile is not implemented yet; seed only the roster/team fixture, then use public APIs.
+docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
+    exec -T postgres psql -U postgres -d monster_tamer -v ON_ERROR_STOP=1 <<SQL
+INSERT INTO collection_team.owned_monsters
+    (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
+VALUES
+    ('$heal_monster_id', '$player_id', '51111111-1111-4111-8111-000000000001', 10, 50, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$upgrade_monster_id', '$player_id', '51111111-1111-4111-8111-000000000003', 10, 282, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_1_id', '$player_id', '51111111-1111-4111-8111-000000000002', 100, 2218, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_2_id', '$player_id', '51111111-1111-4111-8111-000000000009', 100, 2615, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_3_id', '$player_id', '51111111-1111-4111-8111-000000000007', 100, 1790, 'AVAILABLE', NOW(), NOW(), 0);
+INSERT INTO collection_team.teams (id, player_id, version, created_at, updated_at)
+VALUES ('$gameplay_team_id', '$player_id', 1, NOW(), NOW());
+INSERT INTO collection_team.team_slots (team_id, slot_position, player_id, owned_monster_id)
+VALUES
+    ('$gameplay_team_id', 1, '$player_id', '$battle_monster_1_id'),
+    ('$gameplay_team_id', 2, '$player_id', '$battle_monster_2_id'),
+    ('$gameplay_team_id', 3, '$player_id', '$battle_monster_3_id');
+SQL
+
+python3 - "$BASE_URL" "$CA_CERT" "$access_token" "$heal_monster_id" "$upgrade_monster_id" "$battle_monster_1_id" "$TEMP_DIR/gameplay.json" <<'PY'
+import json
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+base_url, ca_cert, token, heal_id, upgrade_id, full_hp_id, output_path = sys.argv[1:]
+context = ssl.create_default_context(cafile=ca_cert)
+
+
+def call(method, path, body=None, key=None, expected=(200,)):
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    if key is not None:
+        headers["Idempotency-Key"] = key
+    request = urllib.request.Request(base_url + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, context=context) as response:
+            status = response.status
+            payload = json.load(response)
+    except urllib.error.HTTPError as error:
+        status = error.code
+        payload = json.load(error)
+    assert status in expected, f"{method} {path}: expected {expected}, got {status}: {payload}"
+    return payload
+
+
+full_hp = call(
+    "POST",
+    "/api/v1/economy/purchases/heal",
+    {"ownedMonsterId": full_hp_id, "potionTier": "BASE"},
+    str(uuid.uuid4()),
+    (422,),
+)
+assert full_hp["code"] == "MONSTER_ALREADY_FULL_HP"
+insufficient = call(
+    "POST",
+    "/api/v1/economy/purchases/upgrade",
+    {"ownedMonsterId": upgrade_id, "expectedSuccessfulUpgradeCount": 0},
+    str(uuid.uuid4()),
+    (422,),
+)
+assert insufficient["code"] == "INSUFFICIENT_FUNDS"
+
+options_key = str(uuid.uuid4())
+options = call("POST", "/api/v1/encounters/options", key=options_key)
+assert len(options["options"]) == 1
+start_key = str(uuid.uuid4())
+start_body = {"optionGenerationId": options["optionGenerationId"]}
+encounter = call("POST", "/api/v1/encounters", start_body, start_key, (201,))
+replayed_start = call("POST", "/api/v1/encounters", start_body, start_key, (201,))
+assert replayed_start["encounterId"] == encounter["encounterId"]
+encounter_id = encounter["encounterId"]
+first_action = None
+
+for _ in range(100):
+    if encounter["status"] != "ACTIVE":
+        break
+    active = next(monster for monster in encounter["teamMonsters"] if monster["active"])
+    if encounter["phase"] == "AWAITING_SWITCH" or not active["alive"]:
+        target = next(
+            monster for monster in encounter["teamMonsters"]
+            if monster["alive"] and not monster["active"]
+        )
+        action = {"type": "SWITCH", "targetOwnedMonsterId": target["ownedMonsterId"]}
+    else:
+        ability = max(active["abilities"], key=lambda item: item["power"] * item["accuracy"])
+        action = {"type": "ATTACK", "abilityId": ability["id"]}
+    command_id = str(uuid.uuid4())
+    action.update({"commandId": command_id, "expectedVersion": encounter["version"]})
+    result = call("POST", f"/api/v1/encounters/{encounter_id}/actions", action, command_id)
+    if first_action is None:
+        replay = call("POST", f"/api/v1/encounters/{encounter_id}/actions", action, command_id)
+        assert replay["sequenceNumber"] == result["sequenceNumber"]
+        assert replay["encounter"]["version"] == result["encounter"]["version"]
+        first_action = result
+        if result["encounter"]["status"] == "ACTIVE":
+            reconnected = call("GET", "/api/v1/encounters/active")
+            assert reconnected["active"] is True
+            assert reconnected["encounter"]["encounterId"] == encounter_id
+            assert reconnected["encounter"]["version"] == result["encounter"]["version"]
+    encounter = result["encounter"]
+
+assert encounter["status"] == "VICTORY", encounter
+for _ in range(60):
+    wallet = call("GET", "/api/v1/economy/wallet")
+    if wallet["balanceCoins"] > 100:
+        break
+    time.sleep(1)
+else:
+    raise AssertionError("Encounter reward was not settled within 60 seconds")
+rewarded_balance = wallet["balanceCoins"]
+
+roster = call("GET", "/api/v1/roster/monsters")
+assert roster["totalCount"] in (5, 6), roster
+before_heal = next(monster for monster in roster["monsters"] if monster["id"] == heal_id)
+heal_key = str(uuid.uuid4())
+heal_body = {"ownedMonsterId": heal_id, "potionTier": "BASE"}
+heal = call("POST", "/api/v1/economy/purchases/heal", heal_body, heal_key)
+assert heal["healedAmountHp"] == 25
+assert heal["currentHp"] == min(before_heal["maxHp"], before_heal["currentHp"] + 25)
+assert heal["walletBalanceCoins"] == rewarded_balance - 100
+heal_replay = call("POST", "/api/v1/economy/purchases/heal", heal_body, heal_key)
+assert heal_replay["operationId"] == heal["operationId"]
+assert heal_replay["walletBalanceCoins"] == heal["walletBalanceCoins"]
+
+before_upgrade = next(monster for monster in roster["monsters"] if monster["id"] == upgrade_id)
+upgrade_key = str(uuid.uuid4())
+upgrade_body = {"ownedMonsterId": upgrade_id, "expectedSuccessfulUpgradeCount": 0}
+upgrade = call("POST", "/api/v1/economy/purchases/upgrade", upgrade_body, upgrade_key)
+assert upgrade["newLevel"] == before_upgrade["level"] + 1
+assert upgrade["successfulUpgradeCount"] == 1
+assert upgrade["walletBalanceCoins"] == rewarded_balance - 600
+upgrade_replay = call("POST", "/api/v1/economy/purchases/upgrade", upgrade_body, upgrade_key)
+assert upgrade_replay["operationId"] == upgrade["operationId"]
+assert upgrade_replay["walletBalanceCoins"] == upgrade["walletBalanceCoins"]
+
+final_wallet = call("GET", "/api/v1/economy/wallet")
+assert final_wallet["balanceCoins"] == rewarded_balance - 600
+final_roster = call("GET", "/api/v1/roster/monsters")
+upgraded = next(monster for monster in final_roster["monsters"] if monster["id"] == upgrade_id)
+assert upgraded["level"] == before_upgrade["level"] + 1
+active = call("GET", "/api/v1/encounters/active")
+assert active["active"] is False
+
+with open(output_path, "w") as output:
+    json.dump({
+        "encounterId": encounter_id,
+        "rewardedBalance": rewarded_balance,
+        "finalBalance": final_wallet["balanceCoins"],
+    }, output)
+PY
+
+settlement_row="$(db_scalar "SELECT status || '|' || (base_reward_coins + duplicate_bonus_coins) FROM economy_progression.encounter_settlements WHERE encounter_id = '$(json_field encounterId < "$TEMP_DIR/gameplay.json")'")"
+[[ "$settlement_row" == COMPLETED\|* ]] || { echo "Encounter settlement did not complete: $settlement_row" >&2; exit 1; }
+reward_coins="${settlement_row#*|}"
+rewarded_balance="$(json_field rewardedBalance < "$TEMP_DIR/gameplay.json")"
+final_balance="$(json_field finalBalance < "$TEMP_DIR/gameplay.json")"
+[[ "$rewarded_balance" == "$((100 + reward_coins))" ]] || { echo "Wallet does not match the persisted US-21 reward" >&2; exit 1; }
+[[ "$final_balance" == "$((rewarded_balance - 600))" ]] || { echo "Purchase replay changed the final wallet balance" >&2; exit 1; }
+[[ "$(db_scalar "SELECT COUNT(*) FROM economy_progression.wallet_transactions t JOIN economy_progression.encounter_settlements s ON s.id = t.operation_reference WHERE s.encounter_id = '$(json_field encounterId < "$TEMP_DIR/gameplay.json")' AND t.transaction_type = 'ENCOUNTER_REWARD'")" == "1" ]] || {
+    echo "Encounter reward ledger entry was not written exactly once" >&2
+    exit 1
+}
+for _ in $(seq 1 30); do
+    outbox_status="$(db_scalar "SELECT o.status FROM economy_progression.economy_outbox_events o JOIN economy_progression.encounter_settlements s ON s.id = o.aggregate_id WHERE s.encounter_id = '$(json_field encounterId < "$TEMP_DIR/gameplay.json")'")"
+    [[ "$outbox_status" == "PUBLISHED" ]] && break
+    sleep 1
+done
+[[ "$outbox_status" == "PUBLISHED" ]] || { echo "Settlement outbox event was not published" >&2; exit 1; }
+
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode 'grant_type=refresh_token' \
@@ -265,6 +528,12 @@ readonly_token="$(json_field access_token < "$TEMP_DIR/refreshed.json")"
 encounter_scope_status="$(curl -sS -o "$TEMP_DIR/encounter-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $readonly_token" "$BASE_URL/api/v1/encounters/options")"
 [[ "$encounter_scope_status" == "403" && "$(json_field code < "$TEMP_DIR/encounter-scope.json")" == "INSUFFICIENT_SCOPE" ]] || {
     echo "Encounter POST with read-only scope did not return 403 INSUFFICIENT_SCOPE" >&2
+    exit 1
+}
+
+economy_scope_status="$(curl -sS -o "$TEMP_DIR/economy-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $readonly_token" -H "Idempotency-Key: scope-test-key" "$BASE_URL/api/v1/economy/daily-bonus/claim")"
+[[ "$economy_scope_status" == "403" && "$(json_field code < "$TEMP_DIR/economy-scope.json")" == "INSUFFICIENT_SCOPE" ]] || {
+    echo "Economy POST with read-only scope did not return 403 INSUFFICIENT_SCOPE" >&2
     exit 1
 }
 

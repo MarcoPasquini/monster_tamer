@@ -1,0 +1,29 @@
+meta {
+  name: 06 - Get level-up quote
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/economy/upgrades/quote?ownedMonsterId={{ownedMonsterId}}
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("quote returns the authoritative current level and next price", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().ownedMonsterId).to.be.a("string");
+    expect(res.getBody().currentLevel).to.be.at.least(1);
+    expect(res.getBody().priceCoins).to.be.at.least(1);
+    expect(res.getBody().successfulUpgradeCount).to.be.at.least(0);
+    bru.setVar("successfulUpgradeCount", res.getBody().successfulUpgradeCount);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

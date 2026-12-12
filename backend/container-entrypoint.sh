@@ -11,6 +11,11 @@ if [ -f /run/secrets/rabbitmq_password ]; then
     export RABBITMQ_PASSWORD
 fi
 
+if [ -f /run/secrets/economy_service_client_secret_hash ]; then
+    ECONOMY_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/economy_service_client_secret_hash)"
+    export ECONOMY_SERVICE_CLIENT_SECRET_HASH
+fi
+
 if [ -f /run/secrets/tls_keystore_password ]; then
     QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD="$(cat /run/secrets/tls_keystore_password)"
     export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD

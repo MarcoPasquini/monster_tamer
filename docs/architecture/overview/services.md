@@ -120,7 +120,8 @@ Encounter owns battle rules and state. It does not directly edit wallet balances
 - Own coin balances and the transaction ledger.
 - Grant daily login bonuses and prevent same-day double redemption.
 - Maintain login streaks and calculate streak-based bonus amounts.
-- Price and orchestrate potion purchases and level upgrades.
+- Configure potion price/healing rules and orchestrate healing purchases.
+- Configure per-owned-monster paid level-up prices and orchestrate purchases.
 - Calculate victory rewards and duplicate-monster bonus coins.
 - Orchestrate encounter reward settlement with Collection & Team.
 
@@ -128,14 +129,21 @@ Encounter owns battle rules and state. It does not directly edit wallet balances
 
 #### Daily bonus and streak rules
 
-- The first eligible login or explicit bonus claim of a game day creates one claim record and credits the wallet.
+- An explicit bonus claim creates one claim record and credits the wallet; login alone does not claim.
 - If the previous eligible claim was on the preceding game day, the streak increases by one.
 - If the previous eligible claim was earlier, the streak resets to one.
-- A repeated login or claim on the same day returns the existing result without changing the balance or streak.
-- The streak determines the bonus according to configurable game rules; exact amounts and tiers are not hard-coded into the service contract.
-- A single configured game timezone determines day boundaries.
+- A repeated claim on the same day returns the existing result without changing the balance or streak.
+- Day one grants 100 coins; each additional consecutive day adds 25 coins to that day's reward.
+- UTC is the temporary configured game timezone until Player Profile provides an authoritative per-player timezone.
 
 Claim recording, streak updating, ledger insertion and balance updating must be atomic and idempotent.
+
+#### Encounter rewards
+
+- The implemented US-21 base reward is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`.
+- Defaults are `coinsPerOpponentMaxHp = 1` and `thresholdIncrementPercent = 25`; the duplicate bonus defaults to `ceil(baseReward × 50 / 100)` and applies only when Collection reports `DUPLICATE_BONUS_ELIGIBLE`.
+- Economy snapshots the configured rule and version in each settlement. Defeat and flight grant no coins.
+- Durable workers recover interrupted purchases and settlements with leases and bounded exponential backoff; an uncertain remote result is retried idempotently, never compensated as a proven failure.
 
 ### 7. Encounter History
 
@@ -194,11 +202,15 @@ The workflow uses forward recovery without granting starters or wallets twice. A
 
 ### Healing and level upgrades
 
-1. Economy & Progression creates or loads a persistent purchase operation and validates the request, price and balance.
-2. Collection & Team prevalidates ownership and monster eligibility.
-3. Economy & Progression debits coins, records the ledger transaction and marks the operation debited in one local transaction.
-4. Collection & Team revalidates and applies healing or the level increase through an idempotent operation whose result is stored with the roster change.
-5. Economy & Progression records completion and returns the stored updated balance and monster result.
+Healing purchases follow the healing-specific flow below. Paid level upgrades use the same purchase principles but charge a configured price based on Economy's count of successful paid upgrades for that owned-monster ID: 500 coins initially and +150 coins per prior successful paid upgrade, with both values configurable. Encounter-earned level increases do not change this count. A read-only Economy quote combines Collection's current authoritative level/eligibility with Economy's next configured price. The purchase request includes the quote's successful-upgrade count as a stale-quote precondition; Economy computes the price itself.
+
+1. Economy & Progression creates or loads a persistent purchase operation from the authenticated player, idempotency key, monster ID and potion tier. It snapshots the configured price, fixed heal amount and rule version.
+2. Economy calls Collection's prevalidation endpoint with an IAM client-credentials token for audience `collection-team-internal` and scope `collection:read`. Collection verifies ownership and current eligibility; this check is advisory.
+3. Economy locks the wallet, rechecks funds, debits the full configured price, records the signed ledger entry and marks the operation `DEBITED` in one local transaction.
+4. Economy calls Collection's heal-apply endpoint using scope `collection:write` and the durable purchase operation ID as Collection's idempotency key. Collection rechecks ownership/eligibility and applies the capped fixed heal atomically with its operation record.
+5. Economy stores Collection's result and marks the operation complete, returning the actual HP restored and the post-debit wallet balance.
+
+For level upgrades, Economy snapshots the per-monster price/count and Collection's current level in a durable operation, debits the wallet and ledger atomically, then calls Collection's narrowly authorized upgrade command using the durable operation ID and expected current level. Collection alone validates eligibility (including knocked-down/max-level state), increments the level and updates stats/HP. Economy advances that monster's successful paid-upgrade count only when Collection confirms the idempotent operation result. A single upgrade per owned monster may be in flight at a time; retries use the original operation and price.
 
 A definitive post-debit rejection triggers a compensating wallet reversal. A timeout is not definitive: the same Collection operation must be retried until its actual outcome is known. Compensation after a timeout could otherwise reverse coins for a monster change that did commit.
 

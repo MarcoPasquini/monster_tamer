@@ -57,7 +57,7 @@ A new local operation that reverses a previously committed effect, such as a wal
 | Encounter settlement | Economy & Progression | Unique `encounterId` and operation-specific step keys |
 | Encounter history recording | Encounter History | Unique `encounterId` and processed event ID |
 
-## Registration, login and daily-bonus trigger
+## Registration, login and daily-bonus claim
 
 ### Registration
 
@@ -82,11 +82,11 @@ See `../authentication/authentication.md` for the complete sequence, rationale a
 
 Separately from this browser flow, configured backend clients use the standard `client_credentials` grant with `client_secret_basic`. IAM validates the bcrypt-hashed client credential and requested scope subset, then issues a short-lived service JWT with the registered internal audience and no refresh token. User-request downstream calls propagate the user JWT; durable workflow calls use the reusable service-client mechanism described in `../authentication/authentication.md`.
 
-### Daily-bonus trigger after login
+### Daily-bonus calendar
 
-The frontend calls `POST /api/v1/economy/daily-bonus/claim` after successful login when the desired UX is automatic claiming. A player may also invoke the same endpoint explicitly.
+After login, the frontend can read `GET /api/v1/economy/daily-bonus` and show claim status and reward previews in the calendar. The player explicitly claims today's reward through `POST /api/v1/economy/daily-bonus/claim`; login alone does not grant coins.
 
-`GET /api/v1/game/bootstrap` only reads claim status. Neither IAM credential verification nor BFF aggregation hides a daily-balance mutation inside a safe request.
+`GET /api/v1/game/bootstrap` may only read claim status. Neither IAM credential verification nor BFF aggregation hides a daily-balance mutation inside a safe request.
 
 ## First-time game initialization
 
@@ -158,7 +158,15 @@ POST /api/v1/economy/daily-bonus/claim
 Idempotency-Key: <claim-request-key>
 ```
 
-The authoritative day boundary comes from one configured game timezone. Browser dates and Redis key expiration do not affect correctness.
+### Query (view only)
+
+```text
+GET /api/v1/economy/daily-bonus
+```
+
+This read-only query returns whether today's bonus has been claimed, the current month's claimed dates, and the reward available today and expected tomorrow if the player claims today. It does not create a wallet, claim a bonus, or change the streak.
+
+The authoritative day boundary comes from one configured game timezone (currently UTC). Browser dates and Redis key expiration do not affect correctness. Until Player Profile provides a per-player timezone contract, Economy uses its configured global timezone; Java's built-in `java.time` library and an injected clock are sufficient, so no time service is introduced.
 
 ### Transaction
 
@@ -166,13 +174,13 @@ The authoritative day boundary comes from one configured game timezone. Browser 
 2. Load or create the player's streak state using locking/atomic update sufficient to reject concurrent claims.
 3. If `(playerId, gameDate)` already has a claim, return that claim and current result without changing balance or streak.
 4. If the last eligible claim was the preceding game date, increment the streak. If it was earlier or absent, set the streak to one.
-5. Calculate the bonus from configurable tiers using the new streak.
+5. Calculate 100 coins on streak day one, adding 25 coins for each additional consecutive day.
 6. Insert the `DailyBonusClaim`.
 7. Insert the signed wallet transaction.
 8. Update the wallet balance and streak state.
 9. Store the idempotent request result and commit everything in one transaction.
 
-The unique `(playerId, gameDate)` constraint is the final safeguard against races. A repeated login/claim on the same day returns the existing result; it is not an error requiring another ledger entry.
+The unique `(playerId, gameDate)` constraint is the final safeguard against races. A repeated claim on the same day returns the existing result; it is not an error requiring another ledger entry.
 
 ## Team creation and editing
 
@@ -222,13 +230,13 @@ Transient failure does not require a new status: the operation remains at its la
 
 ### Normal path
 
-1. **Create/load operation.** If the same request has a stored completed result, return it. If it is still running, return its current operation state according to the API contract rather than starting a second purchase.
-2. **Determine price and validate locally.** Economy uses its configured game rules and checks that the balance can support the operation.
-3. **Prevalidate with Collection.** Collection checks ownership and current monster eligibility. This is advisory; Collection must validate again when applying the change.
-4. **Debit in one Economy transaction.** Lock/version the wallet, recheck balance, insert the purchase debit ledger entry, update balance and mark the operation `DEBITED`. Unique operation references prevent a second debit.
-5. **Apply the monster change.** Economy calls Collection with the purchase operation ID. Collection rechecks ownership/eligibility, applies healing or level increase and stores the operation plus response atomically.
-6. **Complete in Economy.** Economy stores the Collection result, updated balance response and operation status `COMPLETED`.
-7. **Return the stored result.** The response includes the updated balance and monster representation obtained from the authoritative steps.
+1. **Create/load operation.** If the same request has a stored completed result, return it. If the operation is pending after an interrupted request, continue its last committed step. A key reused with a different monster or potion tier returns `409`.
+2. **Snapshot rules.** For healing, Economy resolves the configured tier and persists its price, fixed HP amount and rule version. A retry uses this snapshot even if current configuration changes.
+3. **Prevalidate with Collection.** Economy calls the internal prevalidation endpoint with a client-credentials token for audience `collection-team-internal` and scope `collection:read`; the authenticated player UUID is passed as workflow data. Collection checks ownership and current eligibility. This is advisory; Collection validates again during apply.
+4. **Debit in one Economy transaction.** Lock the wallet, recheck balance, insert the signed debit ledger entry, update balance and mark the operation `DEBITED`. Unique operation references prevent a second debit.
+5. **Apply the monster change.** Economy calls Collection's internal apply endpoint with scope `collection:write` and the purchase operation ID as `Idempotency-Key`. Collection rechecks ownership/eligibility, applies the capped heal and stores its result atomically.
+6. **Complete in Economy.** Economy stores the actual healed HP, current/max HP and post-debit balance, then marks `COMPLETED`.
+7. **Return the stored result.** A retry after completion returns the original purchase result without charging or healing again.
 
 ### Failure and compensation
 
@@ -244,6 +252,12 @@ Transient failure does not require a new status: the operation remains at its la
 **Never compensate immediately after a timeout.** The remote service may have committed. Compensation is allowed only after a definitive result establishes that the roster change was not applied.
 
 Collection's apply endpoint is an internal, narrowly authorized workflow command. It is not a generic public endpoint for setting HP or levels.
+
+### Paid level-up rules
+
+The public read-only quote is `GET /api/v1/economy/upgrades/quote?ownedMonsterId={ownedMonsterId}`. Economy reads the monster's current level and eligibility from Collection using the service token's `collection:read` scope, then calculates the next price from its own persisted count of completed paid upgrades for that monster. The default rule starts at 500 coins and adds 150 coins per successful previous paid upgrade for the same owned-monster ID; both parameters are configured, and the rule version is snapshotted in the purchase operation. The quote returns the successful-upgrade count, which the client sends as `expectedSuccessfulUpgradeCount`; Economy checks it against its persisted count and calculates the price itself. A mismatch returns `409 UPGRADE_QUOTE_EXPIRED`. Encounter-driven level increases do not change paid-upgrade pricing.
+
+`POST /api/v1/economy/purchases/upgrade` requires an `Idempotency-Key` and the owned-monster ID plus quoted successful-upgrade count. Economy permits one active purchase per owned monster, prevalidates through Collection, debits the wallet and inserts the ledger entry atomically, then calls Collection's internal upgrade command with the operation ID as its idempotency key and the expected current level. Collection rechecks ownership, knockdown/max-level eligibility and expected level, then alone mutates the monster and returns its resulting level. Economy advances its per-monster price count only while marking that confirmed result complete. A definitive rejection after debit is compensated; a timeout remains debited and is retried using the same Collection operation.
 
 ## Encounter option generation
 
@@ -351,6 +365,8 @@ PENDING/COLLECTION_APPLIED -> FAILED
 `FAILED` is reserved for a permanent failure requiring defined intervention. Transient failures retain the last committed state and retry metadata.
 
 The settlement record stores the actual consequence summary and calculated final reward before wallet credit, so retries cannot produce a different result because of later configuration changes.
+
+The implemented victory formula is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`, with defaults `1` and `25`. Collection's `DUPLICATE_BONUS_ELIGIBLE` outcome adds `ceil(baseReward × duplicateBonusPercent / 100)`, defaulting to 50 percent. The rule and version are persisted at intake; defeat and flight grant no coins.
 
 ### Normal path
 

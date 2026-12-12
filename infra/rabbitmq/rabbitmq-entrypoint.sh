@@ -47,11 +47,37 @@ cat > /tmp/definitions.json <<EOF
       "auto_delete": false,
       "internal": false,
       "arguments": {}
+    },
+    {
+      "name": "monster-tamer.events.dlq",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
     }
   ],
   "queues": [
     {
       "name": "economy.encounter-settlement.v1",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "monster-tamer.events.dlq",
+        "x-dead-letter-routing-key": "economy.encounter-settlement.v1.dlq"
+      }
+    },
+    {
+      "name": "economy.encounter-settlement.v1.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "history.encounter-settlement.v1",
       "vhost": "/",
       "durable": true,
       "auto_delete": false,
@@ -65,6 +91,22 @@ cat > /tmp/definitions.json <<EOF
       "destination": "economy.encounter-settlement.v1",
       "destination_type": "queue",
       "routing_key": "encounter.completed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "monster-tamer.events.dlq",
+      "vhost": "/",
+      "destination": "economy.encounter-settlement.v1.dlq",
+      "destination_type": "queue",
+      "routing_key": "economy.encounter-settlement.v1.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "monster-tamer.events",
+      "vhost": "/",
+      "destination": "history.encounter-settlement.v1",
+      "destination_type": "queue",
+      "routing_key": "encounter.settlement.completed.v1",
       "arguments": {}
     }
   ]

@@ -307,7 +307,10 @@ Save team              -> PUT  /api/v1/teams/current
 Start encounter        -> POST /api/v1/encounters
 Execute battle action  -> POST /api/v1/encounters/{encounterId}/actions
 Claim daily bonus      -> POST /api/v1/economy/daily-bonus/claim
+Read potion options    -> GET  /api/v1/economy/potions
 Purchase healing       -> POST /api/v1/economy/purchases/heal
+Read level-up quote    -> GET  /api/v1/economy/upgrades/quote
+Purchase level-up      -> POST /api/v1/economy/purchases/upgrade
 ```
 
 The BFF supplies initial/query data for these screens. After a mutation, TanStack Query invalidates or updates affected screen/query keys. This does not make the BFF authoritative.

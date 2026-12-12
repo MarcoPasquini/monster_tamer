@@ -101,16 +101,18 @@
 > [!danger] US-05b — Ricevere il bonus giornaliero di monete
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
-> **Come** giocatore, **voglio** ricevere un bonus giornaliero di monete ogni giorno in cui accedo al gioco, **in modo da** avere sempre risorse per curare o potenziare i miei mostri.
+> **Come** giocatore, **voglio** richiedere il bonus giornaliero dal calendario di gioco, **in modo da** avere risorse per curare o potenziare i miei mostri e un incentivo a mantenere la serie di accessi.
 >
 > ### Criteri di accettazione:
-> **Caso 1**: Accredito del bonus al primo accesso giornaliero.
+> **Caso 1**: Accredito del bonus giornaliero richiesto dal giocatore.
 >
-> **Dato che** il giocatore non ha ancora ricevuto il bonus nella giornata corrente, **quando** effettua l'accesso al gioco (o richiede il bonus giornaliero), **allora** il sistema accredita la quantità prevista di monete sul suo saldo e registra la data di riscatto.
+> **Dato che** il giocatore non ha ancora ricevuto il bonus nella giornata corrente, **quando** richiede il bonus tramite il calendario, **allora** il sistema accredita la quantità prevista di monete sul suo saldo e registra la data di riscatto.
 >
 > **Caso 2**: Prevenzione del doppio riscatto nella stessa giornata.
 >
-> **Dato che** il giocatore ha già ricevuto il bonus giornaliero nella data odierna, **quando** effettua un nuovo accesso o tenta di riscattarlo nuovamente nello stesso giorno, **allora** il sistema non accredita ulteriori monete e mantiene il saldo invariato.
+> **Dato che** il giocatore ha già ricevuto il bonus giornaliero nella data odierna, **quando** tenta di riscattarlo nuovamente nello stesso giorno, **allora** il sistema non accredita ulteriori monete e mantiene il saldo invariato.
+>
+> **Regola economica concordata:** il portafoglio iniziale ha saldo di 0 monete. Il primo giorno di una serie consecutiva accredita 100 monete; ogni giorno consecutivo successivo aumenta il premio di 25 monete. Un giorno senza riscatto azzera la serie. La data di gioco usa temporaneamente UTC; in futuro sarà ricavata dalla preferenza timezone autorevole del profilo.
 >
 > **Dipendenze**: US-02, US-03
 
@@ -238,6 +240,8 @@
 >
 > **Dato che** il mostro selezionato è in stato esausto (`KNOCKED_DOWN`, `0 HP`), **quando** il giocatore tenta di acquistarne il potenziamento di livello, **allora** il sistema rifiuta l'operazione, mantiene invariati saldo monete, livello e stato di knockdown del mostro (che deve prima essere curato con una pozione) e mostra un messaggio di errore.
 >
+> **Regola iniziale configurabile**: il primo potenziamento acquistato per ogni mostro costa 500 monete; ogni potenziamento acquistato con successo in precedenza per quello stesso mostro aumenta il prezzo successivo di 150 monete. Quindi i prezzi iniziali sono 500, 650, 800 e così via. Prezzo base e incremento sono configurazione, non costanti nel codice.
+>
 > **Dipendenze**: US-09, US-11, US-21
 
 > [!danger] US-13b — Curare un mostro della collezione tramite pozioni
@@ -248,7 +252,9 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Acquisto e applicazione immediata della pozione (anche su mostri in knockdown).
 >
-> **Dato che** un mostro nella collezione ha punti vita inferiori al massimo (compreso un mostro in stato `KNOCKED_DOWN` con `0 HP`) e il giocatore possiede monete sufficienti per il livello di pozione scelto (Livello 1, 2 o 3), **quando** acquista la pozione sulla scheda del mostro, **allora** il sistema scala il costo dal saldo monete, incrementa istantaneamente i punti vita del mostro del valore fisso associato alla pozione (senza superare la vita massima) e, se era in knockdown, lo riporta allo stato `AVAILABLE` rendendolo nuovamente selezionabile in squadra.
+> **Dato che** un mostro nella collezione ha punti vita inferiori al massimo (compreso un mostro in stato `KNOCKED_DOWN` con `0 HP`) e il giocatore possiede monete sufficienti per il livello di pozione scelto (Livello 1, 2 o 3), **quando** acquista la pozione sulla scheda del mostro, **allora** il sistema scala il prezzo configurato dal saldo monete, incrementa istantaneamente i punti vita del mostro del valore fisso configurato (senza superare la vita massima) e, se era in knockdown, lo riporta allo stato `AVAILABLE` rendendolo nuovamente selezionabile in squadra. Il prezzo è sempre quello configurato per la pozione anche quando la cura effettiva è parziale.
+>
+> **Regole iniziali configurabili:** pozione base: 100 monete e 25 HP; pozione pro: 200 monete e 50 HP; pozione ultra: 375 monete e 100 HP. Sono valori iniziali modificabili tramite configurazione, non costanti del codice.
 >
 > **Caso 2**: Monete insufficienti per la cura.
 >
@@ -436,6 +442,8 @@
 > **Caso 4**: Mostro già posseduto di livello uguale o superiore.
 > 
 > **Dato che** il giocatore possiede già quel mostro a un livello maggiore o uguale all'avversario sconfitto, **quando** vince lo scontro, **allora** riceve una ricompensa bonus in monete al posto del duplicato.
+>
+> **Regola iniziale configurabile**: `baseReward = ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`, con `coinsPerOpponentMaxHp = 1` e `thresholdIncrementPercent = 25`. Se Collection segnala un duplicato idoneo al bonus, `duplicateBonus = ceil(baseReward × duplicateBonusPercent / 100)`, con `duplicateBonusPercent = 50`. La regola e la sua versione sono salvate nel settlement, così i retry non cambiano la ricompensa dopo una modifica della configurazione.
 > 
 > **Dipendenze**: US-19
 

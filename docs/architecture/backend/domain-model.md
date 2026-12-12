@@ -225,11 +225,15 @@ The database enforces unique idempotency references such as encounter rewards an
 
 `PlayerStreak` tracks current streak and last eligible game date. `DailyBonusClaim` records the game date, streak used, amount granted and wallet transaction reference.
 
-One application use case computes the configured game date and performs claim insertion, streak update, ledger insertion and balance update atomically. `(playerId, gameDate)` uniqueness is the final concurrent-claim safeguard.
+Every new wallet starts at zero coins. The current daily-bonus rule grants 100 coins on streak day 1 and adds 25 coins for each additional consecutive day; a missed game date resets the streak. One application use case computes the configured game date and performs claim insertion, streak update, ledger insertion and balance update atomically. `(playerId, gameDate)` uniqueness is the final concurrent-claim safeguard.
+
+Until Player Profile provides a user timezone preference, Economy uses one configured IANA timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`). The status query is read-only and returns claim dates for the current month plus reward previews for today and the next game date; a calendar UI may consume it without making `GET` mutate state.
 
 ### PurchaseOperation
 
-`PurchaseOperation` is a durable orchestration record. It is not an aggregate spanning Economy and Collection. It owns Economy's view of workflow state, request fingerprint, price, idempotency key, current step, result and failure/compensation information.
+`PurchaseOperation` is a durable orchestration record. It is not an aggregate spanning Economy and Collection. For a heal it stores the authenticated player, owned-monster ID, potion tier, snapshotted price/heal amount/rule version, request fingerprint, idempotency key, status, Collection operation reference, resulting HP/balance and failure/compensation information. Collection alone decides ownership, eligibility and the resulting monster state.
+
+For a paid level upgrade, Economy tracks the number of successfully completed paid upgrades per `(playerId, ownedMonsterId)`. The initial configurable price is 500 coins and each prior successful paid upgrade of that same owned monster adds a configurable 150 coins to the next price. A durable upgrade purchase snapshots that count, price, rule version, expected Collection level, idempotency key and result. Failed or compensated operations do not advance the count; encounter-earned level changes do not affect it. Collection remains authoritative for eligibility and the actual level/stat/HP mutation.
 
 ### EncounterSettlement
 
@@ -243,6 +247,8 @@ One application use case computes the configured game date and performs claim in
 - Final event/outbox state and failure details.
 
 It coordinates services without taking ownership of their business rules. Economy calculates coin rewards; Collection decides how roster consequences are applied; History stores the resulting immutable record.
+
+The implemented victory rule is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`, with defaults `1` and `25` respectively. A `DUPLICATE_BONUS_ELIGIBLE` result adds `ceil(baseReward × duplicateBonusPercent / 100)`, defaulting to 50 percent. `EncounterRewardRule` and its version are snapshotted in the settlement so later configuration changes cannot alter retries. Defeat and flight produce zero rewards.
 
 ### DDD level
 

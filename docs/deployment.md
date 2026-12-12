@@ -3,7 +3,7 @@
 ## Pipeline behavior
 
 - **CI** runs on every push and pull request. It checks the backend with Detekt and Maven `verify`, the frontend with Biome, TypeScript, Bun tests and a production build, and the infrastructure with ShellCheck, Hadolint and Compose validation. A disposable PostgreSQL test provisions a pre-Collection/pre-Encounter volume and repeats provisioning (including password rotation) to verify upgrade safety and idempotency. A disposable full-stack smoke test also covers HTTPS, OAuth, the API gateway and the frontend.
-- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The six application images are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server pulls the commit-tagged images and recreates changed containers.
+- **CD** starts only after the CI workflow succeeds for a push to `master`. It never runs for other branches or pull requests. The seven application images are tagged with both the commit SHA and `latest` in GitHub Container Registry (GHCR), then the server provisions all service database roles/schemas, pulls the commit-tagged images and recreates changed containers.
 
 The CD workflow uses the `production` GitHub environment. Optional environment protection rules can require approval before deployment.
 
@@ -56,7 +56,7 @@ ssh monster-tamer-deploy upload < deploy.tar.gz
 rm deploy.tar.gz
 ```
 
-CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images—including per-client OAuth 2.0 `client_credentials` secrets (`collection-team-client-secret`, mounted only into `collection-team`) and their matching OpenBSD `$2a$` bcrypt hashes (`collection-team-client-secret-hash`, derived via the pure-JDK `infra/scripts/bcrypt-hash.java` helper and mounted only into `iam` alongside `infra/iam/service-clients.properties`). Generation is idempotent and runs as the deploy user. On startup and upgrade, PostgreSQL runs `infra/postgres/postgres-entrypoint.sh` -> `infra/postgres/provision-roles.sh` before reporting healthy (`iam`, `monster-catalog`, `collection-team`, and `encounter` wait on `postgres: service_healthy`), and CD also runs `provision-roles.sh` idempotently before recreating application containers. Provisioning creates any missing service role/schema (`CREATE ROLE` / `CREATE SCHEMA IF NOT EXISTS`), converges schema ownership and `search_path`, and applies rotated database passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`) on existing `postgres-data` volumes without manual SQL steps. Do not replace the JWT signing key or delete `postgres-data` while preserving accounts. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
+CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images—including per-client OAuth 2.0 `client_credentials` secrets (`collection-team-client-secret` and `economy-service-client-secret`) and their matching OpenBSD `$2a$` bcrypt hashes (`collection-team-client-secret-hash` and `economy-service-client-secret-hash`, derived via the pure-JDK `infra/scripts/bcrypt-hash.java` helper and mounted only into `iam` alongside `infra/iam/service-clients.properties`). Generation is idempotent and runs as the deploy user. On startup and upgrade, PostgreSQL runs `infra/postgres/postgres-entrypoint.sh` -> `infra/postgres/provision-roles.sh` before reporting healthy (`iam`, `monster-catalog`, `collection-team`, `encounter`, and `economy-progression` wait on `postgres: service_healthy`), and CD also runs `provision-roles.sh` idempotently before recreating application containers. Provisioning creates any missing service role/schema (`CREATE ROLE` / `CREATE SCHEMA IF NOT EXISTS`), converges schema ownership and `search_path`, and applies rotated database passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`) on existing `postgres-data` volumes without manual SQL steps. Do not replace the JWT signing key or delete `postgres-data` while preserving accounts. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
 
 To generate or repair missing files manually, run:
 
@@ -127,7 +127,7 @@ To roll back, set the image variables to the GHCR image names and `IMAGE_TAG` to
 
 ```bash
 cd /srv/public-apps/monster-tamer
-docker compose pull iam monster-catalog collection-team encounter game-bff frontend
+docker compose pull iam monster-catalog collection-team encounter economy-progression game-bff frontend
 docker compose up --detach --wait --remove-orphans
 ```
 

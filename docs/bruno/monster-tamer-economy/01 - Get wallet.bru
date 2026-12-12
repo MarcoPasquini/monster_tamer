@@ -1,0 +1,27 @@
+meta {
+  name: 01 - Get wallet
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/economy/wallet
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("wallet balance is a non-negative integer", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().balanceCoins).to.be.a("number");
+    expect(res.getBody().balanceCoins).to.be.at.least(0);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

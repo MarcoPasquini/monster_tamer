@@ -1,0 +1,45 @@
+meta {
+  name: 05 - Purchase healing potion
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/economy/purchases/heal
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+  Idempotency-Key: {{purchaseKey}}
+}
+
+body:json {
+  {
+    "ownedMonsterId": "{{ownedMonsterId}}",
+    "potionTier": "BASE"
+  }
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+script:pre-request {
+  bru.setVar("purchaseKey", bru.getVar("purchaseKey") || crypto.randomUUID());
+}
+
+tests {
+  test("potion purchase returns an authoritative healing and wallet result", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().operationId).to.be.a("string");
+    expect(res.getBody().coinsSpent).to.be.a("number");
+    expect(res.getBody().healedAmountHp).to.be.a("number");
+    expect(res.getBody().walletBalanceCoins).to.be.at.least(0);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

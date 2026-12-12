@@ -18,6 +18,7 @@ services:
       - catalog_db_password
       - collection_db_password
       - encounter_db_password
+      - economy_db_password
     healthcheck:
       test: ["CMD-SHELL", "test -f /tmp/postgres-provisioned && pg_isready -U postgres -d monster_tamer"]
       interval: 5s
@@ -83,6 +84,8 @@ services:
         target: db_password
       - iam_signing_key
       - collection_team_client_secret_hash
+      - source: economy_service_client_secret_hash
+        target: economy_service_client_secret_hash
       - source: iam_tls_keystore
         target: tls_keystore.p12
       - source: iam_tls_keystore_password
@@ -255,6 +258,79 @@ services:
       start_period: 20s
     networks: [backend]
 
+  economy-progression:
+    build:
+      context: .
+      dockerfile: backend/services/economy-progression/Dockerfile
+    image: ${ECONOMY_PROGRESSION_IMAGE:-monster-tamer/economy-progression-service}:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      iam:
+        condition: service_healthy
+      collection-team:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=economy_progression
+      QUARKUS_DATASOURCE_USERNAME: economy_progression
+      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
+      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
+      IAM_JWT_AUDIENCE: monster-tamer-api
+      ECONOMY_GAME_TIMEZONE: ${ECONOMY_GAME_TIMEZONE:-UTC}
+      ECONOMY_HEALING_RULES_VERSION: ${ECONOMY_HEALING_RULES_VERSION:-1}
+      ECONOMY_HEALING_BASE_PRICE_COINS: ${ECONOMY_HEALING_BASE_PRICE_COINS:-100}
+      ECONOMY_HEALING_BASE_HEAL_AMOUNT_HP: ${ECONOMY_HEALING_BASE_HEAL_AMOUNT_HP:-25}
+      ECONOMY_HEALING_PRO_PRICE_COINS: ${ECONOMY_HEALING_PRO_PRICE_COINS:-200}
+      ECONOMY_HEALING_PRO_HEAL_AMOUNT_HP: ${ECONOMY_HEALING_PRO_HEAL_AMOUNT_HP:-50}
+      ECONOMY_HEALING_ULTRA_PRICE_COINS: ${ECONOMY_HEALING_ULTRA_PRICE_COINS:-375}
+      ECONOMY_HEALING_ULTRA_HEAL_AMOUNT_HP: ${ECONOMY_HEALING_ULTRA_HEAL_AMOUNT_HP:-100}
+      ECONOMY_UPGRADE_RULES_VERSION: ${ECONOMY_UPGRADE_RULES_VERSION:-1}
+      ECONOMY_UPGRADE_BASE_PRICE_COINS: ${ECONOMY_UPGRADE_BASE_PRICE_COINS:-500}
+      ECONOMY_UPGRADE_PRICE_INCREMENT_COINS: ${ECONOMY_UPGRADE_PRICE_INCREMENT_COINS:-150}
+      ECONOMY_REWARD_RULES_VERSION: ${ECONOMY_REWARD_RULES_VERSION:-1}
+      ECONOMY_REWARD_COINS_PER_OPPONENT_MAX_HP: ${ECONOMY_REWARD_COINS_PER_OPPONENT_MAX_HP:-1}
+      ECONOMY_REWARD_THRESHOLD_INCREMENT_PERCENT: ${ECONOMY_REWARD_THRESHOLD_INCREMENT_PERCENT:-25}
+      ECONOMY_REWARD_DUPLICATE_BONUS_PERCENT: ${ECONOMY_REWARD_DUPLICATE_BONUS_PERCENT:-50}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5671"
+      RABBITMQ_TLS_ENABLED: "true"
+      RABBITMQ_USERNAME: monster_tamer
+      RABBITMQ_EXCHANGE: monster-tamer.events
+      IAM_INTERNAL_URL: https://iam:8443
+      COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
+      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
+      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
+    secrets:
+      - source: economy_db_password
+        target: db_password
+      - source: economy_tls_keystore
+        target: tls_keystore.p12
+      - source: economy_tls_keystore_password
+        target: tls_keystore_password
+      - source: economy_truststore
+        target: truststore.p12
+      - source: economy_truststore_password
+        target: truststore_password
+      - source: economy_service_client_secret
+        target: oidc_client_secret
+      - rabbitmq_password
+      - source: economy_tls_cert
+        target: public_cert.pem
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    networks: [backend]
+
   game-bff:
     build:
       context: .
@@ -329,6 +405,8 @@ services:
         condition: service_healthy
       encounter:
         condition: service_healthy
+      economy-progression:
+        condition: service_healthy
       game-bff:
         condition: service_healthy
       frontend:
@@ -350,6 +428,8 @@ services:
         target: collection_public_cert
       - source: encounter_tls_cert
         target: encounter_public_cert
+      - source: economy_tls_cert
+        target: economy_public_cert
       - source: bff_tls_cert
         target: bff_public_cert
     healthcheck:
@@ -385,12 +465,28 @@ secrets:
     file: .local/secrets/iam-tls-cert.pem
   catalog_db_password:
     file: .local/secrets/catalog-db-password
+  economy_db_password:
+    file: .local/secrets/economy-db-password
+  economy_service_client_secret:
+    file: .local/secrets/economy-service-client-secret
+  economy_service_client_secret_hash:
+    file: .local/secrets/economy-service-client-secret-hash
   catalog_tls_keystore:
     file: .local/secrets/catalog-tls-keystore.p12
   catalog_tls_keystore_password:
     file: .local/secrets/catalog-tls-keystore-password
   catalog_tls_cert:
     file: .local/secrets/catalog-tls-cert.pem
+  economy_tls_keystore:
+    file: .local/secrets/economy-tls-keystore.p12
+  economy_tls_keystore_password:
+    file: .local/secrets/economy-tls-keystore-password
+  economy_tls_cert:
+    file: .local/secrets/economy-tls-cert.pem
+  economy_truststore:
+    file: .local/secrets/economy-truststore.p12
+  economy_truststore_password:
+    file: .local/secrets/economy-truststore-password
   catalog_truststore:
     file: .local/secrets/catalog-truststore.p12
   catalog_truststore_password:
