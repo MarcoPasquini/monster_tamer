@@ -83,11 +83,25 @@ class HistoryPersistenceMapper(
             eventVersion = event.eventVersion
             encounterId = event.encounterId
             settlementId = event.settlementId
+            payloadHash = event.payloadHash
             correlationId = event.correlationId
             causationId = event.causationId
             processingResult = event.processingResult
             processedAt = event.processedAt
         }
+
+    fun toProcessedEventDomain(entity: ProcessedEventJpaEntity): ProcessedEvent = ProcessedEvent(
+        eventId = entity.eventId,
+        eventType = entity.eventType,
+        eventVersion = entity.eventVersion,
+        encounterId = entity.encounterId,
+        settlementId = entity.settlementId,
+        payloadHash = entity.payloadHash,
+        correlationId = entity.correlationId,
+        causationId = entity.causationId,
+        processingResult = entity.processingResult,
+        processedAt = entity.processedAt,
+    )
 
     private fun toStoredAbility(ability: AbilitySnapshot): StoredAbilityDto = StoredAbilityDto(
         id = ability.id.toString(),

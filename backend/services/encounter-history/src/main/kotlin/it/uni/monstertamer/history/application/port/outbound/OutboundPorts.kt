@@ -16,6 +16,7 @@ data class ProcessedEvent(
     val eventVersion: Int,
     val encounterId: UUID,
     val settlementId: UUID,
+    val payloadHash: String,
     val correlationId: String?,
     val causationId: String?,
     val processingResult: ProcessedEventResult,
@@ -37,12 +38,13 @@ interface EncounterHistoryRepository {
 }
 
 interface ProcessedEventRepository {
-    fun existsByEventId(eventId: UUID): Boolean
+    fun findByEventId(eventId: UUID): ProcessedEvent?
     fun record(processedEvent: ProcessedEvent)
     fun countByEncounterId(encounterId: UUID): Long
 }
 
 interface EncounterLockPort {
+    fun acquireEventLock(eventId: UUID)
     fun acquireEncounterLock(encounterId: UUID)
 }
 

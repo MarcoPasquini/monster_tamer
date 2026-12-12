@@ -209,6 +209,14 @@ class EncounterSettlementCompletedV1ContractTest {
             parser.parse(mismatchedAggregateJson)
         }
 
+        val encounterIdAsAggregateJson = TestHistoryFixtures.toSettlementEventJson(
+            command = valid,
+            extraEnvelopeFields = mapOf("aggregateId" to valid.encounterId.toString()),
+        )
+        assertThrows(InvalidIntegrationEventException::class.java) {
+            parser.parse(encounterIdAsAggregateJson)
+        }
+
         val unknownLostIdJson = TestHistoryFixtures.toSettlementEventJson(
             command = TestHistoryFixtures.defeatCommand(),
             extraPayloadFields = mapOf(

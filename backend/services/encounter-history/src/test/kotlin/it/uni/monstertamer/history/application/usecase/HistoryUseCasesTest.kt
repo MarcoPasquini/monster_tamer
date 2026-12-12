@@ -61,7 +61,7 @@ class HistoryUseCasesTest {
     private class InMemoryProcessedEventRepository : ProcessedEventRepository {
         val events = LinkedHashMap<UUID, ProcessedEvent>()
 
-        override fun existsByEventId(eventId: UUID): Boolean = eventId in events
+        override fun findByEventId(eventId: UUID): ProcessedEvent? = events[eventId]
 
         override fun record(processedEvent: ProcessedEvent) {
             events[processedEvent.eventId] = processedEvent
@@ -72,9 +72,13 @@ class HistoryUseCasesTest {
     }
 
     private class RecordingLockPort : EncounterLockPort {
-        val acquiredLocks = mutableListOf<UUID>()
+        val acquiredLocks = mutableListOf<String>()
+        override fun acquireEventLock(eventId: UUID) {
+            acquiredLocks.add("event:$eventId")
+        }
+
         override fun acquireEncounterLock(encounterId: UUID) {
-            acquiredLocks.add(encounterId)
+            acquiredLocks.add("encounter:$encounterId")
         }
     }
 
@@ -96,10 +100,11 @@ class HistoryUseCasesTest {
         assertEquals(1, historyRepo.entriesByEncounterId.size)
         assertEquals(1, processedRepo.events.size)
         assertEquals(ProcessedEventResult.RECORDED, processedRepo.events[command.eventId]?.processingResult)
-        assertEquals(listOf(command.encounterId), lockPort.acquiredLocks)
+        assertEquals(command.canonicalPayloadHash(), processedRepo.events[command.eventId]?.payloadHash)
+        assertEquals(listOf("event:${command.eventId}", "encounter:${command.encounterId}"), lockPort.acquiredLocks)
 
-        // Exact redelivery with same eventId -> DUPLICATE_EVENT, no new writes
-        val sameEventRetry = useCase.execute(command)
+        // Exact redelivery with same eventId (even with reordered team slots) -> DUPLICATE_EVENT, no new writes
+        val sameEventRetry = useCase.execute(command.copy(team = command.team.reversed()))
         assertEquals(RecordHistoryStatus.DUPLICATE_EVENT, sameEventRetry.status)
         assertEquals(first.entry?.id, sameEventRetry.entry?.id)
         assertEquals(1, historyRepo.entriesByEncounterId.size)
@@ -147,7 +152,59 @@ class HistoryUseCasesTest {
         assertThrows(InvalidIntegrationEventException::class.java) {
             useCase.execute(invalidFlight)
         }
-        assertFalse(processedRepo.existsByEventId(invalidFlight.eventId))
+        assertEquals(null, processedRepo.findByEventId(invalidFlight.eventId))
+    }
+
+    @Test
+    fun `rejects eventId reuse with different encounterId settlementId or payload content without mutating existing entry`() {
+        val historyRepo = InMemoryHistoryRepository()
+        val processedRepo = InMemoryProcessedEventRepository()
+        val useCase = RecordEncounterHistoryUseCase(
+            historyRepo,
+            processedRepo,
+            RecordingLockPort(),
+            FixedClock(Instant.parse("2026-12-10T10:05:00Z")),
+        )
+
+        val original = TestHistoryFixtures.victoryAcquiredCommand()
+        val recorded = useCase.execute(original)
+        assertEquals(RecordHistoryStatus.RECORDED, recorded.status)
+
+        // 1. Exact equivalent repetition -> DUPLICATE_EVENT
+        val exactRepeat = useCase.execute(original)
+        assertEquals(RecordHistoryStatus.DUPLICATE_EVENT, exactRepeat.status)
+        assertEquals(recorded.entry, exactRepeat.entry)
+
+        // 2. Same eventId + different encounterId -> InvalidIntegrationEventException
+        val differentEncounter = TestHistoryFixtures.victoryAcquiredCommand(
+            eventId = original.eventId,
+            playerId = original.playerId,
+        )
+        assertThrows(InvalidIntegrationEventException::class.java) {
+            useCase.execute(differentEncounter)
+        }
+        assertEquals(null, historyRepo.findByEncounterId(differentEncounter.encounterId))
+
+        // 3. Same eventId + same encounterId + different settlementId -> InvalidIntegrationEventException
+        val differentSettlement = original.copy(settlementId = UUID.randomUUID())
+        assertThrows(InvalidIntegrationEventException::class.java) {
+            useCase.execute(differentSettlement)
+        }
+
+        // 4. Same eventId + same encounterId + same settlementId + different payload content -> InvalidIntegrationEventException
+        val differentPayload = original.copy(
+            rewards = RewardSummary(totalCoins = 999, baseCoins = 999, duplicateBonusCoins = 0),
+        )
+        assertThrows(InvalidIntegrationEventException::class.java) {
+            useCase.execute(differentPayload)
+        }
+
+        // Existing history entry and processed_events record remain completely untouched
+        assertEquals(1, historyRepo.entriesByEncounterId.size)
+        assertEquals(1, processedRepo.events.size)
+        assertEquals(recorded.entry, historyRepo.findByEncounterId(original.encounterId))
+        assertEquals(120, historyRepo.findByEncounterId(original.encounterId)?.rewards?.totalCoins)
+        assertEquals(original.canonicalPayloadHash(), processedRepo.findByEventId(original.eventId)?.payloadHash)
     }
 
     @Test

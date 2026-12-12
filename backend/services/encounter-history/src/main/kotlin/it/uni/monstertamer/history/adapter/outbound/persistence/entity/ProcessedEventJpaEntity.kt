@@ -31,6 +31,9 @@ class ProcessedEventJpaEntity {
     @Column(name = "settlement_id", nullable = false, updatable = false)
     lateinit var settlementId: UUID
 
+    @Column(name = "payload_hash", nullable = false, updatable = false, length = 64)
+    lateinit var payloadHash: String
+
     @Column(name = "correlation_id", updatable = false, length = 128)
     var correlationId: String? = null
 

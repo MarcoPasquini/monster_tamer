@@ -59,7 +59,7 @@ it.uni.monstertamer.history/
 │       │   └── repository/
 │       │       ├── JpaEncounterHistoryRepository.kt       # Insert-and-read-only Panache/JPA adapter
 │       │       ├── JpaProcessedEventRepository.kt
-│       │       └── PostgresEncounterLockAdapter.kt        # pg_advisory_xact_lock per encounterId
+│       │       └── PostgresEncounterLockAdapter.kt        # Deadlock-free pg_advisory_xact_lock per (eventId, encounterId)
 │       └── time/SystemClockAdapter.kt
 └── config/HistoryConfiguration.kt
 ```
@@ -88,19 +88,20 @@ Both the domain model (`EncounterHistoryEntry`) and PostgreSQL `CHECK` constrain
 
 `RecordEncounterHistoryUseCase` runs in a single local JTA `@Transactional` boundary combining three layers of protection:
 
-1. **Per-encounter serialization**: `PostgresEncounterLockAdapter` acquires `pg_advisory_xact_lock(hashtextextended('encounter-history:<encounterId>', 0))` so concurrent duplicate deliveries for the same encounter serialize without blocking other encounters.
-2. **Event-ID + natural-key idempotency**:
-   - Repeating the same `eventId` returns `DUPLICATE_EVENT` without writing again.
-   - Delivering a distinct `eventId` for an already-recorded `encounterId` records `DUPLICATE_ENCOUNTER` in `processed_events` and returns the existing immutable entry untouched (preventing a second event ID from bypassing `encounterId` uniqueness).
-3. **Database uniqueness & atomic commit**: `encounter_history_entries` and `processed_events` commit in the same PostgreSQL transaction, backed by `uq_encounter_history_entries_encounter_id`, `uq_encounter_history_entries_settlement_id`, and `processed_events (event_id)` primary key.
+1. **Deadlock-free per-event and per-encounter serialization**: `PostgresEncounterLockAdapter` acquires PostgreSQL transaction-scoped advisory locks in a strict two-namespace order: `pg_advisory_xact_lock(1, hashtext('encounter-history:event:<eventId>'))` followed by `pg_advisory_xact_lock(2, hashtext('encounter-history:encounter:<encounterId>'))`, serializing both concurrent duplicate/conflicting `eventId` deliveries across different encounters and concurrent multi-event deliveries for the same encounter without deadlocks.
+2. **Event-ID equivalence & conflict detection + natural-key idempotency**:
+   - Repeating the same `eventId` loads the stored `ProcessedEvent` row and verifies `encounterId`, `settlementId`, `eventType`, `eventVersion`, and the canonical SHA-256 `payloadHash` (`payload_hash`).
+   - Only an equivalent repetition returns `DUPLICATE_EVENT` without writing again; reusing an `eventId` with a different `encounterId`, `settlementId`, metadata, or payload content throws `InvalidIntegrationEventException` and dead-letters to the DLQ without modifying existing history.
+   - Delivering a distinct `eventId` for an already-recorded `encounterId` records `DUPLICATE_ENCOUNTER` (with its `payload_hash`) in `processed_events` and returns the existing immutable entry untouched (preventing a second event ID from bypassing `encounterId` uniqueness).
+3. **Database uniqueness & atomic commit**: `encounter_history_entries` and `processed_events` commit in the same PostgreSQL transaction, backed by `uq_encounter_history_entries_encounter_id`, `uq_encounter_history_entries_settlement_id`, `processed_events (event_id)` primary key, and `chk_processed_events_payload_hash`.
 
-`RabbitMqSettlementListener` consumes from durable queue `history.encounter-settlement.v1` with `autoAck = false` and calls `basicAck` **only after** `RecordEncounterHistoryUseCase` commits. Poison messages (malformed JSON, wrong `eventType`, unsupported `eventVersion`, mismatched `aggregateId`, or domain-invalid combinations) are explicitly published with diagnostic headers (`x-dead-letter-reason`, `x-original-queue`, `x-original-routing-key`) to shared topic dead-letter exchange `monster-tamer.events.dlq` with routing key `history.encounter-settlement.v1.dlq` and then acknowledged (keeping `history.encounter-settlement.v1` queue arguments empty to match `economy-progression`'s declaration). Transient failures are retried up to `history.rabbitmq.max-delivery-attempts` (default `5`) using header `x-history-retry-count` before dead-lettering to `history.encounter-settlement.v1.dlq`.
+`RabbitMqSettlementListener` consumes from durable queue `history.encounter-settlement.v1` with `autoAck = false` and calls `basicAck` **only after** `RecordEncounterHistoryUseCase` commits. Both bounded retry republishing and manual dead-lettering use a dedicated RabbitMQ channel with publisher confirms (`confirmSelect()`, `mandatory = true` with return listener, and `waitForConfirms(history.rabbitmq.confirm-timeout-ms)`) **before** acknowledging the original delivery; on broker NACK, confirm timeout, unroutable return, or channel I/O error, the original delivery is NOT acknowledged and is nacked with `requeue = true`. Poison messages (malformed JSON, wrong `eventType`, unsupported `eventVersion`, mismatched `aggregateId`, conflicting `eventId` reuse, or domain-invalid combinations) are explicitly published with diagnostic headers (`x-dead-letter-reason`, `x-original-queue`, `x-original-routing-key`) to shared topic dead-letter exchange `monster-tamer.events.dlq` with routing key `history.encounter-settlement.v1.dlq` and then acknowledged (keeping `history.encounter-settlement.v1` queue arguments empty to match `economy-progression`'s declaration). Transient failures are retried up to `history.rabbitmq.max-delivery-attempts` (default `5`) using header `x-history-retry-count` before dead-lettering to `history.encounter-settlement.v1.dlq`.
 
 ### 3. `EncounterSettlementCompletedV1` Event Contract
 
 The consumer binds durable queue `history.encounter-settlement.v1` to durable topic exchange `monster-tamer.events` with routing key `encounter.settlement.completed.v1` (`eventVersion = 1`). All contract DTOs use `@JsonIgnoreProperties(ignoreUnknown = true)` so forward-compatible optional `v1` fields never break history ingestion.
 
-For seamless alignment with `economy-progression`'s `EncounterSettlementCompletedV1` outbox and `collection-team`'s `EncounterConsequencesResponse`, the parser accepts `aggregateId` matching either `settlementId` or `encounterId`, uses `payload.settledAt ?: envelope.occurredAt`, accepts `payload.reward` (or `payload.rewards`), accepts both `id` and `ownedMonsterId` on settled monster snapshots, and supports either explicit `lostMonsters` snapshots or `lostMonsterIds` (automatically resolving each lost monster's immutable snapshot from `payload.teamSnapshot` by `ownedMonsterId`).
+Following the single repository convention in [conventions.md](conventions.md) and `economy-progression`'s `EncounterSettlementCompletedV1` outbox, envelope `aggregateId` must match `payload.settlementId` (while `payload.encounterId` is the cross-service natural uniqueness key). For seamless alignment with `economy-progression` and `collection-team`'s `EncounterConsequencesResponse`, the parser uses `payload.settledAt ?: envelope.occurredAt`, accepts `payload.reward` (or `payload.rewards`), accepts both `id` and `ownedMonsterId` on settled monster snapshots, and supports either explicit `lostMonsters` snapshots or `lostMonsterIds` (automatically resolving each lost monster's immutable snapshot from `payload.teamSnapshot` by `ownedMonsterId`).
 
 Representative envelope shape (emitted by `economy-progression`):
 
@@ -151,7 +152,7 @@ Representative envelope shape (emitted by `economy-progression`):
 
 ## Database Schema & Constraints
 
-Flyway manages schema `encounter_history` via `src/main/resources/db/migration/V1__create_encounter_history_tables.sql`:
+Flyway manages schema `encounter_history` via `src/main/resources/db/migration/V1__create_encounter_history_tables.sql` and `V2__add_processed_events_payload_hash.sql`:
 
 - **`encounter_history_entries`**:
   - `uq_encounter_history_entries_encounter_id (encounter_id)` and `uq_encounter_history_entries_settlement_id (settlement_id)` enforce one immutable record per settled encounter.
@@ -159,7 +160,7 @@ Flyway manages schema `encounter_history` via `src/main/resources/db/migration/V
   - `idx_encounter_history_entries_player_completed (player_id, completed_at DESC, id DESC)` and `idx_encounter_history_entries_player_outcome_completed (player_id, outcome, completed_at DESC, id DESC)` serve paginated reverse-chronological history queries.
   - `opponent_snapshot`, `team_snapshot`, and `consequences_snapshot` use PostgreSQL `JSONB`.
 - **`processed_events`**:
-  - Primary key `event_id` plus index `idx_processed_events_encounter_id (encounter_id)` track processed event IDs and `RECORDED` vs. `DUPLICATE_ENCOUNTER` outcomes atomically with history writes.
+  - Primary key `event_id`, `payload_hash VARCHAR(64) NOT NULL` (`chk_processed_events_payload_hash`), plus index `idx_processed_events_encounter_id (encounter_id)` track processed event IDs, canonical payload fingerprints, and `RECORDED` vs. `DUPLICATE_ENCOUNTER` outcomes atomically with history writes.
 
 ## REST Endpoints
 
@@ -181,7 +182,7 @@ A Bruno collection for exercising the Traefik-routed endpoints is available unde
 ## Observability
 
 - **Health/Readiness**: `/q/health/ready` includes both PostgreSQL datasource readiness and `rabbitmq-settlement-consumer` readiness (`UP` when connected to RabbitMQ or when consumer is intentionally disabled in unit/REST profiles).
-- **Metrics (`/q/metrics`)**: Micrometer Prometheus counters `history.entries.recorded`, `history.consumer.duplicates{reason=...}`, `history.consumer.poison.messages`, `history.consumer.failures`, and `history.consumer.dead_lettered.messages{reason=...}`.
+- **Metrics (`/q/metrics`)**: Micrometer Prometheus counters `history.entries.recorded`, `history.consumer.duplicates{reason=...}`, `history.consumer.poison.messages`, `history.consumer.failures`, `history.consumer.republish.failures{path=...}`, `history.consumer.ack.failures{path=...}`, and `history.consumer.dead_lettered.messages{reason=...}`.
 - **Structured logs**: JSON console logs in production including `correlationId` and `encounterId` in MDC, excluding tokens and sensitive payloads.
 
 ## Running the Tests
@@ -198,7 +199,7 @@ Run only fast pure-Kotlin unit, contract, and ArchUnit tests (no Docker/Quarkus 
 
 ```bash
 ./mvnw -B -ntp -pl backend/services/encounter-history test \
-  -Dtest="EncounterHistoryEntryTest,HistoryUseCasesTest,EncounterSettlementCompletedV1ContractTest,EncounterHistoryArchitectureTest"
+  -Dtest="EncounterHistoryEntryTest,HistoryUseCasesTest,EncounterSettlementCompletedV1ContractTest,RabbitMqSettlementListenerConfirmTest,EncounterHistoryArchitectureTest"
 ```
 
 Run the complete multi-module backend build and verification suite:

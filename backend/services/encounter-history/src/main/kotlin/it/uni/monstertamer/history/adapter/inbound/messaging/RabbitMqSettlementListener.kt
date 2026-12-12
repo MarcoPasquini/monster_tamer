@@ -7,6 +7,8 @@ import com.rabbitmq.client.Connection
 import com.rabbitmq.client.ConnectionFactory
 import com.rabbitmq.client.DefaultConsumer
 import com.rabbitmq.client.Envelope
+import com.rabbitmq.client.Return
+import com.rabbitmq.client.ShutdownSignalException
 import io.micrometer.core.instrument.MeterRegistry
 import io.quarkus.runtime.StartupEvent
 import jakarta.annotation.PreDestroy
@@ -24,6 +26,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLContext
 
 @ApplicationScoped
@@ -58,6 +61,8 @@ class RabbitMqSettlementListener(
     private val prefetchCount: Int,
     @ConfigProperty(name = "history.rabbitmq.max-delivery-attempts", defaultValue = "5")
     private val maxDeliveryAttempts: Int,
+    @ConfigProperty(name = "history.rabbitmq.confirm-timeout-ms", defaultValue = "5000")
+    private val confirmTimeoutMs: Long,
     @ConfigProperty(name = "history.rabbitmq.connect-timeout-ms", defaultValue = "3000")
     private val connectTimeoutMs: Int,
     @ConfigProperty(name = "history.rabbitmq.retry-delay-ms", defaultValue = "2000")
@@ -160,7 +165,7 @@ class RabbitMqSettlementListener(
                     queueName,
                     false,
                     "encounter-history-settlement-consumer",
-                    createConsumer(createdChannel),
+                    createConsumer(createdChannel, createdConnection),
                 )
                 connection = createdConnection
                 channel = createdChannel
@@ -207,29 +212,43 @@ class RabbitMqSettlementListener(
         ch.queueBind(queueName, exchangeName, routingKey)
     }
 
-    private fun createConsumer(ch: Channel): DefaultConsumer = object : DefaultConsumer(ch) {
+    private fun createConsumer(ch: Channel, conn: Connection): DefaultConsumer = object : DefaultConsumer(ch) {
         override fun handleDelivery(
             consumerTag: String?,
             envelope: Envelope,
             properties: AMQP.BasicProperties?,
             body: ByteArray,
         ) {
-            val deliveryTag = envelope.deliveryTag
-            val payload = String(body, StandardCharsets.UTF_8)
-            val headerCorrelationId = extractCorrelationId(properties)
+            processDelivery(
+                consumeChannel = ch,
+                deliveryTag = envelope.deliveryTag,
+                properties = properties,
+                body = body,
+                publishChannelSupplier = { conn.createChannel() },
+            )
+        }
+    }
 
-            when (consumer.consume(payload, headerCorrelationId)) {
-                ConsumeOutcome.ACK_RECORDED,
-                ConsumeOutcome.ACK_DUPLICATE,
-                -> ch.basicAck(deliveryTag, false)
+    internal fun processDelivery(
+        consumeChannel: Channel,
+        deliveryTag: Long,
+        properties: AMQP.BasicProperties?,
+        body: ByteArray,
+        publishChannelSupplier: () -> Channel,
+    ) {
+        val payload = String(body, StandardCharsets.UTF_8)
+        val headerCorrelationId = extractCorrelationId(properties)
 
-                ConsumeOutcome.DEAD_LETTER_POISON -> {
-                    meterRegistry.counter("history.consumer.dead_lettered.messages", "reason", "poison").increment()
-                    deadLetterMessage(ch, deliveryTag, properties, body, "poison")
-                }
+        when (consumer.consume(payload, headerCorrelationId)) {
+            ConsumeOutcome.ACK_RECORDED,
+            ConsumeOutcome.ACK_DUPLICATE,
+            -> ackAfterCommit(consumeChannel, deliveryTag, "consume")
 
-                ConsumeOutcome.RETRYABLE_FAILURE -> handleRetryableFailure(ch, deliveryTag, properties, body)
-            }
+            ConsumeOutcome.DEAD_LETTER_POISON ->
+                deadLetterMessage(consumeChannel, deliveryTag, properties, body, "poison", publishChannelSupplier)
+
+            ConsumeOutcome.RETRYABLE_FAILURE ->
+                handleRetryableFailure(consumeChannel, deliveryTag, properties, body, publishChannelSupplier)
         }
     }
 
@@ -238,6 +257,7 @@ class RabbitMqSettlementListener(
         deliveryTag: Long,
         properties: AMQP.BasicProperties?,
         body: ByteArray,
+        publishChannelSupplier: () -> Channel,
     ) {
         val currentRetries = extractRetryCount(properties)
         val nextRetryCount = currentRetries + 1
@@ -248,27 +268,31 @@ class RabbitMqSettlementListener(
                 .deliveryMode(PERSISTENT_DELIVERY_MODE)
                 .headers(updatedHeaders)
                 .build()
-            try {
-                ch.basicPublish("", queueName, updatedProps, body)
-                ch.basicAck(deliveryTag, false)
+            val confirmed = republishWithConfirmAndAck(
+                consumeChannel = ch,
+                deliveryTag = deliveryTag,
+                exchange = "",
+                targetRoutingKey = queueName,
+                properties = updatedProps,
+                body = body,
+                publishChannelSupplier = publishChannelSupplier,
+                path = "retry",
+            )
+            if (confirmed) {
                 LOGGER.warnf(
-                    "Requeued settlement event for bounded retry attempt %d/%d on queue=%s",
+                    "Confirmed requeue of settlement event for bounded retry attempt %d/%d on queue=%s",
                     nextRetryCount + 1,
                     maxDeliveryAttempts,
                     queueName,
                 )
-            } catch (exception: IOException) {
-                LOGGER.errorf(exception, "Failed to republish message for bounded retry; nacking with requeue")
-                ch.basicNack(deliveryTag, false, true)
             }
         } else {
-            meterRegistry.counter("history.consumer.dead_lettered.messages", "reason", "retries_exhausted").increment()
             LOGGER.errorf(
                 "Exhausted max delivery attempts (%d) for settlement event; dead-lettering to %s",
                 maxDeliveryAttempts,
                 dlqName,
             )
-            deadLetterMessage(ch, deliveryTag, properties, body, "retries_exhausted")
+            deadLetterMessage(ch, deliveryTag, properties, body, "retries_exhausted", publishChannelSupplier)
         }
     }
 
@@ -278,6 +302,7 @@ class RabbitMqSettlementListener(
         properties: AMQP.BasicProperties?,
         body: ByteArray,
         reason: String,
+        publishChannelSupplier: () -> Channel,
     ) {
         val updatedHeaders = copyHeaders(properties)
         updatedHeaders[DEAD_LETTER_REASON_HEADER] = reason
@@ -287,12 +312,149 @@ class RabbitMqSettlementListener(
             .deliveryMode(PERSISTENT_DELIVERY_MODE)
             .headers(updatedHeaders)
             .build()
-        try {
-            ch.basicPublish(dlxExchangeName, dlqName, dlqProps, body)
-            ch.basicAck(deliveryTag, false)
+        val confirmed = republishWithConfirmAndAck(
+            consumeChannel = ch,
+            deliveryTag = deliveryTag,
+            exchange = dlxExchangeName,
+            targetRoutingKey = dlqName,
+            properties = dlqProps,
+            body = body,
+            publishChannelSupplier = publishChannelSupplier,
+            path = "dlq",
+        )
+        if (confirmed) {
+            meterRegistry.counter("history.consumer.dead_lettered.messages", "reason", reason).increment()
+        }
+    }
+
+    private fun republishWithConfirmAndAck(
+        consumeChannel: Channel,
+        deliveryTag: Long,
+        exchange: String,
+        targetRoutingKey: String,
+        properties: AMQP.BasicProperties,
+        body: ByteArray,
+        publishChannelSupplier: () -> Channel,
+        path: String,
+    ): Boolean {
+        val published = try {
+            publishAndAwaitConfirm(
+                publishChannelSupplier = publishChannelSupplier,
+                exchange = exchange,
+                targetRoutingKey = targetRoutingKey,
+                properties = properties,
+                body = body,
+            )
+            true
         } catch (exception: IOException) {
-            LOGGER.errorf(exception, "Failed to publish message to DLQ %s; nacking with requeue", dlqName)
-            ch.basicNack(deliveryTag, false, true)
+            handleRepublishFailure(consumeChannel, deliveryTag, path, exchange, targetRoutingKey, exception)
+            false
+        } catch (exception: TimeoutException) {
+            handleRepublishFailure(consumeChannel, deliveryTag, path, exchange, targetRoutingKey, exception)
+            false
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
+            handleRepublishFailure(consumeChannel, deliveryTag, path, exchange, targetRoutingKey, exception)
+            false
+        } catch (exception: ShutdownSignalException) {
+            handleRepublishFailure(consumeChannel, deliveryTag, path, exchange, targetRoutingKey, exception)
+            false
+        }
+
+        if (!published) {
+            return false
+        }
+
+        ackAfterCommit(consumeChannel, deliveryTag, path)
+        return true
+    }
+
+    private fun publishAndAwaitConfirm(
+        publishChannelSupplier: () -> Channel,
+        exchange: String,
+        targetRoutingKey: String,
+        properties: AMQP.BasicProperties,
+        body: ByteArray,
+    ) {
+        val publishChannel = publishChannelSupplier()
+        try {
+            publishChannel.confirmSelect()
+            val returnedMessage = AtomicReference<Return?>()
+            publishChannel.addReturnListener { returned ->
+                returnedMessage.compareAndSet(null, returned)
+            }
+            publishChannel.basicPublish(exchange, targetRoutingKey, true, properties, body)
+            val confirmed = publishChannel.waitForConfirms(confirmTimeoutMs)
+            returnedMessage.get()?.let { unrouted ->
+                throw IOException(
+                    "RabbitMQ returned unroutable message exchange='$exchange' routingKey='$targetRoutingKey': ${unrouted.replyText}",
+                )
+            }
+            if (!confirmed) {
+                throw IOException(
+                    "RabbitMQ negatively acknowledged publish exchange='$exchange' routingKey='$targetRoutingKey'",
+                )
+            }
+        } finally {
+            closeQuietly(publishChannel)
+        }
+    }
+
+    private fun handleRepublishFailure(
+        consumeChannel: Channel,
+        deliveryTag: Long,
+        path: String,
+        exchange: String,
+        targetRoutingKey: String,
+        exception: Exception,
+    ) {
+        meterRegistry.counter("history.consumer.republish.failures", "path", path).increment()
+        LOGGER.errorf(
+            exception,
+            "Failed to confirm RabbitMQ %s publish exchange='%s' routingKey='%s'; nacking original deliveryTag=%d with requeue",
+            path,
+            exchange,
+            targetRoutingKey,
+            deliveryTag,
+        )
+        try {
+            consumeChannel.basicNack(deliveryTag, false, true)
+        } catch (nackException: IOException) {
+            LOGGER.warnf(
+                nackException,
+                "Failed to nack deliveryTag=%d after %s republish failure; broker will requeue on channel recovery",
+                deliveryTag,
+                path,
+            )
+        } catch (nackException: ShutdownSignalException) {
+            LOGGER.warnf(
+                nackException,
+                "Channel closed while nacking deliveryTag=%d after %s republish failure; broker will requeue on recovery",
+                deliveryTag,
+                path,
+            )
+        }
+    }
+
+    private fun ackAfterCommit(consumeChannel: Channel, deliveryTag: Long, path: String) {
+        try {
+            consumeChannel.basicAck(deliveryTag, false)
+        } catch (exception: IOException) {
+            meterRegistry.counter("history.consumer.ack.failures", "path", path).increment()
+            LOGGER.warnf(
+                exception,
+                "Failed to basicAck deliveryTag=%d after %s completion; broker redelivery will be safely deduplicated",
+                deliveryTag,
+                path,
+            )
+        } catch (exception: ShutdownSignalException) {
+            meterRegistry.counter("history.consumer.ack.failures", "path", path).increment()
+            LOGGER.warnf(
+                exception,
+                "Channel closed during basicAck deliveryTag=%d after %s completion; broker redelivery will be safely deduplicated",
+                deliveryTag,
+                path,
+            )
         }
     }
 
@@ -327,6 +489,8 @@ class RabbitMqSettlementListener(
                 LOGGER.debugf(exception, "Ignored IOException while closing RabbitMQ channel")
             } catch (exception: TimeoutException) {
                 LOGGER.debugf(exception, "Ignored TimeoutException while closing RabbitMQ channel")
+            } catch (exception: ShutdownSignalException) {
+                LOGGER.debugf(exception, "Ignored ShutdownSignalException while closing RabbitMQ channel")
             }
         }
     }

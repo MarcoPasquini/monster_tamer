@@ -175,7 +175,7 @@ class EncounterHistoryMessagingTest {
 
         awaitCondition {
             QuarkusTransaction.requiringNew().call {
-                processedEventRepository.existsByEventId(duplicateEncounterEventId)
+                processedEventRepository.findByEventId(duplicateEncounterEventId) != null
             }
         }
 
@@ -254,6 +254,7 @@ class EncounterHistoryMessagingTest {
                 historyRepository = historyRepository,
                 processedEventRepository = processedEventRepository,
                 encounterLockPort = object : it.uni.monstertamer.history.application.port.outbound.EncounterLockPort {
+                    override fun acquireEventLock(eventId: UUID) = Unit
                     override fun acquireEncounterLock(encounterId: UUID) = Unit
                 },
                 clockPort = object : it.uni.monstertamer.history.application.port.outbound.ClockPort {
@@ -289,6 +290,7 @@ class EncounterHistoryMessagingTest {
             routingKey = routingKey,
             prefetchCount = 1,
             maxDeliveryAttempts = 3,
+            confirmTimeoutMs = 5000L,
             connectTimeoutMs = 3000,
             retryDelayMs = 100L,
         )
@@ -316,6 +318,31 @@ class EncounterHistoryMessagingTest {
             assertNotNull(dlqMsg, "Expected message to be routed to DLQ after exhausting maxDeliveryAttempts")
             assertEquals(3, attempts.get())
             assertEquals(2, (dlqMsg!!.props.headers[RabbitMqSettlementListener.RETRY_COUNT_HEADER] as Number).toInt())
+
+            // 3. Unroutable DLQ triggers mandatory return -> listener requeues without dropping until binding is restored
+            factory.newConnection().use { conn ->
+                conn.createChannel().use { ch ->
+                    ch.queueUnbind(customDlq, customDlx, customDlq)
+                }
+            }
+            attempts.set(0)
+            failThreshold.set(100)
+            publishTo(factory, customExchange, routingKey, """{"case":"unroutable-dlq-recovery"}""")
+
+            // Wait until consumer has attempted dead-lettering at least once while DLQ was unbound
+            awaitCondition { attempts.get() >= 4 }
+            factory.newConnection().use { conn ->
+                conn.createChannel().use { ch ->
+                    assertEquals(null, ch.basicGet(customDlq, true))
+                    ch.queueBind(customDlq, customDlx, customDlq)
+                }
+            }
+            val recoveredDlqMsg = awaitSingleFromQueue(factory, customDlq)
+            assertNotNull(recoveredDlqMsg, "Requeued message must be confirmed into DLQ once binding is restored")
+            assertEquals(
+                """{"case":"unroutable-dlq-recovery"}""",
+                String(recoveredDlqMsg!!.body, StandardCharsets.UTF_8),
+            )
         } finally {
             isolatedListener.shutdown()
             factory.newConnection().use { conn ->
@@ -327,6 +354,55 @@ class EncounterHistoryMessagingTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `conflicting eventId reuse over RabbitMQ is dead-lettered without modifying existing history`() {
+        purgeDlq()
+
+        val playerId = UUID.randomUUID()
+        val original = TestHistoryFixtures.victoryAcquiredCommand(playerId = playerId)
+        publishEvent(TestHistoryFixtures.toSettlementEventJson(original), original.correlationId)
+
+        awaitCondition {
+            QuarkusTransaction.requiringNew().call {
+                historyRepository.findByEncounterId(original.encounterId) != null
+            }
+        }
+
+        // Conflict 1: same eventId with different encounterId
+        val differentEncounter = TestHistoryFixtures.victoryAcquiredCommand(
+            eventId = original.eventId,
+            playerId = playerId,
+        )
+        // Conflict 2: same eventId + encounterId + settlementId with modified payload
+        val differentPayload = original.copy(
+            rewards = RewardSummary(totalCoins = 888, baseCoins = 888, duplicateBonusCoins = 0),
+        )
+
+        publishEvent(TestHistoryFixtures.toSettlementEventJson(differentEncounter), "corr-conflict-enc")
+        publishEvent(TestHistoryFixtures.toSettlementEventJson(differentPayload), "corr-conflict-payload")
+
+        val deadLettered = drainDlq(expectedCount = 2)
+        assertEquals(2, deadLettered.size)
+        deadLettered.forEach { msg ->
+            assertEquals(
+                "poison",
+                msg.props.headers[RabbitMqSettlementListener.DEAD_LETTER_REASON_HEADER]?.toString(),
+            )
+        }
+
+        val preserved = QuarkusTransaction.requiringNew().call {
+            historyRepository.findByEncounterId(original.encounterId)
+        }
+        assertNotNull(preserved)
+        assertEquals(120, preserved!!.rewards.totalCoins)
+        assertEquals(
+            null,
+            QuarkusTransaction.requiringNew().call {
+                historyRepository.findByEncounterId(differentEncounter.encounterId)
+            },
+        )
     }
 
     private fun publishEvent(body: String, correlationId: String?) {

@@ -13,8 +13,9 @@ class JpaProcessedEventRepository(
     private val entityManager: EntityManager,
     private val mapper: HistoryPersistenceMapper,
 ) : ProcessedEventRepository {
-    override fun existsByEventId(eventId: UUID): Boolean =
-        entityManager.find(ProcessedEventJpaEntity::class.java, eventId) != null
+    override fun findByEventId(eventId: UUID): ProcessedEvent? =
+        entityManager.find(ProcessedEventJpaEntity::class.java, eventId)
+            ?.let(mapper::toProcessedEventDomain)
 
     override fun record(processedEvent: ProcessedEvent) {
         entityManager.persist(mapper.toProcessedEventEntity(processedEvent))

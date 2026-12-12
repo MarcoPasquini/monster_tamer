@@ -488,7 +488,7 @@ object TestHistoryFixtures {
             put("eventType", command.eventType)
             put("eventVersion", command.eventVersion)
             put("occurredAt", command.occurredAt.toString())
-            put("aggregateId", command.encounterId.toString())
+            put("aggregateId", command.settlementId.toString())
             put("correlationId", command.correlationId)
             put("causationId", command.causationId)
             put("payload", payloadMap)

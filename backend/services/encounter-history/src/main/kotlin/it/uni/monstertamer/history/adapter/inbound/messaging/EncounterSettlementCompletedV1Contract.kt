@@ -178,9 +178,9 @@ class EncounterSettlementCompletedV1Parser(
 
         val settlementId = requireUuid(payload.settlementId, "payload.settlementId")
         val encounterId = requireUuid(payload.encounterId, "payload.encounterId")
-        if (aggregateId != settlementId && aggregateId != encounterId) {
+        if (aggregateId != settlementId) {
             throw InvalidIntegrationEventException(
-                "Envelope aggregateId '$aggregateId' must match payload.settlementId '$settlementId' or payload.encounterId '$encounterId'",
+                "Envelope aggregateId '$aggregateId' must match payload.settlementId '$settlementId'",
             )
         }
         val playerId = requireUuid(payload.playerId, "payload.playerId")

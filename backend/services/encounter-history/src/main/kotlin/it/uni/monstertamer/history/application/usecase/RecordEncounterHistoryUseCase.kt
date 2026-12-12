@@ -25,10 +25,17 @@ class RecordEncounterHistoryUseCase(
 ) {
     @Transactional
     fun execute(command: RecordEncounterHistoryCommand): RecordEncounterHistoryResult {
+        encounterLockPort.acquireEventLock(command.eventId)
         encounterLockPort.acquireEncounterLock(command.encounterId)
 
-        if (processedEventRepository.existsByEventId(command.eventId)) {
+        val payloadHash = command.canonicalPayloadHash()
+        val existingProcessed = processedEventRepository.findByEventId(command.eventId)
+        if (existingProcessed != null) {
+            verifyEquivalentRepetition(existingProcessed, command, payloadHash)
             val existing = historyRepository.findByEncounterId(command.encounterId)
+                ?: throw InvalidIntegrationEventException(
+                    "Processed event '${command.eventId}' references missing history entry for encounter '${command.encounterId}'",
+                )
             return RecordEncounterHistoryResult(
                 status = RecordHistoryStatus.DUPLICATE_EVENT,
                 entry = existing,
@@ -45,6 +52,7 @@ class RecordEncounterHistoryUseCase(
                     eventVersion = command.eventVersion,
                     encounterId = command.encounterId,
                     settlementId = command.settlementId,
+                    payloadHash = payloadHash,
                     correlationId = command.correlationId,
                     causationId = command.causationId,
                     processingResult = ProcessedEventResult.DUPLICATE_ENCOUNTER,
@@ -93,6 +101,7 @@ class RecordEncounterHistoryUseCase(
                 eventVersion = command.eventVersion,
                 encounterId = command.encounterId,
                 settlementId = command.settlementId,
+                payloadHash = payloadHash,
                 correlationId = command.correlationId,
                 causationId = command.causationId,
                 processingResult = ProcessedEventResult.RECORDED,
@@ -103,5 +112,33 @@ class RecordEncounterHistoryUseCase(
             status = RecordHistoryStatus.RECORDED,
             entry = saved,
         )
+    }
+
+    private fun verifyEquivalentRepetition(
+        existing: ProcessedEvent,
+        command: RecordEncounterHistoryCommand,
+        payloadHash: String,
+    ) {
+        if (existing.encounterId != command.encounterId) {
+            throw InvalidIntegrationEventException(
+                "Conflicting reuse of eventId '${command.eventId}': already recorded for encounter '${existing.encounterId}', received '${command.encounterId}'",
+            )
+        }
+        if (existing.settlementId != command.settlementId) {
+            throw InvalidIntegrationEventException(
+                "Conflicting reuse of eventId '${command.eventId}': already recorded for settlement '${existing.settlementId}', received '${command.settlementId}'",
+            )
+        }
+        if (existing.eventType != command.eventType || existing.eventVersion != command.eventVersion) {
+            throw InvalidIntegrationEventException(
+                "Conflicting reuse of eventId '${command.eventId}': event metadata mismatch " +
+                    "(recorded ${existing.eventType}/v${existing.eventVersion}, received ${command.eventType}/v${command.eventVersion})",
+            )
+        }
+        if (existing.payloadHash != payloadHash) {
+            throw InvalidIntegrationEventException(
+                "Conflicting reuse of eventId '${command.eventId}' for encounter '${command.encounterId}': payload fingerprint mismatch",
+            )
+        }
     }
 }

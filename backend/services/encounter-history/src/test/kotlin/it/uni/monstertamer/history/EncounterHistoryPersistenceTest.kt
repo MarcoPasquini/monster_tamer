@@ -3,6 +3,7 @@ package it.uni.monstertamer.history
 import io.quarkus.narayana.jta.QuarkusTransaction
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
+import it.uni.monstertamer.history.application.exception.InvalidIntegrationEventException
 import it.uni.monstertamer.history.application.port.outbound.EncounterHistoryRepository
 import it.uni.monstertamer.history.application.port.outbound.ProcessedEvent
 import it.uni.monstertamer.history.application.port.outbound.ProcessedEventRepository
@@ -11,6 +12,7 @@ import it.uni.monstertamer.history.application.result.RecordHistoryStatus
 import it.uni.monstertamer.history.application.usecase.RecordEncounterHistoryUseCase
 import it.uni.monstertamer.history.domain.model.AcquisitionOutcome
 import it.uni.monstertamer.history.domain.model.EncounterOutcome
+import it.uni.monstertamer.history.domain.model.RewardSummary
 import jakarta.inject.Inject
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceException
@@ -18,11 +20,13 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -171,6 +175,7 @@ class EncounterHistoryPersistenceTest {
     fun `processed event failure rolls back history insert atomically within local transaction`() {
         val existingEventId = UUID.randomUUID()
         val now = Instant.parse("2026-12-10T14:00:00Z")
+        val dummyHash = "a".repeat(64)
 
         QuarkusTransaction.requiringNew().run {
             processedEventRepository.record(
@@ -180,6 +185,7 @@ class EncounterHistoryPersistenceTest {
                     eventVersion = 1,
                     encounterId = UUID.randomUUID(),
                     settlementId = UUID.randomUUID(),
+                    payloadHash = dummyHash,
                     correlationId = "corr-pre",
                     causationId = null,
                     processingResult = ProcessedEventResult.RECORDED,
@@ -199,6 +205,7 @@ class EncounterHistoryPersistenceTest {
                         eventVersion = 1,
                         encounterId = entry.encounterId,
                         settlementId = entry.settlementId,
+                        payloadHash = dummyHash,
                         correlationId = "corr-fail",
                         causationId = null,
                         processingResult = ProcessedEventResult.RECORDED,
@@ -251,6 +258,132 @@ class EncounterHistoryPersistenceTest {
                 processedEventRepository.countByEncounterId(sharedEncounterId)
             }
             assertEquals(2L, processedCount)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `persists canonical payloadHash and rejects conflicting eventId reuse without altering existing entry`() {
+        val playerId = UUID.randomUUID()
+        val original = TestHistoryFixtures.victoryAcquiredCommand(playerId = playerId)
+
+        val first = recordEncounterHistoryUseCase.execute(original)
+        assertEquals(RecordHistoryStatus.RECORDED, first.status)
+
+        // Exact equivalent repetition -> DUPLICATE_EVENT
+        val repeat = recordEncounterHistoryUseCase.execute(original)
+        assertEquals(RecordHistoryStatus.DUPLICATE_EVENT, repeat.status)
+        assertEquals(first.entry?.id, repeat.entry?.id)
+
+        // Same eventId + different encounterId -> rejected
+        val differentEncounter = TestHistoryFixtures.victoryAcquiredCommand(
+            eventId = original.eventId,
+            playerId = playerId,
+        )
+        assertThrows(InvalidIntegrationEventException::class.java) {
+            recordEncounterHistoryUseCase.execute(differentEncounter)
+        }
+
+        // Same eventId + same encounterId + different settlementId -> rejected
+        assertThrows(InvalidIntegrationEventException::class.java) {
+            recordEncounterHistoryUseCase.execute(original.copy(settlementId = UUID.randomUUID()))
+        }
+
+        // Same eventId + same encounterId + same settlementId + different payload -> rejected
+        assertThrows(InvalidIntegrationEventException::class.java) {
+            recordEncounterHistoryUseCase.execute(
+                original.copy(
+                    rewards = RewardSummary(totalCoins = 777, baseCoins = 777, duplicateBonusCoins = 0),
+                ),
+            )
+        }
+
+        val persistedEntry = QuarkusTransaction.requiringNew().call {
+            historyRepository.findByEncounterId(original.encounterId)
+        }
+        assertNotNull(persistedEntry)
+        assertEquals(120, persistedEntry!!.rewards.totalCoins)
+        assertNull(
+            QuarkusTransaction.requiringNew().call {
+                historyRepository.findByEncounterId(differentEncounter.encounterId)
+            },
+        )
+        val storedProcessed = QuarkusTransaction.requiringNew().call {
+            processedEventRepository.findByEventId(original.eventId)
+        }
+        assertNotNull(storedProcessed)
+        assertEquals(original.canonicalPayloadHash(), storedProcessed!!.payloadHash)
+        assertEquals(original.encounterId, storedProcessed.encounterId)
+        assertEquals(original.settlementId, storedProcessed.settlementId)
+    }
+
+    @Test
+    fun `concurrent eventId collision across different encounters records one entry and rejects the conflicting encounter`() {
+        val playerId = UUID.randomUUID()
+        val sharedEventId = UUID.randomUUID()
+        val cmdA = TestHistoryFixtures.victoryAcquiredCommand(
+            eventId = sharedEventId,
+            playerId = playerId,
+        )
+        val cmdB = TestHistoryFixtures.flightCommand(
+            eventId = sharedEventId,
+            playerId = playerId,
+        )
+
+        val barrier = CyclicBarrier(2)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val futures = listOf(cmdA, cmdB).map { cmd ->
+                executor.submit(
+                    Callable {
+                        barrier.await(10, TimeUnit.SECONDS)
+                        recordEncounterHistoryUseCase.execute(cmd)
+                    },
+                )
+            }
+
+            val outcomes = futures.map { future ->
+                try {
+                    Result.success(future.get(15, TimeUnit.SECONDS))
+                } catch (exception: ExecutionException) {
+                    Result.failure(exception.cause ?: exception)
+                }
+            }
+
+            val successes = outcomes.mapNotNull { it.getOrNull() }
+            val failures = outcomes.mapNotNull { it.exceptionOrNull() }
+
+            assertEquals(1, successes.size, "Exactly one colliding command should succeed")
+            assertEquals(RecordHistoryStatus.RECORDED, successes.single().status)
+            assertEquals(1, failures.size, "Exactly one colliding command should fail as invalid")
+            assertTrue(
+                failures.single() is InvalidIntegrationEventException,
+                "Expected InvalidIntegrationEventException, got ${failures.single()}",
+            )
+
+            val winnerEncounterId = successes.single().entry!!.encounterId
+            val loserEncounterId = if (winnerEncounterId == cmdA.encounterId) cmdB.encounterId else cmdA.encounterId
+
+            val totalForPlayer = QuarkusTransaction.requiringNew().call {
+                historyRepository.countByPlayerId(playerId, null)
+            }
+            assertEquals(1L, totalForPlayer)
+            assertNotNull(
+                QuarkusTransaction.requiringNew().call {
+                    historyRepository.findByEncounterId(winnerEncounterId)
+                },
+            )
+            assertNull(
+                QuarkusTransaction.requiringNew().call {
+                    historyRepository.findByEncounterId(loserEncounterId)
+                },
+            )
+            val storedProcessed = QuarkusTransaction.requiringNew().call {
+                processedEventRepository.findByEventId(sharedEventId)
+            }
+            assertNotNull(storedProcessed)
+            assertEquals(winnerEncounterId, storedProcessed!!.encounterId)
         } finally {
             executor.shutdownNow()
         }
