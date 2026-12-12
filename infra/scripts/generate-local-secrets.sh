@@ -36,6 +36,9 @@ create_password "$SECRETS_DIR/collection-truststore-password"
 create_password "$SECRETS_DIR/encounter-db-password"
 create_password "$SECRETS_DIR/encounter-tls-keystore-password"
 create_password "$SECRETS_DIR/encounter-truststore-password"
+create_password "$SECRETS_DIR/history-db-password"
+create_password "$SECRETS_DIR/history-tls-keystore-password"
+create_password "$SECRETS_DIR/history-truststore-password"
 create_password "$SECRETS_DIR/rabbitmq-password"
 create_password "$SECRETS_DIR/rabbitmq-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-tls-keystore-password"
@@ -120,6 +123,7 @@ create_certificate iam iam
 create_certificate monster-catalog catalog
 create_certificate collection-team collection
 create_certificate encounter encounter
+create_certificate encounter-history history
 create_certificate rabbitmq rabbitmq
 create_certificate economy-progression economy
 create_certificate game-bff bff
@@ -139,8 +143,12 @@ import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/enc
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/encounter-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
 
+import_cert_if_missing "$SECRETS_DIR/history-truststore.p12" "$SECRETS_DIR/history-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/history-truststore.p12" "$SECRETS_DIR/history-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"
+
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter "$SECRETS_DIR/encounter-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter-history "$SECRETS_DIR/history-tls-cert.pem"
 
 chmod 0444 "$SECRETS_DIR"/*
 echo "Local secrets are ready in $SECRETS_DIR"

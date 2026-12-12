@@ -1,0 +1,36 @@
+meta {
+  name: 10 - Reject public mutation against immutable history
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/history/encounters
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "outcome": "VICTORY"
+  }
+}
+
+tests {
+  test("public POST is rejected with 405 METHOD_NOT_ALLOWED", function () {
+    expect(res.getStatus()).to.equal(405);
+    expect(res.getBody().code).to.equal("METHOD_NOT_ALLOWED");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

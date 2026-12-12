@@ -1,0 +1,26 @@
+meta {
+  name: 07 - Reject invalid history filter parameters
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/history/encounters?outcome=INVALID
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("invalid outcome filter returns 400 VALIDATION_FAILED", function () {
+    expect(res.getStatus()).to.equal(400);
+    expect(res.getBody().code).to.equal("VALIDATION_FAILED");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

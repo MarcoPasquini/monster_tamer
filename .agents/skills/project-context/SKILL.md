@@ -49,9 +49,9 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 | Catalog | Monster Catalog with seeded species/abilities/types and service-owned SVG sprites and versioned ASCII art manifests | Additional catalog behavior only as requested |
 | Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` internal-endpoint authorization | No general gameplay `common` library |
 | Game BFF | JWT verification and explicit API baseline errors | Bootstrap/preparation aggregation |
-| Gameplay services | Collection & Team, Encounter and Economy & Progression implement roster/team, battles, wallets/purchases and US-21 settlement | Player Profile and Encounter History remain unimplemented |
+| Gameplay services | Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | Player Profile remains unimplemented |
 | Frontend | React authentication SPA | Catalog, collection, team, encounter and history screens |
-| Async/cache | RabbitMQ encounter/settlement outbox workflows and durable Economy/History queues | No History consumer yet; optional Redis only with a measured need |
+| Async/cache | RabbitMQ AMQPS/TLS encounter/settlement outbox workflows and durable Economy/History consumers with DLQs | Optional Redis only with a measured need |
 
 When adding one of these capabilities, update this table, the root `AGENTS.md`, `README.md` and relevant architecture status. Never describe a planned route as working or return fabricated game state to make a UI appear complete.
 

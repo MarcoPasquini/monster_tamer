@@ -34,6 +34,8 @@ jobs:
             dockerfile: backend/services/encounter/Dockerfile
           - image: economy-progression-service
             dockerfile: backend/services/economy-progression/Dockerfile
+          - image: encounter-history-service
+            dockerfile: backend/services/encounter-history/Dockerfile
           - image: game-bff
             dockerfile: backend/game-bff/Dockerfile
           - image: frontend

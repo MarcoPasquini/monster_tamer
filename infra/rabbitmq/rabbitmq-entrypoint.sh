@@ -82,6 +82,13 @@ cat > /tmp/definitions.json <<EOF
       "durable": true,
       "auto_delete": false,
       "arguments": {}
+    },
+    {
+      "name": "history.encounter-settlement.v1.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
     }
   ],
   "bindings": [
@@ -107,6 +114,14 @@ cat > /tmp/definitions.json <<EOF
       "destination": "history.encounter-settlement.v1",
       "destination_type": "queue",
       "routing_key": "encounter.settlement.completed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "monster-tamer.events.dlq",
+      "vhost": "/",
+      "destination": "history.encounter-settlement.v1.dlq",
+      "destination_type": "queue",
+      "routing_key": "history.encounter-settlement.v1.dlq",
       "arguments": {}
     }
   ]

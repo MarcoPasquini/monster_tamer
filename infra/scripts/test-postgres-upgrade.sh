@@ -35,9 +35,10 @@ expected_secrets = {
     "collection_db_password",
     "encounter_db_password",
     "economy_db_password",
+    "history_db_password",
 }
 assert expected_secrets.issubset(pg_secrets), f"Missing postgres secrets: {expected_secrets - pg_secrets}"
-for svc in ("iam", "monster-catalog", "collection-team", "encounter", "economy-progression"):
+for svc in ("iam", "monster-catalog", "collection-team", "encounter", "economy-progression", "encounter-history"):
     dep = cfg["services"][svc].get("depends_on", {}).get("postgres", {})
     assert dep.get("condition") == "service_healthy", f"{svc} must wait for healthy postgres"
 '
@@ -51,6 +52,7 @@ secret_names=(
     collection_db_password
     encounter_db_password
     economy_db_password
+    history_db_password
 )
 for secret_name in "${secret_names[@]}"; do
     openssl rand -hex 32 > "$TEMP_DIR/secrets/$secret_name"
@@ -143,14 +145,15 @@ catalog_pw="$(cat "$TEMP_DIR/secrets/catalog_db_password")"
 collection_pw="$(cat "$TEMP_DIR/secrets/collection_db_password")"
 encounter_pw="$(cat "$TEMP_DIR/secrets/encounter_db_password")"
 economy_pw="$(cat "$TEMP_DIR/secrets/economy_db_password")"
+history_pw="$(cat "$TEMP_DIR/secrets/history_db_password")"
 
-# Initialize a persistent volume with only the roles/schemas available before Collection, Encounter & Economy.
+# Initialize a persistent volume with only the roles/schemas available before Collection, Encounter, Economy & History.
 start_postgres
 wait_for_postgres
 docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/01-create-iam.sh
 docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/02-create-monster-catalog.sh
-[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('collection_team', 'encounter', 'economy_progression')")" == "0" ]]
-[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('collection_team', 'encounter', 'economy_progression')")" == "0" ]]
+[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "0" ]]
+[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "0" ]]
 query_scalar "CREATE TABLE iam.upgrade_sentinel (marker text NOT NULL); INSERT INTO iam.upgrade_sentinel VALUES ('pre-upgrade-preserved');" >/dev/null
 docker stop "$CONTAINER_NAME" >/dev/null
 docker rm "$CONTAINER_NAME" >/dev/null
@@ -158,8 +161,8 @@ docker rm "$CONTAINER_NAME" >/dev/null
 # Reuse that volume through the current entrypoint, as an upgraded deployment does.
 start_postgres current
 wait_for_provisioning
-[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression')")" == "5" ]]
-[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression')")" == "5" ]]
+[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "6" ]]
+[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "6" ]]
 ownership_count="$(query_scalar "
 SELECT count(*)
 FROM pg_namespace n
@@ -168,9 +171,10 @@ WHERE (n.nspname = 'iam' AND r.rolname = 'iam')
    OR (n.nspname = 'monster_catalog' AND r.rolname = 'monster_catalog')
    OR (n.nspname = 'collection_team' AND r.rolname = 'collection_team')
    OR (n.nspname = 'encounter' AND r.rolname = 'encounter')
-   OR (n.nspname = 'economy_progression' AND r.rolname = 'economy_progression');
+   OR (n.nspname = 'economy_progression' AND r.rolname = 'economy_progression')
+   OR (n.nspname = 'encounter_history' AND r.rolname = 'encounter_history');
 ")"
-[[ "$ownership_count" == "5" ]] || { echo "Schema ownership check failed: expected 5, got $ownership_count" >&2; exit 1; }
+[[ "$ownership_count" == "6" ]] || { echo "Schema ownership check failed: expected 6, got $ownership_count" >&2; exit 1; }
 [[ "$(query_scalar "SELECT marker FROM iam.upgrade_sentinel;")" == "pre-upgrade-preserved" ]]
 
 assert_role_login iam "$iam_pw" iam
@@ -178,12 +182,13 @@ assert_role_login monster_catalog "$catalog_pw" monster_catalog
 assert_role_login collection_team "$collection_pw" collection_team
 assert_role_login encounter "$encounter_pw" encounter
 assert_role_login economy_progression "$economy_pw" economy_progression
-assert_no_secrets_in_logs "$admin_pw" "$iam_pw" "$catalog_pw" "$collection_pw" "$encounter_pw" "$economy_pw"
+assert_role_login encounter_history "$history_pw" encounter_history
+assert_no_secrets_in_logs "$admin_pw" "$iam_pw" "$catalog_pw" "$collection_pw" "$encounter_pw" "$economy_pw" "$history_pw"
 
 # A second administrative pass must preserve the existing installation without errors.
 docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/provision-roles.sh
-[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression')")" == "5" ]]
-[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression')")" == "5" ]]
+[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "6" ]]
+[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('iam', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "6" ]]
 [[ "$(query_scalar "SELECT marker FROM iam.upgrade_sentinel;")" == "pre-upgrade-preserved" ]]
 
 # Password rotation with special characters must converge without leaking secrets.
@@ -200,6 +205,6 @@ if docker exec --env PGPASSWORD="$collection_pw" "$CONTAINER_NAME" \
     echo "Old collection_team password still worked after password rotation!" >&2
     exit 1
 fi
-assert_no_secrets_in_logs "$admin_pw" "$iam_pw" "$catalog_pw" "$collection_pw" "$encounter_pw" "$economy_pw" "$rotated_pw"
+assert_no_secrets_in_logs "$admin_pw" "$iam_pw" "$catalog_pw" "$collection_pw" "$encounter_pw" "$economy_pw" "$history_pw" "$rotated_pw"
 
 echo "PostgreSQL existing-volume provisioning, idempotency, and password-rotation test passed"

@@ -21,6 +21,7 @@
         <module>services/collection-team</module>
         <module>services/encounter</module>
         <module>services/economy-progression</module>
+        <module>services/encounter-history</module>
         <module>game-bff</module>
     </modules>
 

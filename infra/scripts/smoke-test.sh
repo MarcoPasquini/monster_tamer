@@ -263,6 +263,15 @@ print(token)
         echo "Catalog-audience service token was not rejected with 401 on collection route (got $service_on_public_roster)" >&2
         exit 1
     }
+
+    service_on_public_history="$(curl -sS -o /dev/null -w '%{http_code}' \
+        --cacert "$CA_CERT" \
+        -H "Authorization: Bearer $service_access_token" \
+        "$BASE_URL/api/v1/history/encounters")"
+    [[ "$service_on_public_history" == "401" ]] || {
+        echo "Catalog-audience service token was not rejected with 401 on encounter-history route (got $service_on_public_history)" >&2
+        exit 1
+    }
 fi
 
 if [[ -f "$ECONOMY_CLIENT_SECRET_FILE" ]]; then
@@ -322,6 +331,32 @@ encounter_bad_id_status="$(curl -sS -o "$TEMP_DIR/encounter-bad-id.json" -w '%{h
 encounter_missing_idem_status="$(curl -sS -o "$TEMP_DIR/encounter-no-idem.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' -d '{"optionGenerationId":"11111111-1111-4111-8111-111111111111"}' "$BASE_URL/api/v1/encounters")"
 [[ "$encounter_missing_idem_status" == "400" && "$(json_field code < "$TEMP_DIR/encounter-no-idem.json")" == "MISSING_IDEMPOTENCY_KEY" ]] || {
     echo "Encounter start without Idempotency-Key did not return 400 MISSING_IDEMPOTENCY_KEY" >&2
+    exit 1
+}
+
+history_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/history/encounters")"
+[[ "$history_unauth_status" == "401" ]] || { echo "Unauthenticated history route did not return 401" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/history/encounters" > "$TEMP_DIR/history-list.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["totalCount"]==0 and d["entries"]==[] and d["hasMore"] is False' < "$TEMP_DIR/history-list.json"
+
+history_bad_id_status="$(curl -sS -o "$TEMP_DIR/history-bad-id.json" -w '%{http_code}' --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" "$BASE_URL/api/v1/history/encounters/not-a-uuid")"
+[[ "$history_bad_id_status" == "400" && "$(json_field code < "$TEMP_DIR/history-bad-id.json")" == "VALIDATION_FAILED" ]] || {
+    echo "Invalid history UUID did not return 400 VALIDATION_FAILED" >&2
+    exit 1
+}
+
+history_missing_status="$(curl -sS -o "$TEMP_DIR/history-missing.json" -w '%{http_code}' --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" "$BASE_URL/api/v1/history/encounters/11111111-1111-4111-8111-111111111111")"
+[[ "$history_missing_status" == "404" && "$(json_field code < "$TEMP_DIR/history-missing.json")" == "HISTORY_ENTRY_NOT_FOUND" ]] || {
+    echo "Missing history entry did not return 404 HISTORY_ENTRY_NOT_FOUND" >&2
+    exit 1
+}
+
+history_mutate_status="$(curl -sS -o "$TEMP_DIR/history-mutate.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' -d '{}' "$BASE_URL/api/v1/history/encounters")"
+[[ "$history_mutate_status" == "405" && "$(json_field code < "$TEMP_DIR/history-mutate.json")" == "METHOD_NOT_ALLOWED" ]] || {
+    echo "History POST mutation did not return 405 METHOD_NOT_ALLOWED" >&2
     exit 1
 }
 
@@ -497,23 +532,64 @@ with open(output_path, "w") as output:
     }, output)
 PY
 
-settlement_row="$(db_scalar "SELECT status || '|' || (base_reward_coins + duplicate_bonus_coins) FROM economy_progression.encounter_settlements WHERE encounter_id = '$(json_field encounterId < "$TEMP_DIR/gameplay.json")'")"
+settled_encounter_id="$(json_field encounterId < "$TEMP_DIR/gameplay.json")"
+settlement_row="$(db_scalar "SELECT status || '|' || (base_reward_coins + duplicate_bonus_coins) FROM economy_progression.encounter_settlements WHERE encounter_id = '$settled_encounter_id'")"
 [[ "$settlement_row" == COMPLETED\|* ]] || { echo "Encounter settlement did not complete: $settlement_row" >&2; exit 1; }
 reward_coins="${settlement_row#*|}"
 rewarded_balance="$(json_field rewardedBalance < "$TEMP_DIR/gameplay.json")"
 final_balance="$(json_field finalBalance < "$TEMP_DIR/gameplay.json")"
 [[ "$rewarded_balance" == "$((100 + reward_coins))" ]] || { echo "Wallet does not match the persisted US-21 reward" >&2; exit 1; }
 [[ "$final_balance" == "$((rewarded_balance - 600))" ]] || { echo "Purchase replay changed the final wallet balance" >&2; exit 1; }
-[[ "$(db_scalar "SELECT COUNT(*) FROM economy_progression.wallet_transactions t JOIN economy_progression.encounter_settlements s ON s.id = t.operation_reference WHERE s.encounter_id = '$(json_field encounterId < "$TEMP_DIR/gameplay.json")' AND t.transaction_type = 'ENCOUNTER_REWARD'")" == "1" ]] || {
+[[ "$(db_scalar "SELECT COUNT(*) FROM economy_progression.wallet_transactions t JOIN economy_progression.encounter_settlements s ON s.id = t.operation_reference WHERE s.encounter_id = '$settled_encounter_id' AND t.transaction_type = 'ENCOUNTER_REWARD'")" == "1" ]] || {
     echo "Encounter reward ledger entry was not written exactly once" >&2
     exit 1
 }
 for _ in $(seq 1 30); do
-    outbox_status="$(db_scalar "SELECT o.status FROM economy_progression.economy_outbox_events o JOIN economy_progression.encounter_settlements s ON s.id = o.aggregate_id WHERE s.encounter_id = '$(json_field encounterId < "$TEMP_DIR/gameplay.json")'")"
+    outbox_status="$(db_scalar "SELECT o.status FROM economy_progression.economy_outbox_events o JOIN economy_progression.encounter_settlements s ON s.id = o.aggregate_id WHERE s.encounter_id = '$settled_encounter_id'")"
     [[ "$outbox_status" == "PUBLISHED" ]] && break
     sleep 1
 done
 [[ "$outbox_status" == "PUBLISHED" ]] || { echo "Settlement outbox event was not published" >&2; exit 1; }
+
+history_recorded=0
+for _ in $(seq 1 30); do
+    curl -sS --fail-with-body --cacert "$CA_CERT" \
+        -H "Authorization: Bearer $access_token" \
+        "$BASE_URL/api/v1/history/encounters" > "$TEMP_DIR/history-after.json"
+    if python3 -c '
+import json, sys
+encounter_id = sys.argv[1]
+reward_coins = int(sys.argv[2])
+data = json.load(sys.stdin)
+if data["totalCount"] == 1:
+    entry = data["entries"][0]
+    assert entry["encounterId"] == encounter_id, entry
+    assert entry["outcome"] == "VICTORY", entry
+    assert entry["rewards"]["totalCoins"] == reward_coins, entry
+    sys.exit(0)
+sys.exit(1)
+' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/history-after.json"; then
+        history_recorded=1
+        break
+    fi
+    sleep 1
+done
+[[ "$history_recorded" == "1" ]] || { echo "Settled encounter was not recorded in Encounter History within 30s" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/history/encounters/$settled_encounter_id" > "$TEMP_DIR/history-detail.json"
+python3 -c '
+import json, sys
+encounter_id = sys.argv[1]
+reward_coins = int(sys.argv[2])
+detail = json.load(sys.stdin)
+assert detail["encounterId"] == encounter_id, detail
+assert detail["outcome"] == "VICTORY", detail
+assert detail["rewards"]["totalCoins"] == reward_coins, detail
+assert len(detail["team"]) == 3, detail
+assert detail["opponent"]["abilities"], detail
+' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/history-detail.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
@@ -534,6 +610,12 @@ encounter_scope_status="$(curl -sS -o "$TEMP_DIR/encounter-scope.json" -w '%{htt
 economy_scope_status="$(curl -sS -o "$TEMP_DIR/economy-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $readonly_token" -H "Idempotency-Key: scope-test-key" "$BASE_URL/api/v1/economy/daily-bonus/claim")"
 [[ "$economy_scope_status" == "403" && "$(json_field code < "$TEMP_DIR/economy-scope.json")" == "INSUFFICIENT_SCOPE" ]] || {
     echo "Economy POST with read-only scope did not return 403 INSUFFICIENT_SCOPE" >&2
+    exit 1
+}
+
+history_readonly_status="$(curl -sS -o "$TEMP_DIR/history-readonly.json" -w '%{http_code}' --cacert "$CA_CERT" -H "Authorization: Bearer $readonly_token" "$BASE_URL/api/v1/history/encounters")"
+[[ "$history_readonly_status" == "200" ]] || {
+    echo "History GET with read-only scope did not return 200 (got $history_readonly_status)" >&2
     exit 1
 }
 

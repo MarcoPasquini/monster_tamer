@@ -7,13 +7,14 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, PostgreSQL, RabbitMQ, T
 - **IAM** (`backend/services/iam`): account registration and login, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, and rotating user refresh tokens.
 - **Monster Catalog** (`backend/services/monster-catalog`): global catalog of monster species, elemental types, abilities, and type-effectiveness multipliers backed by Flyway-seeded PostgreSQL (`monster_catalog` schema), JWT verification, and service-owned SVG/ASCII assets.
 - **Collection & Team** (`backend/services/collection-team`): player-owned monster instances, active teams (1–3 distinct living owned monsters), starter initialization, knockdown and potion-based healing, idempotent internal purchase/encounter-consequence workflows, `monster-stats` scaling, `monster-catalog` species integration, Flyway PostgreSQL (`collection_team` schema), and JWT/scope/ownership checks.
-- **Economy & Progression** (`backend/services/economy-progression`): zero-initialized wallets, coin ledger, explicit daily bonus claims, login streaks, calendar status, durable potion-healing and paid level-up purchase orchestration over Collection & Team, and US-21 encounter settlement. Victory rewards scale with opponent max HP and threshold; duplicate bonuses use Collection's actual outcome. Settlement consumes RabbitMQ events idempotently and publishes a final transactional outbox event for the future History service. Potion, level-up and reward rules are configurable.
+- **Economy & Progression** (`backend/services/economy-progression`): zero-initialized wallets, coin ledger, explicit daily bonus claims, login streaks, calendar status, durable potion-healing and paid level-up purchase orchestration over Collection & Team, and US-21 encounter settlement. Victory rewards scale with opponent max HP and threshold; duplicate bonuses use Collection's actual outcome. Settlement consumes RabbitMQ events idempotently and publishes `encounter.settlement.completed.v1` through a transactional outbox for Encounter History. Potion, level-up and reward rules are configurable.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
 - **Service Auth** (`backend/libs/service-auth`): reusable internal-endpoint audience, scope, and caller authorization. Quarkus OIDC client filters provide service-token acquisition and user-token propagation.
 - **Encounter** (`backend/services/encounter`): authoritative 1v1 turn-based battle engine, anti-reroll single-opponent preview, harmonic-mean opponent level scaling, persistent action log for safe reconnection, and transactional outbox publishing `encounter.completed.v1` over RabbitMQ AMQPS/TLS.
+- **Encounter History** (`backend/services/encounter-history`): immutable settled-encounter read projections consumed from `encounter.settlement.completed.v1` over RabbitMQ AMQPS/TLS with idempotent `processed_events` + unique `encounterId` persistence (`encounter_history` schema), DLQ handling, and JWT/scope/`sub`-owned reverse-chronological queries.
 - **Game BFF** (`backend/game-bff`): stateless JWT validation and API error handling. Game bootstrap/preparation aggregation will be added when its authoritative upstream services exist; valid game requests currently receive an explicit API `404`, never fabricated game state.
 - **Frontend** (`frontend`): React single-page application served by unprivileged Nginx.
-- **PostgreSQL**: persistent service-owned `iam`, `monster_catalog`, `collection_team`, `encounter`, and `economy_progression` schemas provisioned idempotently on startup via `infra/postgres/postgres-entrypoint.sh` and `infra/postgres/provision-roles.sh`.
+- **PostgreSQL**: persistent service-owned `iam`, `monster_catalog`, `collection_team`, `encounter`, `economy_progression`, and `encounter_history` schemas provisioned idempotently on startup via `infra/postgres/postgres-entrypoint.sh` and `infra/postgres/provision-roles.sh`.
 - **RabbitMQ**: durable topic event broker (`monster-tamer.events`) running in user mode with self-signed AMQPS TLS (`5671`).
 - **Traefik**: the only public entry point, with HTTPS, unchanged paths, rate/body limits, security headers, and internal health-aware routing.
 
@@ -53,9 +54,9 @@ Run the complete HTTPS OAuth smoke test:
 ./infra/scripts/smoke-test.sh
 ```
 
-It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog, Collection, Economy, and BFF access, OAuth 2.0 `client_credentials` service-token issuance and audience-isolation checks, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets. Because Player Profile is not implemented, the gameplay section seeds a roster/team fixture directly in PostgreSQL, then exercises a real encounter, reconnect and action replay, US-21 settlement, wallet/ledger/outbox assertions, healing and level-up happy paths, idempotent purchase replays, insufficient funds and full-HP rejection. History remains unimplemented.
+It performs registration, login, S256 authorization, token exchange, JWT-authenticated Catalog, Collection, Encounter, Economy, Encounter History, and BFF access, OAuth 2.0 `client_credentials` service-token issuance and audience-isolation checks, static species asset checks, refresh rotation/replay rejection, JWKS/metadata checks, and unknown-API error checks without printing secrets. Because Player Profile is not implemented, the gameplay section seeds a roster/team fixture directly in PostgreSQL, then exercises a real encounter, reconnect and action replay, US-21 settlement, wallet/ledger/outbox assertions, immutable Encounter History recording/detail checks, healing and level-up happy paths, idempotent purchase replays, insufficient funds and full-HP rejection.
 
-Test upgrading an existing pre-Collection/pre-Encounter/pre-Economy PostgreSQL volume in place (startup role/schema provisioning across all five services, idempotent rerun, and password rotation):
+Test upgrading an existing pre-Collection/pre-Encounter/pre-Economy/pre-History PostgreSQL volume in place (startup role/schema provisioning across all six services, idempotent rerun, and password rotation):
 
 ```bash
 ./infra/scripts/test-postgres-upgrade.sh
@@ -116,6 +117,7 @@ Run one module:
 ./mvnw -pl backend/services/collection-team -am verify
 ./mvnw -pl backend/services/encounter verify
 ./mvnw -pl backend/services/economy-progression verify
+./mvnw -pl backend/services/encounter-history verify
 ./mvnw -pl backend/game-bff test
 ```
 
@@ -145,6 +147,7 @@ docker compose exec monster-catalog curl -fsS --cacert /run/secrets/public_cert.
 docker compose exec collection-team curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
 docker compose exec encounter curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
 docker compose exec economy-progression curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
+docker compose exec encounter-history curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
 docker compose exec game-bff curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/openapi
 ```
 
@@ -160,7 +163,8 @@ backend/
 ├── services/monster-catalog/    # Species, abilities, type effectiveness, migrations, tests
 ├── services/collection-team/    # Owned monsters, teams, knockdown/healing, internal workflows, migrations, tests
 ├── services/encounter/          # Opponent preview, battle state machine, action log, outbox
-├── services/economy-progression/ # Wallet, daily claims and progression workflows
+├── services/economy-progression/ # Wallet, daily claims, purchases, and US-21 settlement workflows
+├── services/encounter-history/   # Immutable settled-encounter projections, RabbitMQ consumer, REST queries
 └── game-bff/                    # Stateless edge security and API baseline
 infra/
 ├── iam/                   # Registered OAuth 2.0 service-client configuration (bcrypt hashes from secrets)
