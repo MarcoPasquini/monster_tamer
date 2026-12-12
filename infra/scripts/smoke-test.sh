@@ -381,9 +381,9 @@ INSERT INTO collection_team.owned_monsters
 VALUES
     ('$heal_monster_id', '$player_id', '51111111-1111-4111-8111-000000000001', 10, 50, 'AVAILABLE', NOW(), NOW(), 0),
     ('$upgrade_monster_id', '$player_id', '51111111-1111-4111-8111-000000000003', 10, 282, 'AVAILABLE', NOW(), NOW(), 0),
-    ('$battle_monster_1_id', '$player_id', '51111111-1111-4111-8111-000000000002', 100, 2218, 'AVAILABLE', NOW(), NOW(), 0),
-    ('$battle_monster_2_id', '$player_id', '51111111-1111-4111-8111-000000000009', 100, 2615, 'AVAILABLE', NOW(), NOW(), 0),
-    ('$battle_monster_3_id', '$player_id', '51111111-1111-4111-8111-000000000007', 100, 1790, 'AVAILABLE', NOW(), NOW(), 0);
+    ('$battle_monster_1_id', '$player_id', '51111111-1111-4111-8111-000000000002', 80, 1793, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_2_id', '$player_id', '51111111-1111-4111-8111-000000000009', 80, 2115, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_3_id', '$player_id', '51111111-1111-4111-8111-000000000007', 80, 1446, 'AVAILABLE', NOW(), NOW(), 0);
 INSERT INTO collection_team.teams (id, player_id, version, created_at, updated_at)
 VALUES ('$gameplay_team_id', '$player_id', 1, NOW(), NOW());
 INSERT INTO collection_team.team_slots (team_id, slot_position, player_id, owned_monster_id)
@@ -493,7 +493,9 @@ else:
 rewarded_balance = wallet["balanceCoins"]
 
 roster = call("GET", "/api/v1/roster/monsters")
-assert roster["totalCount"] in (5, 6), roster
+fainted_count = sum(1 for monster in encounter["teamMonsters"] if not monster["alive"])
+expected_min_roster = max(3, 5 - fainted_count)
+assert roster["totalCount"] in (expected_min_roster, expected_min_roster + 1), roster
 before_heal = next(monster for monster in roster["monsters"] if monster["id"] == heal_id)
 heal_key = str(uuid.uuid4())
 heal_body = {"ownedMonsterId": heal_id, "potionTier": "BASE"}
