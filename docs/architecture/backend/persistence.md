@@ -42,7 +42,7 @@ The following are logical models rather than mandatory physical table layouts. J
 
 ### Keycloak
 
-Keycloak owns and migrates its `keycloak` schema. Its database contains users, credentials, SSO sessions, clients, groups, roles and related identity metadata. Application services do not query that schema. The temporary legacy migration provider is the documented exception for read-only access to the old `iam.accounts` table during the migration window.
+Keycloak owns and migrates its `keycloak` schema. Its database contains users, credentials, SSO sessions, clients, groups, roles and related identity metadata. Application services do not query that schema.
 
 ### Player Profile
 

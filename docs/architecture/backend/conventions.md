@@ -20,7 +20,6 @@ Use the following canonical module names:
 
 | Deployable | Module directory | Maven `artifactId` | Kotlin base package | PostgreSQL schema |
 |---|---|---|---|---|
-| Legacy IAM User Storage | `backend/libs/legacy-iam-user-storage` | `legacy-iam-user-storage` | `it.uni.monstertamer.legacyiam` | Reads legacy `iam` during migration |
 | Player Profile | `backend/services/player-profile` | `player-profile-service` | `it.uni.monstertamer.profile` | `player_profile` |
 | Monster Catalog | `backend/services/monster-catalog` | `monster-catalog-service` | `it.uni.monstertamer.catalog` | `monster_catalog` |
 | Collection & Team | `backend/services/collection-team` | `collection-team-service` | `it.uni.monstertamer.collection` | `collection_team` |

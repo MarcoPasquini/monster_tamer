@@ -14,7 +14,7 @@ The canonical details are in `docs/architecture/backend/conventions.md` and `doc
 - Use the Maven wrapper (`./mvnw`), the parent-managed dependency versions and the JDK/Kotlin/Quarkus versions declared in the POMs. Do not upgrade them as a side effect of a feature.
 - Maven `groupId` is `it.uni.monstertamer`; replace generated `org.acme` code and greeting examples.
 - Use Kotlin with blocking Quarkus REST, Jackson and blocking Hibernate ORM with Panache where persistence is needed.
-- Add only dependencies used by the module. The legacy Keycloak provider must not acquire gameplay/RabbitMQ dependencies.
+- Add only dependencies used by the module.
 - Do not introduce Kotlin Serialization beside Jackson, blocking plus reactive Panache, another REST framework, Redis or RabbitMQ without an approved need.
 - `backend/libs/monster-stats` remains pure Kotlin with no Quarkus, Jakarta, Hibernate, Jackson or JDBC dependencies.
 
@@ -22,7 +22,6 @@ The canonical details are in `docs/architecture/backend/conventions.md` and `doc
 
 | Module | `artifactId` | Base package | Schema |
 | --- | --- | --- | --- |
-| `backend/libs/legacy-iam-user-storage` | `legacy-iam-user-storage` | `it.uni.monstertamer.legacyiam` | Reads legacy `iam` during migration |
 | `backend/services/player-profile` | `player-profile-service` | `it.uni.monstertamer.profile` | `player_profile` |
 | `backend/services/monster-catalog` | `monster-catalog-service` | `it.uni.monstertamer.catalog` | `monster_catalog` |
 | `backend/services/collection-team` | `collection-team-service` | `it.uni.monstertamer.collection` | `collection_team` |
@@ -151,7 +150,6 @@ Use existing JUnit 5 assertions, RestAssured, ArchUnit and Quarkus/Testcontainer
 
 ```bash
 ./mvnw -B -ntp clean verify
-./mvnw -B -ntp -pl backend/libs/legacy-iam-user-storage verify
 ./mvnw -B -ntp -pl backend/services/monster-catalog verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify
 ./mvnw -B -ntp -pl backend/libs/service-auth verify

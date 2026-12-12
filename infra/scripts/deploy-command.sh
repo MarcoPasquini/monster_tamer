@@ -44,22 +44,17 @@ case "$action" in
             keycloak-tls-cert.pem
             keycloak-tls-key.pem
             keycloak-smtp-password
-            economy-service-client-secret
             google-client-secret
             facebook-client-secret
-            iam-db-password
+            collection-team-client-secret
+            economy-service-client-secret
+            player-profile-client-secret
             profile-db-password
             profile-tls-keystore.p12
             profile-tls-keystore-password
             profile-tls-cert.pem
             profile-truststore.p12
             profile-truststore-password
-            player-profile-client-secret
-            player-profile-client-secret-hash
-            player-profile-economy-client-secret
-            player-profile-economy-client-secret-hash
-            player-profile-iam-client-secret
-            player-profile-iam-client-secret-hash
             catalog-db-password
             catalog-tls-keystore.p12
             catalog-tls-keystore-password
@@ -72,16 +67,18 @@ case "$action" in
             collection-tls-cert.pem
             collection-truststore.p12
             collection-truststore-password
-            collection-team-client-secret
-            collection-team-client-secret-hash
-            economy-service-client-secret
-            economy-service-client-secret-hash
             encounter-db-password
             encounter-tls-keystore.p12
             encounter-tls-keystore-password
             encounter-tls-cert.pem
             encounter-truststore.p12
             encounter-truststore-password
+            economy-db-password
+            economy-tls-keystore.p12
+            economy-tls-keystore-password
+            economy-tls-cert.pem
+            economy-truststore.p12
+            economy-truststore-password
             history-db-password
             history-tls-keystore.p12
             history-tls-keystore-password
@@ -91,12 +88,6 @@ case "$action" in
             rabbitmq-password
             rabbitmq-tls-cert.pem
             rabbitmq-tls-key.pem
-            economy-db-password
-            economy-tls-keystore.p12
-            economy-tls-keystore-password
-            economy-tls-cert.pem
-            economy-truststore.p12
-            economy-truststore-password
             bff-tls-keystore.p12
             bff-tls-keystore-password
             bff-tls-cert.pem

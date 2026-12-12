@@ -256,7 +256,7 @@ Run the unit, architecture, PostgreSQL persistence, REST/JWT integration, packag
 ./mvnw -B -ntp -pl backend/libs/monster-stats,backend/services/monster-catalog verify
 ```
 
-Run the entire backend multi-module suite (`monster-stats`, `service-auth`, `legacy-iam-user-storage`, `monster-catalog-service`, `encounter-service`, `game-bff`):
+Run the entire backend multi-module suite (`monster-stats`, `service-auth`, `monster-catalog-service`, `encounter-service`, `game-bff`):
 
 ```bash
 ./mvnw -B -ntp clean verify

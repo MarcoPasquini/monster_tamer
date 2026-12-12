@@ -74,34 +74,6 @@ def subject(path):
 assert subject(sys.argv[1]) == subject(sys.argv[2])
 PY
 
-legacy_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
-legacy_username="legacy$(openssl rand -hex 6)"
-docker compose exec -T postgres bash -c \
-    'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" psql -h 127.0.0.1 -U postgres -d monster_tamer -v ON_ERROR_STOP=1' <<SQL
-CREATE TABLE IF NOT EXISTS iam.accounts (
-    id UUID PRIMARY KEY,
-    normalized_username VARCHAR(32) NOT NULL UNIQUE,
-    password_hash VARCHAR(60) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL
-);
-ALTER TABLE iam.accounts OWNER TO iam;
-INSERT INTO iam.accounts (id, normalized_username, password_hash, status, created_at, updated_at)
-VALUES ('$legacy_id', '$legacy_username', '\$2a\$04\$BhKtEA52YPRokeWtS8Oe.eCJpEa0DdVVW.XWRKVUw93BfRsg54OMW', 'ACTIVE', now(), now());
-SQL
-python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
-    --base-url "$BASE_URL" \
-    --ca-cert "$CA_CERT" \
-    --redirect-uri "$REDIRECT_URI" \
-    --username "$legacy_username" \
-    --email "$legacy_username@example.test" \
-    --identifier "$legacy_username" \
-    --password "$PASSWORD" \
-    --output "$TEMP_DIR/legacy-token.json" \
-    --expected-subject "$legacy_id" \
-    --legacy
-
 bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/game/bootstrap")"

@@ -24,8 +24,6 @@ fi
 export KC_BOOTSTRAP_ADMIN_PASSWORD
 KC_DB_PASSWORD="$(read_secret /run/secrets/keycloak_db_password)"
 export KC_DB_PASSWORD
-LEGACY_IAM_DB_PASSWORD="$(read_secret /run/secrets/legacy_iam_db_password)"
-export LEGACY_IAM_DB_PASSWORD
 
 configure_keycloak() {
     local server=http://127.0.0.1:8080
