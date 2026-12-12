@@ -21,7 +21,7 @@ export const Route = createFileRoute("/catalog")({
 		}
 
 		if (context.auth.hasLocalSession()) {
-			await context.auth.beginAuthorization("/catalog");
+			await context.auth.beginAuthorization("/catalog", true);
 			return;
 		}
 		throw redirect({ to: "/login", search: { redirect: "/catalog" } });

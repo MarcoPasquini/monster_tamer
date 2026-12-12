@@ -19,6 +19,7 @@ class ServiceAuthTestProfile : QuarkusTestProfile {
         }
         return mapOf(
             "quarkus.keycloak.devservices.enabled" to "false",
+            "quarkus.log.category.\"io.quarkus.oidc.runtime.OidcProvider\".level" to "OFF",
             "quarkus.oidc.public-key" to System.getProperty("service-auth.test.public-key"),
             "quarkus.oidc.token.issuer" to "https://keycloak.test/realms/monster-tamer",
             "quarkus.oidc.token.audience" to "monster-tamer-api,collection-team-internal,other-internal",

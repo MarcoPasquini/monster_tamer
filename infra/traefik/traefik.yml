@@ -11,6 +11,7 @@ accessLog:
   fields:
     defaultMode: keep
     names:
+      RequestPath: drop
       RequestURI: drop
     headers:
       defaultMode: drop

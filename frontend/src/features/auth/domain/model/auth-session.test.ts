@@ -11,7 +11,7 @@ function encode(value: object) {
 		.replace(/=+$/g, "");
 }
 
-function token(subject: string, tokenNonce = nonce) {
+function token(subject: string, tokenNonce: string | undefined = nonce) {
 	return `${encode({ alg: "RS256" })}.${encode({ sub: subject, nonce: tokenNonce })}.signature`;
 }
 
@@ -32,6 +32,15 @@ describe("auth session", () => {
 		expect(session.accountId).toBe(accountId);
 		expect(session.expiresAt).toBe(1_900_000);
 		expect(session.scopes).toEqual(["openid", "game:read", "game:write"]);
+	});
+
+	it("accepts a refreshed ID token without a nonce", () => {
+		const session = createAuthSession({
+			...tokens(),
+			idToken: token(accountId, undefined),
+		});
+
+		expect(session.accountId).toBe(accountId);
 	});
 
 	it("rejects a token without a valid subject", () => {

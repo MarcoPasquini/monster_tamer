@@ -6,10 +6,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.keycloak.component.ComponentModel
 import org.keycloak.credential.CredentialInput
-import org.keycloak.models.KeycloakSession
 import org.keycloak.models.RealmModel
 import org.keycloak.models.SubjectCredentialManager
 import org.keycloak.models.UserModel
+import org.keycloak.models.UserProvider
 import org.keycloak.models.credential.PasswordCredentialModel
 import org.mindrot.jbcrypt.BCrypt
 import java.lang.reflect.Proxy
@@ -28,10 +28,14 @@ class LegacyIamUserStorageProviderTest {
         override fun findByUsername(username: String): LegacyIamAccount? =
             account.takeIf { it.username == username }
     }
+    private val importedUser = legacyUser()
+    private val localUsers = proxy<UserProvider> { method, _ ->
+        if (method == "addUser") importedUser else null
+    }
     private val provider = LegacyIamUserStorageProvider(
-        proxy<KeycloakSession>(),
         ComponentModel().apply { id = "legacy-iam-component" },
         store,
+        localUsers,
     )
 
     @Test
@@ -40,6 +44,7 @@ class LegacyIamUserStorageProviderTest {
 
         assertEquals(account.id.toString(), user?.id)
         assertEquals(account.username, user?.username)
+        assertEquals("legacy-iam-component", user?.federationLink)
         assertEquals(null, user?.email)
         assertTrue(user?.requiredActionsStream?.toList()?.containsAll(
             listOf(
@@ -74,6 +79,9 @@ class LegacyIamUserStorageProviderTest {
             when (method) {
                 "getId" -> account.id.toString()
                 "getUsername" -> account.username
+                "getRequiredActionsStream" -> actions.stream()
+                "getFederationLink" -> "legacy-iam-component"
+                "isEnabled" -> true
                 "credentialManager" -> credentials
                 "addRequiredAction" -> {
                     when (val action = arguments?.firstOrNull()) {
