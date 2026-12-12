@@ -49,7 +49,7 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 | Catalog | Monster Catalog with seeded species/abilities/types and service-owned SVG sprites and versioned ASCII art manifests | Additional catalog behavior only as requested |
 | Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` internal-endpoint authorization | No general gameplay `common` library |
 | Game BFF | JWT verification and explicit API baseline errors | Bootstrap/preparation aggregation |
-| Gameplay services | Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | Player Profile remains unimplemented |
+| Gameplay services | Player Profile (profiles, avatars, factions, durable initialization, US-28 friends), Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | All seven domain services implemented; BFF game aggregation and frontend gameplay screens remain planned |
 | Frontend | React authentication SPA | Catalog, collection, team, encounter and history screens |
 | Async/cache | RabbitMQ AMQPS/TLS encounter/settlement outbox workflows and durable Economy/History consumers with DLQs | Optional Redis only with a measured need |
 

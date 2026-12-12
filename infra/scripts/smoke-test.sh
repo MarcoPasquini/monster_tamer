@@ -6,6 +6,7 @@ BASE_URL="${BASE_URL:-https://localhost:8443}"
 CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
 COLLECTION_CLIENT_SECRET_FILE="${COLLECTION_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/collection-team-client-secret}"
 ECONOMY_CLIENT_SECRET_FILE="${ECONOMY_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/economy-service-client-secret}"
+PROFILE_CLIENT_SECRET_FILE="${PROFILE_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/player-profile-client-secret}"
 CLIENT_ID="monster-tamer-web"
 REDIRECT_URI="http://localhost:3000/auth/callback"
 PASSWORD="correct-horse"
@@ -272,6 +273,39 @@ print(token)
         echo "Catalog-audience service token was not rejected with 401 on encounter-history route (got $service_on_public_history)" >&2
         exit 1
     }
+
+    service_on_public_profile="$(curl -sS -o /dev/null -w '%{http_code}' \
+        --cacert "$CA_CERT" \
+        -H "Authorization: Bearer $service_access_token" \
+        "$BASE_URL/api/v1/players/me")"
+    [[ "$service_on_public_profile" == "401" ]] || {
+        echo "Catalog-audience service token was not rejected with 401 on player-profile route (got $service_on_public_profile)" >&2
+        exit 1
+    }
+fi
+
+if [[ -f "$PROFILE_CLIENT_SECRET_FILE" ]]; then
+    profile_client_secret="$(cat "$PROFILE_CLIENT_SECRET_FILE")"
+    printf 'user = "player-profile:%s"\n' "$profile_client_secret" | \
+        curl -sS --fail-with-body --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=collection:write' \
+            "$BASE_URL/oauth2/token" > "$TEMP_DIR/profile-service-token.json"
+    python3 -c '
+import base64, json, sys
+body = json.load(sys.stdin)
+assert body["token_type"] == "Bearer", body
+assert body["scope"] == "collection:write", body
+assert "refresh_token" not in body, body
+payload = body["access_token"].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(payload))
+assert claims["sub"] == "player-profile", claims
+assert claims["client_id"] == "player-profile", claims
+assert claims["aud"] in ("collection-team-internal", ["collection-team-internal"]), claims
+assert claims["scope"] == "collection:write", claims
+' < "$TEMP_DIR/profile-service-token.json"
 fi
 
 if [[ -f "$ECONOMY_CLIENT_SECRET_FILE" ]]; then
@@ -360,20 +394,182 @@ history_mutate_status="$(curl -sS -o "$TEMP_DIR/history-mutate.json" -w '%{http_
     exit 1
 }
 
+profile_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/players/me")"
+[[ "$profile_unauth_status" == "401" ]] || { echo "Unauthenticated player-profile route did not return 401" >&2; exit 1; }
+
+friends_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/friends")"
+[[ "$friends_unauth_status" == "401" ]] || { echo "Unauthenticated friends route did not return 401" >&2; exit 1; }
+
 player_id="$(python3 -c '
 import base64,json,sys
 payload=sys.argv[1].split(".")[1]
 payload += "=" * (-len(payload) % 4)
 print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
 ' "$access_token")"
+
+# Register a second player to verify cross-player ownership, real starter initialization, and US-28 friends
+USERNAME_B="smokeb$(openssl rand -hex 6)"
+register_b_status="$(curl -sS -o "$TEMP_DIR/register-b.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$USERNAME_B\",\"password\":\"$PASSWORD\"}" \
+    "$BASE_URL/api/v1/auth/register")"
+[[ "$register_b_status" == "201" ]] || { echo "Second-user registration failed with status $register_b_status" >&2; exit 1; }
+
+login_b_status="$(curl -sS -o /dev/null -w '%{http_code}' \
+    --cacert "$CA_CERT" -c "$TEMP_DIR/cookies-b" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$USERNAME_B\",\"password\":\"$PASSWORD\"}" \
+    "$BASE_URL/api/v1/auth/login")"
+[[ "$login_b_status" == "204" ]] || { echo "Second-user login failed with status $login_b_status" >&2; exit 1; }
+
+verifier_b="$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')"
+challenge_b="$(printf '%s' "$verifier_b" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=\n')"
+authorize_b_status="$(curl -sS -o /dev/null -D "$TEMP_DIR/authorize-b-headers" -w '%{http_code}' \
+    --cacert "$CA_CERT" -b "$TEMP_DIR/cookies-b" --get \
+    --data-urlencode 'response_type=code' \
+    --data-urlencode "client_id=$CLIENT_ID" \
+    --data-urlencode "redirect_uri=$REDIRECT_URI" \
+    --data-urlencode 'scope=game:read game:write' \
+    --data-urlencode 'state=smoke-state-b' \
+    --data-urlencode "code_challenge=$challenge_b" \
+    --data-urlencode 'code_challenge_method=S256' \
+    "$BASE_URL/oauth2/authorize")"
+[[ "$authorize_b_status" == "302" ]] || { echo "Second-user authorization failed with status $authorize_b_status" >&2; exit 1; }
+
+location_b="$(awk 'tolower($1) == "location:" {print $2}' "$TEMP_DIR/authorize-b-headers" | tr -d '\r')"
+read -r code_b returned_state_b < <(python3 -c 'import sys,urllib.parse as u; q=u.parse_qs(u.urlparse(sys.argv[1]).query); print(q["code"][0],q["state"][0])' "$location_b")
+[[ "$returned_state_b" == "smoke-state-b" ]] || { echo "Second-user OAuth state mismatch" >&2; exit 1; }
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=authorization_code' \
+    --data-urlencode "client_id=$CLIENT_ID" \
+    --data-urlencode "code=$code_b" \
+    --data-urlencode "redirect_uri=$REDIRECT_URI" \
+    --data-urlencode "code_verifier=$verifier_b" \
+    "$BASE_URL/oauth2/token" > "$TEMP_DIR/token-b.json"
+access_token_b="$(json_field access_token < "$TEMP_DIR/token-b.json")"
+player_b_id="$(python3 -c '
+import base64,json,sys
+payload=sys.argv[1].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
+' "$access_token_b")"
+
+python3 - "$BASE_URL" "$CA_CERT" "$access_token" "$player_id" "$access_token_b" "$player_b_id" "$USERNAME" "$USERNAME_B" <<'PY'
+import json
+import ssl
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+base_url, ca_cert, token_a, player_a, token_b, player_b, name_a, name_b = sys.argv[1:]
+context = ssl.create_default_context(cafile=ca_cert)
+
+
+def call(token, method, path, body=None, key=None, expected=(200,)):
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    if key is not None:
+        headers["Idempotency-Key"] = key
+    req = urllib.request.Request(base_url + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, context=context) as resp:
+            status = resp.status
+            raw = resp.read()
+            payload = json.loads(raw) if raw else None
+    except urllib.error.HTTPError as err:
+        status = err.code
+        raw = err.read()
+        payload = json.loads(raw) if raw else None
+    assert status in expected, f"{method} {path}: expected {expected}, got {status}: {payload}"
+    return payload
+
+
+avatars = call(token_a, "GET", "/api/v1/players/avatars")["avatars"]
+factions = call(token_a, "GET", "/api/v1/players/factions")["factions"]
+assert len(avatars) == 6 and len(factions) == 4
+
+me_before = call(token_a, "GET", "/api/v1/players/me")
+assert me_before["playerId"] == player_a and me_before["initialized"] is False and me_before["version"] == 0
+
+# Cross-player ownership check (US-05 Case 2)
+forbidden_other = call(token_a, "GET", f"/api/v1/players/{player_b}", expected=(403,))
+assert forbidden_other["code"] == "OWNERSHIP_VIOLATION"
+
+# US-04 & US-08 profile customization
+updated_a = call(
+    token_a,
+    "PATCH",
+    "/api/v1/players/me",
+    {
+        "displayName": f"Tamer_{name_a[-6:]}",
+        "avatarId": avatars[0]["id"],
+        "factionId": factions[0]["id"],
+        "timezone": "UTC",
+        "expectedVersion": 0,
+    },
+)
+assert updated_a["version"] == 1 and updated_a["faction"]["id"] == factions[0]["id"]
+
+# Invalid display name rejected; second faction selection returns 409 FACTION_ALREADY_SELECTED
+bad_name = call(token_a, "PATCH", "/api/v1/players/me", {"displayName": "<script>"}, expected=(400,))
+assert bad_name["code"] == "VALIDATION_FAILED"
+second_faction = call(token_a, "PATCH", "/api/v1/players/me", {"factionId": factions[1]["id"]}, expected=(409,))
+assert second_faction["code"] == "FACTION_ALREADY_SELECTED"
+
+# Real cross-service initialization for player B: Player Profile -> IAM client_credentials -> Collection -> Catalog & Economy
+init_key = str(uuid.uuid4())
+init_body = {
+    "starterSpeciesIds": ["51111111-1111-4111-8111-000000000001"],
+    "displayName": f"Rival_{name_b[-6:]}",
+    "avatarId": avatars[1]["id"],
+    "factionId": factions[1]["id"],
+}
+init_res = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=init_key, expected=(201,))
+assert init_res["status"] == "COMPLETED" and init_res["replayed"] is False
+assert init_res["profile"]["initialized"] is True and init_res["walletBalanceCoins"] == 0
+assert len(init_res["grantedStarters"]) == 1 and init_res["grantedStarters"][0]["speciesCode"] == "pyrokit"
+
+# Idempotent replay returns same operationId; second key returns 409 GAME_ALREADY_INITIALIZED
+init_replay = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=init_key, expected=(201,))
+assert init_replay["replayed"] is True and init_replay["operationId"] == init_res["operationId"]
+init_dup = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=str(uuid.uuid4()), expected=(409,))
+assert init_dup["code"] == "GAME_ALREADY_INITIALIZED"
+
+# Verify starter actually persisted in Collection & Team for player B
+roster_b = call(token_b, "GET", "/api/v1/roster/monsters")
+assert roster_b["totalCount"] == 1 and roster_b["monsters"][0]["speciesCode"] == "pyrokit"
+
+# US-28 friend search, request, ownership check, accept, overview, and removal
+search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(f"Rival_{name_b[-6:]}"))
+assert search["totalCount"] == 1 and search["players"][0]["player"]["playerId"] == player_b
+
+req = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_b}, expected=(201,))
+friendship_id = req["friendshipId"]
+sender_accept = call(token_a, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
+assert sender_accept["code"] == "OWNERSHIP_VIOLATION"
+
+accepted = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
+assert accepted["status"] == "ACCEPTED"
+overview_a = call(token_a, "GET", "/api/v1/friends")
+assert len(overview_a["friends"]) == 1 and overview_a["friends"][0]["otherPlayer"]["playerId"] == player_b
+call(token_a, "DELETE", f"/api/v1/friends/{player_b}", expected=(204,))
+overview_b = call(token_b, "GET", "/api/v1/friends")
+assert len(overview_b["friends"]) == 0
+PY
+
+# Seed a high-level 5-monster roster fixture for player A so the battle/settlement/history assertions remain deterministic.
 heal_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 upgrade_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 battle_monster_1_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 battle_monster_2_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 battle_monster_3_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 gameplay_team_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
-
-# Player Profile is not implemented yet; seed only the roster/team fixture, then use public APIs.
 docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
     exec -T postgres psql -U postgres -d monster_tamer -v ON_ERROR_STOP=1 <<SQL
 INSERT INTO collection_team.owned_monsters
@@ -618,6 +814,18 @@ economy_scope_status="$(curl -sS -o "$TEMP_DIR/economy-scope.json" -w '%{http_co
 history_readonly_status="$(curl -sS -o "$TEMP_DIR/history-readonly.json" -w '%{http_code}' --cacert "$CA_CERT" -H "Authorization: Bearer $readonly_token" "$BASE_URL/api/v1/history/encounters")"
 [[ "$history_readonly_status" == "200" ]] || {
     echo "History GET with read-only scope did not return 200 (got $history_readonly_status)" >&2
+    exit 1
+}
+
+profile_readonly_status="$(curl -sS -o "$TEMP_DIR/profile-readonly.json" -w '%{http_code}' --cacert "$CA_CERT" -H "Authorization: Bearer $readonly_token" "$BASE_URL/api/v1/players/me")"
+[[ "$profile_readonly_status" == "200" ]] || {
+    echo "Profile GET with read-only scope did not return 200 (got $profile_readonly_status)" >&2
+    exit 1
+}
+
+profile_scope_status="$(curl -sS -o "$TEMP_DIR/profile-scope.json" -w '%{http_code}' --cacert "$CA_CERT" -X PATCH -H "Authorization: Bearer $readonly_token" -H 'Content-Type: application/json' -d '{"displayName":"ScopeBlocked"}' "$BASE_URL/api/v1/players/me")"
+[[ "$profile_scope_status" == "403" && "$(json_field code < "$TEMP_DIR/profile-scope.json")" == "INSUFFICIENT_SCOPE" ]] || {
+    echo "Profile PATCH with read-only scope did not return 403 INSUFFICIENT_SCOPE (got $profile_scope_status)" >&2
     exit 1
 }
 

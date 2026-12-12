@@ -21,6 +21,7 @@ Read the referenced architecture document before a non-trivial change. Do not tr
 Currently implemented deployables/libraries are:
 
 - `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, refresh rotation and logout.
+- `backend/services/player-profile`: player profiles (`displayName`, seeded `avatars`, one-time seeded `factions`, IANA `timezone`), durable forward-recoverable game initialization orchestrating Collection & Team (`@OidcClientFilter`) and Economy & Progression (`@AccessToken`), and US-28 friend search/requests/friends management (`player_profile` schema) with JWT/scope/`sub` ownership enforcement.
 - `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
 - `backend/services/collection-team`: player-owned monster instances, active teams, starter initialization, knockdown and potion-based healing, and idempotent internal purchase/encounter-consequence workflows.
 - `backend/services/encounter`: locked opponent previews, authoritative 1v1 battle state/actions, and a transactional outbox publishing completion events through RabbitMQ.
@@ -32,7 +33,7 @@ Currently implemented deployables/libraries are:
 - `frontend`: React SPA with the authentication flow.
 - `infra`, `compose.yaml`: PostgreSQL, RabbitMQ, Traefik, NGINX/frontend and the current backend stack.
 
-Player Profile remains unimplemented. Collection & Team implements roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences; Encounter implements options, battle actions/reconnect, and completion outbox publication; Economy & Progression implements wallets, the coin ledger, daily bonuses, durable heal/level-up purchase orchestration and encounter settlement with a final outbox; Encounter History consumes `encounter.settlement.completed.v1` and serves immutable player-owned history queries. Redis, social sign-on and BFF game aggregation are also planned, not current behavior. Update this section when implementation status changes.
+All seven target domain services are now implemented: IAM, Player Profile (profiles, avatars, factions, durable game initialization, and US-28 friends), Monster Catalog, Collection & Team (roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences), Encounter (options, battle actions/reconnect, and completion outbox publication), Economy & Progression (wallets, coin ledger, daily bonuses, durable heal/level-up purchase orchestration, and encounter settlement with a final outbox), and Encounter History (consuming `encounter.settlement.completed.v1` and serving immutable player-owned history queries). Redis, social sign-on and BFF game aggregation remain planned, not current behavior. Update this section when implementation status changes.
 
 Do not scaffold the entire roadmap, add a service, or expose a planned endpoint merely because it appears in the architecture docs. Implement the requested slice and make unimplemented behavior explicit.
 
@@ -95,6 +96,7 @@ Run from the repository root unless noted otherwise. Select the checks that cove
 
 # Focused backend examples
 ./mvnw -B -ntp -pl backend/services/iam test
+./mvnw -B -ntp -pl backend/services/player-profile verify
 ./mvnw -B -ntp -pl backend/services/monster-catalog verify
 ./mvnw -B -ntp -pl backend/services/economy-progression verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify

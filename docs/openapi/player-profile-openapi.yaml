@@ -1,0 +1,1164 @@
+---
+openapi: 3.1.0
+info:
+  description: "Authoritative player profile, avatar, faction, durable game-initialization\
+    \ orchestration, and friend management service."
+  title: player-profile-service API
+  version: 1.0.0-SNAPSHOT
+security:
+- bearerAuth: []
+components:
+  schemas:
+    AvatarOptionResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - imageKey
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        imageKey:
+          type: string
+    AvatarsListResponse:
+      type: object
+      required:
+      - avatars
+      properties:
+        avatars:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvatarOptionResponse"
+    FactionOptionResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - description
+      - affinityElement
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        affinityElement:
+          type: string
+    FactionsListResponse:
+      type: object
+      required:
+      - factions
+      properties:
+        factions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FactionOptionResponse"
+    FriendsOverviewResponse:
+      type: object
+      required:
+      - friends
+      - receivedRequests
+      - sentRequests
+      properties:
+        friends:
+          type: array
+          items:
+            $ref: "#/components/schemas/FriendshipItemResponse"
+        receivedRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/FriendshipItemResponse"
+        sentRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/FriendshipItemResponse"
+    FriendshipItemResponse:
+      type: object
+      required:
+      - friendshipId
+      - status
+      - requesterId
+      - addresseeId
+      - otherPlayer
+      - createdAt
+      - updatedAt
+      - acceptedAt
+      properties:
+        friendshipId:
+          type: string
+        status:
+          type: string
+        requesterId:
+          type: string
+        addresseeId:
+          type: string
+        otherPlayer:
+          $ref: "#/components/schemas/PublicPlayerSummaryResponse"
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+        acceptedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    GrantedStarterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - level
+      - currentHp
+      - maxHp
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+    InitializationStatusResponse:
+      type: object
+      required:
+      - operationId
+      - playerId
+      - status
+      - initialized
+      - starterSpeciesIds
+      - starterOperationId
+      - grantedStarters
+      - walletBalanceCoins
+      - attemptCount
+      - failureCode
+      - failureReason
+      - createdAt
+      - updatedAt
+      - completedAt
+      properties:
+        operationId:
+          type:
+          - string
+          - "null"
+        playerId:
+          type: string
+        status:
+          type: string
+        initialized:
+          type: boolean
+        starterSpeciesIds:
+          type: array
+          items:
+            type: string
+        starterOperationId:
+          type:
+          - string
+          - "null"
+        grantedStarters:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrantedStarterResponse"
+        walletBalanceCoins:
+          type:
+          - integer
+          - "null"
+          format: int64
+        attemptCount:
+          type: integer
+          format: int32
+        failureCode:
+          type:
+          - string
+          - "null"
+        failureReason:
+          type:
+          - string
+          - "null"
+        createdAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        updatedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        completedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    InitializeGameRequest:
+      type: object
+      required:
+      - starterSpeciesIds
+      properties:
+        starterSpeciesIds:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
+          description: Selected starter species UUID(s) from Monster Catalog.
+        displayName:
+          type:
+          - string
+          - "null"
+          maxLength: 32
+          minLength: 3
+          description: Optional initial display name (3-32 characters).
+        avatarId:
+          type:
+          - string
+          - "null"
+          description: Optional initial avatar UUID.
+          format: uuid
+        factionId:
+          type:
+          - string
+          - "null"
+          description: Optional initial faction UUID.
+          format: uuid
+        timezone:
+          type:
+          - string
+          - "null"
+          description: Optional IANA timezone preference (defaults to UTC).
+    InitializeGameResponse:
+      type: object
+      required:
+      - operationId
+      - status
+      - replayed
+      - profile
+      - starterOperationId
+      - grantedStarters
+      - walletBalanceCoins
+      - completedAt
+      properties:
+        operationId:
+          type: string
+        status:
+          type: string
+        replayed:
+          type: boolean
+        profile:
+          $ref: "#/components/schemas/PlayerProfileResponse"
+        starterOperationId:
+          type: string
+        grantedStarters:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrantedStarterResponse"
+        walletBalanceCoins:
+          type: integer
+          format: int64
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    PlayerProfileResponse:
+      type: object
+      required:
+      - playerId
+      - displayName
+      - avatar
+      - faction
+      - timezone
+      - initialized
+      - initializationStatus
+      - initializedAt
+      - version
+      - createdAt
+      - updatedAt
+      properties:
+        playerId:
+          type: string
+        displayName:
+          type:
+          - string
+          - "null"
+        avatar:
+          anyOf:
+          - $ref: "#/components/schemas/AvatarOptionResponse"
+          - type: "null"
+        faction:
+          anyOf:
+          - $ref: "#/components/schemas/FactionOptionResponse"
+          - type: "null"
+        timezone:
+          type: string
+        initialized:
+          type: boolean
+        initializationStatus:
+          type: string
+        initializedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        updatedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    PlayerSearchItemResponse:
+      type: object
+      required:
+      - player
+      - relationshipStatus
+      - friendshipId
+      properties:
+        player:
+          $ref: "#/components/schemas/PublicPlayerSummaryResponse"
+        relationshipStatus:
+          type: string
+        friendshipId:
+          type:
+          - string
+          - "null"
+    PlayerSearchResponse:
+      type: object
+      required:
+      - query
+      - players
+      - totalCount
+      properties:
+        query:
+          type: string
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlayerSearchItemResponse"
+        totalCount:
+          type: integer
+          format: int32
+    ProblemDetails:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        fieldErrors:
+          type:
+          - object
+          - "null"
+          additionalProperties:
+            type: string
+    PublicPlayerSummaryResponse:
+      type: object
+      required:
+      - playerId
+      - displayName
+      - avatar
+      - faction
+      properties:
+        playerId:
+          type: string
+        displayName:
+          type:
+          - string
+          - "null"
+        avatar:
+          anyOf:
+          - $ref: "#/components/schemas/AvatarOptionResponse"
+          - type: "null"
+        faction:
+          anyOf:
+          - $ref: "#/components/schemas/FactionOptionResponse"
+          - type: "null"
+    SendFriendRequestDto:
+      type: object
+      required:
+      - targetPlayerId
+      properties:
+        targetPlayerId:
+          type:
+          - string
+          - "null"
+          description: Target player UUID to invite as a friend.
+          format: uuid
+    UpdateMyProfileRequest:
+      type: object
+      properties:
+        displayNamePresent:
+          type: boolean
+        avatarIdPresent:
+          type: boolean
+        factionIdPresent:
+          type: boolean
+        timezonePresent:
+          type: boolean
+        displayName:
+          type: string
+          maxLength: 32
+          minLength: 3
+          description: Updated player display name (3-32 characters). Omit to leave
+            unchanged; explicit null is rejected with 400.
+        avatarId:
+          type:
+          - string
+          - "null"
+          description: Selected avatar UUID. Omit to leave unchanged; explicit null
+            clears the avatar.
+          format: uuid
+        factionId:
+          type: string
+          description: Selected faction UUID (one-time selection per US-08). Omit
+            to leave unchanged; explicit null is rejected.
+          format: uuid
+        timezone:
+          type: string
+          description: "Valid IANA timezone identifier (e.g. UTC, Europe/Rome). Omit\
+            \ to leave unchanged; explicit null is rejected with 400."
+        expectedVersion:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Optional optimistic concurrency version obtained from GET /api/v1/players/me.
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: IAM-issued RS256 JWT access token with audience monster-tamer-api
+        and scopes game:read / game:write.
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+- name: Friends
+  description: Friend requests and active friend list management (US-28)
+- name: Player Profile
+  description: "Player profile, avatars, factions, player search, and game initialization"
+paths:
+  /api/v1/friends:
+    get:
+      summary: List friends and pending friend requests
+      description: "Returns the authenticated player's active friends, received pending\
+        \ requests, and sent pending requests separately, excluding unrelated relationships\
+        \ (US-28 Case 5)."
+      tags:
+      - Friends
+      responses:
+        "200":
+          description: Friends overview for the authenticated player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FriendsOverviewResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests:
+    post:
+      summary: Send a friend request
+      description: Creates a pending friend request from the authenticated player
+        to another existing player (US-28 Cases 2 & 7).
+      tags:
+      - Friends
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendFriendRequestDto"
+        required: true
+      responses:
+        "201":
+          description: Friend request created in PENDING status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FriendshipItemResponse"
+        "400":
+          description: Malformed request or invalid targetPlayerId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:write scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Target player does not exist (PLAYER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Players are already friends (ALREADY_FRIENDS) or a pending
+            request already exists (FRIEND_REQUEST_ALREADY_EXISTS)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Player attempted to friend themselves (CANNOT_FRIEND_SELF)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests/{friendshipId}:
+    get:
+      summary: Inspect a friend request or friendship
+      description: Returns details only if the authenticated player is one of the
+        two participants; rejects unrelated callers with 403 OWNERSHIP_VIOLATION (US-28
+        Case 8).
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Friendship or pending request details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FriendshipItemResponse"
+        "400":
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Caller is not a participant (OWNERSHIP_VIOLATION) or insufficient
+            scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Friendship not found (FRIENDSHIP_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Cancel a sent friend request
+      description: "Deletes a PENDING friend request sent by the authenticated player,\
+        \ allowing future requests. Only the sender may cancel (US-28 Cases 4 & 8)."
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Friend request cancelled
+        "400":
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Caller is not the sender (OWNERSHIP_VIOLATION) or missing game:write
+            scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Friend request not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Relationship is no longer pending (FRIEND_REQUEST_NOT_PENDING)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests/{friendshipId}/accept:
+    post:
+      summary: Accept a received friend request
+      description: Transitions a PENDING friend request to ACCEPTED. Only the addressee
+        may accept (US-28 Cases 3 & 8).
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Friend request accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FriendshipItemResponse"
+        "400":
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Caller is not the recipient (OWNERSHIP_VIOLATION) or missing
+            game:write scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Friend request not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Friend request was already accepted (FRIEND_REQUEST_ALREADY_ACCEPTED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests/{friendshipId}/decline:
+    post:
+      summary: Decline a received friend request
+      description: "Deletes a PENDING friend request without creating a friendship,\
+        \ allowing future requests. Only the addressee may decline (US-28 Cases 4\
+        \ & 8)."
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Friend request declined
+        "400":
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Caller is not the recipient (OWNERSHIP_VIOLATION) or missing
+            game:write scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Friend request not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Relationship is no longer pending (FRIEND_REQUEST_NOT_PENDING)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/friends/{friendPlayerId}:
+    delete:
+      summary: Remove an active friend
+      description: Deletes an ACCEPTED friendship between the authenticated player
+        and friendPlayerId for both players (US-28 Case 6).
+      tags:
+      - Friends
+      parameters:
+      - name: friendPlayerId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Friend removed
+        "400":
+          description: Malformed friendPlayerId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:write scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: No friendship found with that player (FRIENDSHIP_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: "Relationship is pending, not an active friendship (FRIENDSHIP_NOT_ACTIVE)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Player attempted to remove themselves (CANNOT_FRIEND_SELF)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/players/avatars:
+    get:
+      summary: List available player avatars
+      description: Returns all active seeded avatars that players can select for their
+        profile (US-04).
+      tags:
+      - Player Profile
+      responses:
+        "200":
+          description: Active avatar catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvatarsListResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/players/factions:
+    get:
+      summary: List available player factions
+      description: Returns all active seeded factions available for one-time faction
+        selection (US-08).
+      tags:
+      - Player Profile
+      responses:
+        "200":
+          description: Active faction catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FactionsListResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/players/me:
+    patch:
+      summary: Partially update the authenticated player's profile
+      description: "Updates displayName, avatarId, factionId (one-time selection per\
+        \ US-08), and/or timezone. Absent fields remain unchanged; explicit null clears\
+        \ avatarId and is rejected for displayName, factionId, and timezone."
+      tags:
+      - Player Profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMyProfileRequest"
+        required: true
+      responses:
+        "200":
+          description: Updated player profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerProfileResponse"
+        "400":
+          description: "Malformed JSON, empty PATCH, invalid display name, malformed\
+            \ UUID, or invalid timezone"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing game:write scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Faction already selected (FACTION_ALREADY_SELECTED) or optimistic
+            version mismatch (PROFILE_VERSION_CONFLICT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Selected avatar or faction does not exist or is inactive (INVALID_AVATAR
+            / INVALID_FACTION)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+    get:
+      summary: Get the authenticated player's profile
+      description: Read-only query deriving player identity strictly from the verified
+        JWT subject claim. Never mutates state or initializes gameplay.
+      tags:
+      - Player Profile
+      responses:
+        "200":
+          description: Current player profile or uninitialized default view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerProfileResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/players/me/initialization:
+    post:
+      summary: Initialize first-time gameplay for the authenticated player
+      description: Durably and idempotently orchestrates starter granting via Collection
+        & Team (client_credentials) and wallet verification via Economy & Progression
+        (user token propagation). Supports forward recovery on retries with the same
+        Idempotency-Key.
+      tags:
+      - Player Profile
+      parameters:
+      - description: Required idempotency key for game initialization
+        name: Idempotency-Key
+        required: true
+        schema:
+          maxLength: 128
+          minLength: 1
+          type:
+          - string
+          - "null"
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitializeGameRequest"
+        required: true
+      responses:
+        "201":
+          description: Game initialized (or replayed idempotently with identical Idempotency-Key
+            and payload)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InitializeGameResponse"
+        "400":
+          description: Missing Idempotency-Key or invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Missing required scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: "Already initialized (GAME_ALREADY_INITIALIZED), in progress\
+            \ (INITIALIZATION_IN_PROGRESS), faction already selected, or Idempotency-Key\
+            \ reused with different payload (IDEMPOTENCY_KEY_REUSED)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: "Unknown starter species (UNKNOWN_SPECIES), invalid avatar,\
+            \ or invalid faction"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Collection & Team or Economy & Progression temporarily unavailable
+            (safe to retry with the same Idempotency-Key)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+    get:
+      summary: Get the authenticated player's game initialization status
+      description: "Read-only query returning durable initialization progress, starter\
+        \ summary, and wallet balance."
+      tags:
+      - Player Profile
+      responses:
+        "200":
+          description: Current initialization status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InitializationStatusResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/players/search:
+    get:
+      summary: Search players by display name
+      description: Searches existing players with configured display names using case-insensitive
+        literal substring matching (US-28 Case 1). Excludes the authenticated player
+        and returns only non-sensitive public profile fields.
+      tags:
+      - Player Profile
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type:
+          - integer
+          - "null"
+          format: int32
+        required: true
+      - name: query
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+        required: true
+      responses:
+        "200":
+          description: Matching players and their relationship status with the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerSearchResponse"
+        "400":
+          description: Invalid search query or limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/players/{playerId}:
+    get:
+      summary: Get a player profile by UUID (owner only)
+      description: "Enforces strict JWT sub-based ownership (US-05 Case 2): returns\
+        \ the profile only when playerId matches the authenticated subject; returns\
+        \ 403 OWNERSHIP_VIOLATION for any other player UUID."
+      tags:
+      - Player Profile
+      parameters:
+      - name: playerId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Authenticated player's profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerProfileResponse"
+        "400":
+          description: Malformed playerId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Attempted access to another player's profile (OWNERSHIP_VIOLATION)
+            or insufficient scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+servers:
+- url: http://localhost:8080
+  description: Auto generated value
+- url: http://0.0.0.0:8080
+  description: Auto generated value

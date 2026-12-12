@@ -3,6 +3,7 @@ http:
     internal-tls:
       rootCAs:
         - /run/secrets/iam_public_cert
+        - /run/secrets/profile_public_cert
         - /run/secrets/catalog_public_cert
         - /run/secrets/collection_public_cert
         - /run/secrets/encounter_public_cert
@@ -31,6 +32,13 @@ http:
       priority: 100
       middlewares: [api-limits, security-headers]
       service: iam
+      tls: {}
+    player-profile:
+      rule: "PathPrefix(`/api/v1/players`) || PathPrefix(`/api/v1/friends`)"
+      entryPoints: [websecure]
+      priority: 90
+      middlewares: [api-rate-limit, api-limits, security-headers]
+      service: player-profile
       tls: {}
     monster-catalog:
       rule: "PathPrefix(`/api/v1/catalog`)"
@@ -95,6 +103,15 @@ http:
         serversTransport: internal-tls
         servers:
           - url: "https://iam:8443"
+        healthCheck:
+          path: /q/health/ready
+          interval: 10s
+          timeout: 3s
+    player-profile:
+      loadBalancer:
+        serversTransport: internal-tls
+        servers:
+          - url: "https://player-profile:8443"
         healthCheck:
           path: /q/health/ready
           interval: 10s

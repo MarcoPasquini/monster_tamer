@@ -15,6 +15,7 @@ services:
     secrets:
       - postgres_admin_password
       - iam_db_password
+      - profile_db_password
       - catalog_db_password
       - collection_db_password
       - encounter_db_password
@@ -87,11 +88,67 @@ services:
       - collection_team_client_secret_hash
       - source: economy_service_client_secret_hash
         target: economy_service_client_secret_hash
+      - player_profile_client_secret_hash
       - source: iam_tls_keystore
         target: tls_keystore.p12
       - source: iam_tls_keystore_password
         target: tls_keystore_password
       - source: iam_tls_cert
+        target: public_cert.pem
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    networks: [backend]
+
+  player-profile:
+    build:
+      context: .
+      dockerfile: backend/services/player-profile/Dockerfile
+    image: ${PLAYER_PROFILE_IMAGE:-monster-tamer/player-profile-service}:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      iam:
+        condition: service_healthy
+      collection-team:
+        condition: service_healthy
+      economy-progression:
+        condition: service_healthy
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/monster_tamer?currentSchema=player_profile
+      QUARKUS_DATASOURCE_USERNAME: player_profile
+      IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
+      IAM_INTERNAL_URL: https://iam:8443
+      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
+      IAM_JWT_AUDIENCE: monster-tamer-api
+      PROFILE_COLLECTION_CLIENT_ID: player-profile
+      PROFILE_COLLECTION_CLIENT_SCOPES: collection:write
+      COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
+      ECONOMY_PROGRESSION_URL: ${ECONOMY_PROGRESSION_URL:-https://economy-progression:8443}
+      QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
+      QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
+    secrets:
+      - source: profile_db_password
+        target: db_password
+      - source: player_profile_client_secret
+        target: oidc_client_secret
+      - source: profile_tls_keystore
+        target: tls_keystore.p12
+      - source: profile_tls_keystore_password
+        target: tls_keystore_password
+      - source: profile_truststore
+        target: truststore.p12
+      - source: profile_truststore_password
+        target: truststore_password
+      - source: profile_tls_cert
         target: public_cert.pem
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/public_cert.pem https://localhost:8443/q/health/ready"]
@@ -457,6 +514,8 @@ services:
     depends_on:
       iam:
         condition: service_healthy
+      player-profile:
+        condition: service_healthy
       monster-catalog:
         condition: service_healthy
       collection-team:
@@ -482,6 +541,8 @@ services:
       - traefik_tls_key
       - source: iam_tls_cert
         target: iam_public_cert
+      - source: profile_tls_cert
+        target: profile_public_cert
       - source: catalog_tls_cert
         target: catalog_public_cert
       - source: collection_tls_cert
@@ -525,6 +586,22 @@ secrets:
     file: .local/secrets/iam-tls-keystore-password
   iam_tls_cert:
     file: .local/secrets/iam-tls-cert.pem
+  profile_db_password:
+    file: .local/secrets/profile-db-password
+  profile_tls_keystore:
+    file: .local/secrets/profile-tls-keystore.p12
+  profile_tls_keystore_password:
+    file: .local/secrets/profile-tls-keystore-password
+  profile_tls_cert:
+    file: .local/secrets/profile-tls-cert.pem
+  profile_truststore:
+    file: .local/secrets/profile-truststore.p12
+  profile_truststore_password:
+    file: .local/secrets/profile-truststore-password
+  player_profile_client_secret:
+    file: .local/secrets/player-profile-client-secret
+  player_profile_client_secret_hash:
+    file: .local/secrets/player-profile-client-secret-hash
   catalog_db_password:
     file: .local/secrets/catalog-db-password
   economy_db_password:

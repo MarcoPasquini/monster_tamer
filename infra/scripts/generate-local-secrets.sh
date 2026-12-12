@@ -39,6 +39,9 @@ create_password "$SECRETS_DIR/encounter-truststore-password"
 create_password "$SECRETS_DIR/history-db-password"
 create_password "$SECRETS_DIR/history-tls-keystore-password"
 create_password "$SECRETS_DIR/history-truststore-password"
+create_password "$SECRETS_DIR/profile-db-password"
+create_password "$SECRETS_DIR/profile-tls-keystore-password"
+create_password "$SECRETS_DIR/profile-truststore-password"
 create_password "$SECRETS_DIR/rabbitmq-password"
 create_password "$SECRETS_DIR/rabbitmq-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-tls-keystore-password"
@@ -65,6 +68,17 @@ if [[ ! -f "$SECRETS_DIR/economy-service-client-secret-hash" ]]; then
         < "$SECRETS_DIR/economy-service-client-secret" \
         > "$SECRETS_DIR/economy-service-client-secret-hash"
     chmod 0444 "$SECRETS_DIR/economy-service-client-secret-hash"
+fi
+
+if [[ ! -f "$SECRETS_DIR/player-profile-client-secret" ]]; then
+    create_password "$SECRETS_DIR/player-profile-client-secret"
+    rm -f "$SECRETS_DIR/player-profile-client-secret-hash"
+fi
+if [[ ! -f "$SECRETS_DIR/player-profile-client-secret-hash" ]]; then
+    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
+        < "$SECRETS_DIR/player-profile-client-secret" \
+        > "$SECRETS_DIR/player-profile-client-secret-hash"
+    chmod 0444 "$SECRETS_DIR/player-profile-client-secret-hash"
 fi
 
 if [[ ! -f "$SECRETS_DIR/iam-signing-key.pem" ]]; then
@@ -120,6 +134,7 @@ import_cert_if_missing() {
 }
 
 create_certificate iam iam
+create_certificate player-profile profile
 create_certificate monster-catalog catalog
 create_certificate collection-team collection
 create_certificate encounter encounter
@@ -146,7 +161,12 @@ import_cert_if_missing "$SECRETS_DIR/encounter-truststore.p12" "$SECRETS_DIR/enc
 import_cert_if_missing "$SECRETS_DIR/history-truststore.p12" "$SECRETS_DIR/history-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/history-truststore.p12" "$SECRETS_DIR/history-truststore-password" rabbitmq "$SECRETS_DIR/rabbitmq-tls-cert.pem"
 
+import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profile-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profile-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profile-truststore-password" economy-progression "$SECRETS_DIR/economy-tls-cert.pem"
+
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" iam "$SECRETS_DIR/iam-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" player-profile "$SECRETS_DIR/profile-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter "$SECRETS_DIR/encounter-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter-history "$SECRETS_DIR/history-tls-cert.pem"
 

@@ -36,6 +36,11 @@ if [ -f /run/secrets/collection_team_client_secret_hash ]; then
     export COLLECTION_TEAM_SERVICE_CLIENT_SECRET_HASH
 fi
 
+if [ -f /run/secrets/player_profile_client_secret_hash ]; then
+    PLAYER_PROFILE_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/player_profile_client_secret_hash)"
+    export PLAYER_PROFILE_SERVICE_CLIENT_SECRET_HASH
+fi
+
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE=/run/secrets/tls_keystore.p12
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE_TYPE=PKCS12
 export QUARKUS_HTTP_SSL_PORT=8443

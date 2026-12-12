@@ -1,0 +1,21 @@
+meta {
+  name: 05 - Reject unauthenticated profile request
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/players/me
+  body: none
+  auth: none
+}
+
+tests {
+  test("unauthenticated request returns 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

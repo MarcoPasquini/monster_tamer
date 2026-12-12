@@ -1,0 +1,27 @@
+meta {
+  name: Monster Tamers - Player Profile
+}
+
+docs {
+  # Monster Tamers - Player Profile
+
+  ## Open with Bruno
+
+  Use **Open Collection** and select `docs/bruno/monster-tamer-profile`.
+
+  ## Prerequisites
+
+  1. Generate local secrets and start the stack:
+
+     ./infra/scripts/generate-local-secrets.sh
+     docker compose up --build -d
+
+  2. Select the **Local Docker** environment (`https://localhost:8443`).
+  3. Trust `.local/secrets/traefik-tls-cert.pem` in Bruno Preferences.
+  4. Enable **Developer Mode** (allow-listed `crypto` and `url` modules for PKCE) and automatic cookie storage.
+
+  ## Flow
+
+  Requests 01–04 obtain an authenticated IAM JWT with `game:read game:write`.
+  Requests 05–13 verify authentication, seeded avatars/factions, profile read/PATCH customization, invalid input rejection, cross-player `403 OWNERSHIP_VIOLATION`, durable game initialization & idempotent replay, and friends list / self-friend rejection.
+}
