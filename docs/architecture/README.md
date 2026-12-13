@@ -4,7 +4,7 @@
 
 This directory defines the backend and edge architecture for Monster Tamers. It covers the seven domain services, the Game BFF, Traefik, NGINX, PostgreSQL, RabbitMQ, optional Redis and the contracts connecting them.
 
-The requirements source is `../User_Stories.md`. US-01 through US-27, including US-05b and US-13b, plus US-30 are covered as described in `overview/services.md`. US-28 friend management has a reserved owner but awaits acceptance criteria. US-29 friend challenges remains outside scope.
+The requirements source is `../User_Stories.md`. US-01 through US-28, including US-05b and US-13b, plus US-30 are covered as described in `overview/services.md`. US-29 friend challenges remains outside scope.
 
 ## Folder structure
 
@@ -19,6 +19,7 @@ architecture/
 │   ├── clean-architecture.md
 │   ├── conventions.md
 │   ├── persistence.md
+│   ├── player-profile.md
 │   ├── monster-catalog.md
 │   ├── collection-team.md
 │   ├── encounter.md
@@ -65,16 +66,19 @@ architecture/
 10. **[Architecture Verification Strategy](verification/verification.md)**
    Domain, application, architecture, database, messaging, contract, gateway, BFF and end-to-end tests.
 
-11. **[Monster Catalog & Shared Stat Scaling](backend/monster-catalog.md)**
+11. **[Player Profile Service](backend/player-profile.md)**
+    Player Profile schema (`player_profile`), seeded avatars and factions, Clean Architecture layout, JWT `sub`/scope ownership enforcement, durable forward-recoverable game initialization across Collection & Team and Economy & Progression, US-28 friend management, RFC 9457 errors, and test guide.
+
+12. **[Monster Catalog & Shared Stat Scaling](backend/monster-catalog.md)**
     Monster Catalog schema, endpoints, logical `imageKey`/`asciiArtKey` to public asset URL strategy, versioned front/back ASCII animation manifests, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
 
-12. **[Collection & Team Service](backend/collection-team.md)**
+13. **[Collection & Team Service](backend/collection-team.md)**
     Collection & Team schema (`collection_team`), Clean Architecture layout, REST/internal endpoints, JWT/scope/ownership enforcement, knockdown/healing rules, Monster Catalog integration, and test guide.
 
-13. **[Encounter Service](backend/encounter.md)**
+14. **[Encounter Service](backend/encounter.md)**
     Encounter bounded context, anti-reroll opponent preview, harmonic-mean level scaling, deterministic integer combat & STAB formulas, turn state machine (`AWAITING_ACTION` / `AWAITING_FORCED_SWITCH`), PostgreSQL schema, and `EncounterCompletedV1` transactional outbox over RabbitMQ AMQPS/TLS.
 
-14. **[Encounter History Service](backend/encounter-history.md)**
+15. **[Encounter History Service](backend/encounter-history.md)**
     Immutable settled-encounter projection (`encounter_history` schema), `EncounterSettlementCompletedV1` RabbitMQ AMQPS consumer with idempotency (`processed_events` + unique `encounterId`) and DLQ, JWT `sub`/scope ownership enforcement, RFC 9457 errors, and test guide.
 
 ## Document ownership

@@ -1,0 +1,36 @@
+meta {
+  name: 09 - Reject invalid display name
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/players/me
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "displayName": "<script>alert(1)</script>"
+  }
+}
+
+tests {
+  test("invalid displayName returns 400 VALIDATION_FAILED Problem Details", function () {
+    expect(res.getStatus()).to.equal(400);
+    expect(res.getBody().code).to.equal("VALIDATION_FAILED");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

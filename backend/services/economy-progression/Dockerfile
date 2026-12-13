@@ -5,12 +5,14 @@ COPY backend/pom.xml backend/pom.xml
 COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
 COPY backend/libs/service-auth/pom.xml backend/libs/service-auth/pom.xml
 COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
+COPY backend/services/player-profile/pom.xml backend/services/player-profile/pom.xml
 COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
 COPY backend/services/collection-team/pom.xml backend/services/collection-team/pom.xml
 COPY backend/services/encounter/pom.xml backend/services/encounter/pom.xml
 COPY backend/services/economy-progression/pom.xml backend/services/economy-progression/pom.xml
 COPY backend/services/encounter-history/pom.xml backend/services/encounter-history/pom.xml
 COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
+COPY backend/libs/service-auth/src backend/libs/service-auth/src
 COPY backend/services/economy-progression/src backend/services/economy-progression/src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/economy-progression -am -Dmaven.test.skip=true package
 

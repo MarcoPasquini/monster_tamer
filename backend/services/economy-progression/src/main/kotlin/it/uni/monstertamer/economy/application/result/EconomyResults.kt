@@ -1,8 +1,15 @@
 package it.uni.monstertamer.economy.application.result
 
 import java.time.LocalDate
+import java.util.UUID
 
 data class WalletResult(
+    val balanceCoins: Long,
+)
+
+data class WalletInitializationResult(
+    val operationId: UUID,
+    val playerId: UUID,
     val balanceCoins: Long,
 )
 

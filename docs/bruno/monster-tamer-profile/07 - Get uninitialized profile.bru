@@ -1,0 +1,33 @@
+meta {
+  name: 07 - Get uninitialized profile
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/players/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setVar("playerId", res.getBody().playerId);
+  }
+}
+
+tests {
+  test("returns uninitialized profile without mutating state", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().initialized).to.equal(false);
+    expect(res.getBody().initializationStatus).to.equal("NOT_STARTED");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

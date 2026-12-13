@@ -1,16 +1,43 @@
 ---
 openapi: 3.1.0
+tags:
+- name: Economy & Progression
+- name: Internal Economy Workflows
+  description: Service-to-service economy workflow endpoints (never routed publicly
+    via Traefik)
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
-    WalletResponse:
+    ClaimDailyBonusResponse:
       type: object
       required:
-      - balanceCoins
+      - gameDate
+      - streakDays
+      - coinsGranted
+      - walletBalanceCoins
+      - nextGameDate
+      - nextDayRewardCoins
       properties:
-        balanceCoins:
+        gameDate:
+          $ref: "#/components/schemas/LocalDate"
+        streakDays:
+          type: integer
+          format: int32
+        coinsGranted:
           type: integer
           format: int64
-          minimum: 0
+        walletBalanceCoins:
+          type: integer
+          format: int64
+        nextGameDate:
+          $ref: "#/components/schemas/LocalDate"
+        nextDayRewardCoins:
+          type: integer
+          format: int64
     DailyBonusStatusResponse:
       type: object
       required:
@@ -24,93 +51,41 @@ components:
       - claimedDatesThisMonth
       properties:
         gameDate:
-          type: string
-          format: date
+          $ref: "#/components/schemas/LocalDate"
         walletBalanceCoins:
           type: integer
           format: int64
-          minimum: 0
         claimedToday:
           type: boolean
         streakDaysIfClaimedToday:
           type: integer
-          minimum: 1
+          format: int32
         todayRewardCoins:
           type: integer
           format: int64
-          minimum: 1
         nextGameDate:
-          type: string
-          format: date
+          $ref: "#/components/schemas/LocalDate"
         nextDayRewardCoins:
           type: integer
           format: int64
-          minimum: 1
         claimedDatesThisMonth:
           type: array
           items:
             type: string
             format: date
-    ClaimDailyBonusResponse:
-      type: object
-      required:
-      - gameDate
-      - streakDays
-      - coinsGranted
-      - walletBalanceCoins
-      - nextGameDate
-      - nextDayRewardCoins
-      properties:
-        gameDate:
-          type: string
-          format: date
-        streakDays:
-          type: integer
-          minimum: 1
-        coinsGranted:
-          type: integer
-          format: int64
-          minimum: 1
-        walletBalanceCoins:
-          type: integer
-          format: int64
-          minimum: 0
-        nextGameDate:
-          type: string
-          format: date
-        nextDayRewardCoins:
-          type: integer
-          format: int64
-          minimum: 1
-    PotionOptionResponse:
-      type: object
-      required:
-      - tier
-      - priceCoins
-      - healAmountHp
-      properties:
-        tier:
-          type: string
-          enum: [BASE, PRO, ULTRA]
-        priceCoins:
-          type: integer
-          format: int64
-          minimum: 1
-        healAmountHp:
-          type: integer
-          minimum: 1
+            examples:
+            - 2022-03-10
     HealPurchaseRequest:
       type: object
-      required:
-      - ownedMonsterId
-      - potionTier
       properties:
         ownedMonsterId:
-          type: string
-          format: uuid
+          type:
+          - string
+          - "null"
         potionTier:
-          type: string
-          enum: [BASE, PRO, ULTRA]
+          type:
+          - string
+          - "null"
     HealPurchaseResponse:
       type: object
       required:
@@ -124,68 +99,59 @@ components:
       - walletBalanceCoins
       properties:
         operationId:
-          type: string
-          format: uuid
+          $ref: "#/components/schemas/UUID"
         ownedMonsterId:
-          type: string
-          format: uuid
+          $ref: "#/components/schemas/UUID"
         potionTier:
           type: string
-          enum: [BASE, PRO, ULTRA]
         coinsSpent:
           type: integer
           format: int64
-          minimum: 1
         healedAmountHp:
           type: integer
-          minimum: 1
+          format: int32
         currentHp:
           type: integer
-          minimum: 1
+          format: int32
         maxHp:
           type: integer
-          minimum: 1
+          format: int32
         walletBalanceCoins:
           type: integer
           format: int64
-          minimum: 0
-    LevelUpgradeQuoteResponse:
+    InitializeWalletRequest:
+      type: object
+      properties:
+        playerId:
+          type:
+          - string
+          - "null"
+    InitializeWalletResponse:
       type: object
       required:
-      - ownedMonsterId
-      - currentLevel
-      - priceCoins
-      - successfulUpgradeCount
-      - pricingRuleVersion
+      - operationId
+      - playerId
+      - balanceCoins
       properties:
-        ownedMonsterId:
-          type: string
-          format: uuid
-        currentLevel:
-          type: integer
-          minimum: 1
-        priceCoins:
+        operationId:
+          $ref: "#/components/schemas/UUID"
+        playerId:
+          $ref: "#/components/schemas/UUID"
+        balanceCoins:
           type: integer
           format: int64
-          minimum: 1
-        successfulUpgradeCount:
-          type: integer
-          minimum: 0
-        pricingRuleVersion:
-          type: string
     LevelUpgradePurchaseRequest:
       type: object
-      required:
-      - ownedMonsterId
-      - expectedSuccessfulUpgradeCount
       properties:
         ownedMonsterId:
-          type: string
-          format: uuid
+          type:
+          - string
+          - "null"
         expectedSuccessfulUpgradeCount:
-          type: integer
-          minimum: 0
-          description: Quote count used only to reject stale prices; Economy calculates the authoritative charge.
+          type:
+          - integer
+          - "null"
+          format: int32
     LevelUpgradePurchaseResponse:
       type: object
       required:
@@ -197,25 +163,63 @@ components:
       - walletBalanceCoins
       properties:
         operationId:
-          type: string
-          format: uuid
+          $ref: "#/components/schemas/UUID"
         ownedMonsterId:
-          type: string
-          format: uuid
+          $ref: "#/components/schemas/UUID"
         coinsSpent:
           type: integer
           format: int64
-          minimum: 1
         newLevel:
           type: integer
-          minimum: 2
+          format: int32
         successfulUpgradeCount:
           type: integer
-          minimum: 1
+          format: int32
         walletBalanceCoins:
           type: integer
           format: int64
-          minimum: 0
+    LevelUpgradeQuoteResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - currentLevel
+      - priceCoins
+      - successfulUpgradeCount
+      - pricingRuleVersion
+      properties:
+        ownedMonsterId:
+          $ref: "#/components/schemas/UUID"
+        currentLevel:
+          type: integer
+          format: int32
+        priceCoins:
+          type: integer
+          format: int64
+        successfulUpgradeCount:
+          type: integer
+          format: int32
+        pricingRuleVersion:
+          type: string
+    LocalDate:
+      type: string
+      format: date
+      examples:
+      - 2022-03-10
+    PotionOptionResponse:
+      type: object
+      required:
+      - tier
+      - priceCoins
+      - healAmountHp
+      properties:
+        tier:
+          type: string
+        priceCoins:
+          type: integer
+          format: int64
+        healAmountHp:
+          type: integer
+          format: int32
     ProblemDetails:
       type: object
       required:
@@ -233,6 +237,7 @@ components:
           type: string
         status:
           type: integer
+          format: int32
         detail:
           type: string
         instance:
@@ -242,222 +247,234 @@ components:
         correlationId:
           type: string
         fieldErrors:
-          type: object
+          type:
+          - object
+          - "null"
           additionalProperties:
             type: string
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: Bearer JWT access token
+    UUID:
+      type: string
+      format: uuid
+      pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+    WalletResponse:
+      type: object
+      required:
+      - balanceCoins
+      properties:
+        balanceCoins:
+          type: integer
+          format: int64
 paths:
-  /api/v1/economy/wallet:
-    get:
-      responses:
-        "200":
-          description: The authenticated player's wallet balance
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WalletResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get the authenticated player's coin balance
-      tags:
-      - Economy & Progression
-      security:
-      - bearerAuth: []
   /api/v1/economy/daily-bonus:
     get:
+      summary: Get today's claim state and daily-bonus calendar data
+      tags:
+      - Economy & Progression
       responses:
         "200":
-          description: Today's claim state and calendar preview
+          description: OK
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DailyBonusStatusResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get today's daily-bonus status and calendar data
-      tags:
-      - Economy & Progression
       security:
       - bearerAuth: []
   /api/v1/economy/daily-bonus/claim:
     post:
+      summary: Claim today's daily coin bonus
+      tags:
+      - Economy & Progression
       parameters:
       - name: Idempotency-Key
         in: header
-        required: true
         schema:
-          type: string
-          minLength: 1
-          maxLength: 128
+          type:
+          - string
+          - "null"
+        required: true
       responses:
         "200":
-          description: The existing or newly created claim result
+          description: OK
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ClaimDailyBonusResponse"
-        "400":
-          description: Invalid or missing idempotency key
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-        "409":
-          description: Idempotency key reused for a different request
-      summary: Claim today's daily coin bonus
-      tags:
-      - Economy & Progression
       security:
       - bearerAuth: []
   /api/v1/economy/potions:
     get:
+      summary: Get configured potion prices and healing amounts
+      tags:
+      - Economy & Progression
       responses:
         "200":
-          description: Configured potion tiers, prices, and fixed healing values
+          description: OK
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/PotionOptionResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get the available potion rules
-      tags:
-      - Economy & Progression
       security:
       - bearerAuth: []
   /api/v1/economy/purchases/heal:
     post:
+      summary: Purchase a potion and apply its healing to an owned monster
+      tags:
+      - Economy & Progression
       parameters:
       - name: Idempotency-Key
         in: header
-        required: true
         schema:
-          type: string
-          minLength: 1
-          maxLength: 128
-      requestBody:
+          type:
+          - string
+          - "null"
         required: true
+      requestBody:
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/HealPurchaseRequest"
+        required: true
       responses:
         "200":
-          description: The potion was charged and applied; the result is replayable by idempotency key
+          description: OK
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealPurchaseResponse"
         "400":
-          description: Missing or invalid idempotency key, monster ID, or potion tier
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-        "404":
-          description: Monster not found or not owned by the authenticated player
-        "409":
-          description: Idempotency key reused for a different request
-        "422":
-          description: Insufficient funds or monster is already at full HP
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "503":
-          description: Purchase result is pending or Collection is unavailable
-      summary: Purchase and apply a healing potion
-      tags:
-      - Economy & Progression
-      security:
-      - bearerAuth: []
-  /api/v1/economy/upgrades/quote:
-    get:
-      parameters:
-      - name: ownedMonsterId
-        in: query
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          description: Current Collection level and the Economy-calculated next price
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LevelUpgradeQuoteResponse"
-        "400":
-          description: Invalid owned-monster identifier
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-        "404":
-          description: Monster not found or not owned by the authenticated player
-        "409":
-          description: A level-up purchase is currently in progress for this monster
-        "422":
-          description: Monster is not eligible for a level-up
-        "503":
-          description: Collection cannot provide the authoritative level/eligibility
-      summary: Get the next paid level-up quote for an owned monster
-      tags:
-      - Economy & Progression
+          description: Bad Request
       security:
       - bearerAuth: []
   /api/v1/economy/purchases/upgrade:
     post:
+      summary: Purchase one level-up for an owned monster
+      tags:
+      - Economy & Progression
       parameters:
       - name: Idempotency-Key
         in: header
-        required: true
         schema:
-          type: string
-          minLength: 1
-          maxLength: 128
-      requestBody:
+          type:
+          - string
+          - "null"
         required: true
+      requestBody:
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/LevelUpgradePurchaseRequest"
+        required: true
       responses:
         "200":
-          description: The level-up was charged and applied; the result can be replayed with the same key
+          description: OK
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/LevelUpgradePurchaseResponse"
         "400":
-          description: Invalid request or missing idempotency key
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-        "404":
-          description: Monster not found or not owned by the authenticated player
-        "409":
-          description: Stale quote, active purchase, or idempotency key conflict
-        "422":
-          description: Insufficient funds or Collection rejected the level-up
-        "503":
-          description: Purchase result is pending or Collection is unavailable
-      summary: Purchase one level-up for an owned monster
-      tags:
-      - Economy & Progression
+          description: Bad Request
       security:
       - bearerAuth: []
+  /api/v1/economy/upgrades/quote:
+    get:
+      summary: Get the authenticated player's next level-up price for an owned monster
+      tags:
+      - Economy & Progression
+      parameters:
+      - name: ownedMonsterId
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LevelUpgradeQuoteResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/economy/wallet:
+    get:
+      summary: Get the authenticated player's coin balance
+      tags:
+      - Economy & Progression
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletResponse"
+      security:
+      - bearerAuth: []
+  /internal/v1/economy/wallets/initialize:
+    post:
+      summary: Initialize a player's wallet
+      description: Idempotently persists a player's initial zero-balance wallet row
+        (or preserves an existing wallet) and returns the persisted result. Requires
+        service token for audience economy-progression-internal with economy:write
+        scope from player-profile-economy and an Idempotency-Key header.
+      tags:
+      - Internal Economy Workflows
+      parameters:
+      - description: Required idempotency key for wallet initialization
+        name: Idempotency-Key
+        required: true
+        schema:
+          type:
+          - string
+          - "null"
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitializeWalletRequest"
+        required: true
+      responses:
+        "201":
+          description: Wallet initialized (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InitializeWalletResponse"
+        "400":
+          description: Missing or invalid Idempotency-Key or playerId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Unauthorized service client, audience, or scope"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Idempotency-Key reused for a different playerId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+info:
+  title: economy-progression-service API
+  version: 1.0.0-SNAPSHOT
+servers:
+- url: http://localhost:8080
+  description: Auto generated value
+- url: http://0.0.0.0:8080
+  description: Auto generated value

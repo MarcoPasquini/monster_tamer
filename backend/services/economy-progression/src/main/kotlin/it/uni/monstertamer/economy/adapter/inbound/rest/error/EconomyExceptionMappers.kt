@@ -9,6 +9,7 @@ import it.uni.monstertamer.economy.application.exception.InvalidIdempotencyKeyEx
 import it.uni.monstertamer.economy.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.economy.application.exception.InvalidPotionTierException
 import it.uni.monstertamer.economy.application.exception.InvalidUpgradeRequestException
+import it.uni.monstertamer.economy.application.exception.InvalidWalletInitializationRequestException
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseInProgressException
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRejectedException
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRetryableException
@@ -45,6 +46,23 @@ class InvalidIdempotencyKeyExceptionMapper : ExceptionMapper<InvalidIdempotencyK
         path = uriInfo.path,
         fieldErrors = mapOf("Idempotency-Key" to exception.message.orEmpty()),
     )
+}
+
+@Provider
+class InvalidWalletInitializationRequestExceptionMapper :
+    ExceptionMapper<InvalidWalletInitializationRequestException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: InvalidWalletInitializationRequestException): Response =
+        ProblemResponses.response(
+            status = Response.Status.BAD_REQUEST,
+            code = "INVALID_WALLET_INITIALIZATION",
+            title = "Invalid wallet initialization request",
+            detail = "playerId must be a canonical UUID",
+            path = uriInfo.path,
+            fieldErrors = mapOf(exception.field to exception.message.orEmpty()),
+        )
 }
 
 @Provider

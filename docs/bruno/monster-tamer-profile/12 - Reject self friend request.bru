@@ -1,0 +1,36 @@
+meta {
+  name: 12 - Reject self friend request
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/friends/requests
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "targetPlayerId": "{{playerId}}"
+  }
+}
+
+tests {
+  test("self friend request returns 422 CANNOT_FRIEND_SELF", function () {
+    expect(res.getStatus()).to.equal(422);
+    expect(res.getBody().code).to.equal("CANNOT_FRIEND_SELF");
+  });
+}
+
+settings {
+  encodeUrl: true
+}

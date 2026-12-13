@@ -85,20 +85,20 @@ Authorization codes and refresh tokens are stored only as SHA-256 hashes. Code c
 **Friend relationship**
 
 - Relationship ID
-- Player ID and friend player ID
-- Relationship status
-- Creation and update timestamps
+- Canonical pair (`player_low_id`, `player_high_id`) plus directional `requester_id` and `addressee_id`
+- Relationship status (`PENDING` or `ACCEPTED`)
+- Creation, update, and acceptance timestamps
 
-Constraints should prevent self-friendship and duplicate relationships. Whether friendship is immediate or requires a request/acceptance lifecycle remains undecided until US-28 has acceptance criteria; the persistence model should be migrated to match those rules rather than assuming them now.
+Constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `chk_friendships_accepted_at`, and `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships across opposite request directions, supporting the US-28 request/acceptance/decline/cancel/remove lifecycle.
 
 **Game initialization operation**
 
-- Operation ID and player ID, with one effective initialization per player.
+- Operation ID and player ID, with one active or completed initialization per player (partial unique index excluding `FAILED`).
 - Request idempotency key and request fingerprint.
-- Selected starter/initial-set data.
+- Selected starter/initial-set data and deferred optional profile updates (`requested_profile_json`), applied atomically only on final completion.
 - Status and current step: pending, starter granted, wallet initialized, completed or failed.
-- Stored starter and Economy results needed for retry/response reconstruction.
-- Retry/failure metadata and timestamps.
+- Stored starter and Economy operation IDs/results needed for retry/response reconstruction.
+- Lease fencing token (`lease_token`), lease expiration (`lease_until`), scheduled recovery timestamp (`next_attempt_at`), attempt count, failure metadata, and timestamps.
 
 Profile owns this durable orchestration record. It does not copy roster or wallet tables. The unique player initialization state and step-specific remote operation IDs make retries safe.
 

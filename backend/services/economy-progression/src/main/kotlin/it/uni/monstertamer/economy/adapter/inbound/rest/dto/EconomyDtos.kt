@@ -7,6 +7,16 @@ data class WalletResponse(
     val balanceCoins: Long,
 )
 
+data class InitializeWalletRequest(
+    val playerId: String? = null,
+)
+
+data class InitializeWalletResponse(
+    val operationId: UUID,
+    val playerId: UUID,
+    val balanceCoins: Long,
+)
+
 data class DailyBonusStatusResponse(
     val gameDate: LocalDate,
     val walletBalanceCoins: Long,

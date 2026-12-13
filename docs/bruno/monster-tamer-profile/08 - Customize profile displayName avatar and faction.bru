@@ -1,0 +1,41 @@
+meta {
+  name: 08 - Customize profile displayName avatar and faction
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/players/me
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "displayName": "Bruno Tamer",
+    "avatarId": "{{avatarId}}",
+    "factionId": "62222222-2222-4222-8222-000000000001",
+    "timezone": "UTC",
+    "expectedVersion": 0
+  }
+}
+
+tests {
+  test("profile is customized", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().displayName).to.equal("Bruno Tamer");
+    expect(res.getBody().version).to.equal(1);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

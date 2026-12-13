@@ -1,0 +1,37 @@
+meta {
+  name: 11 - Replay initialization idempotently
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/players/me/initialization
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+headers {
+  Content-Type: application/json
+  Idempotency-Key: {{initIdempotencyKey}}
+}
+
+body:json {
+  {
+    "starterSpeciesIds": ["51111111-1111-4111-8111-000000000001"]
+  }
+}
+
+tests {
+  test("idempotent retry returns replayed result", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().replayed).to.equal(true);
+  });
+}
+
+settings {
+  encodeUrl: true
+}

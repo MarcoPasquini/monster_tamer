@@ -2,7 +2,7 @@
 
 ## Scope and decisions
 
-This architecture covers all user stories with acceptance criteria in `docs/User_Stories.md` (US-01 through US-27, including US-05b and US-13b, plus US-30). US-28, friend management, is also included by request even though its acceptance criteria are not yet defined. US-29, challenging a friend, remains outside the current scope.
+This architecture covers all user stories with acceptance criteria in `docs/User_Stories.md` (US-01 through US-28, including US-05b and US-13b, plus US-30). US-29, challenging a friend, remains outside the current scope.
 
 The backend is divided into **seven domain services**, exposed through an API gateway and consumed by a browser application. These are business-capability and bounded-context boundaries, not one-service-per-table boundaries. Strategic DDD applies throughout, while tactical DDD is concentrated in the most complex contexts as specified in `../backend/domain-model.md`.
 
@@ -48,6 +48,7 @@ The Game Backend-for-Frontend (BFF) composes data for screens such as the initia
 - Validate credentials and securely hash passwords.
 - Authenticate players and issue JWT bearer access tokens.
 - Register configured backend service identities and issue audience/scope-restricted client-credentials tokens.
+- Expose read-only internal service-to-service account username search and lookup endpoints (never exposing password hashes) so Player Profile can discover and invite newly registered accounts for US-28.
 - Support authentication and input-protection requirements.
 
 **Stories:** US-01, US-02, US-05.
@@ -68,7 +69,7 @@ The complete IAM/OAuth flow, design rationale and planned external-provider/acco
 
 **Stories:** US-04, US-08, US-28; supports US-06 and US-07.
 
-US-28 currently has no acceptance criteria, so friend-request, acceptance, removal and blocking rules must be defined before those workflows are implemented. The service boundary and data ownership can nevertheless be established now.
+US-28 covers searching active players by IAM username, sending friend requests (including to newly registered accounts without a customized profile), idempotent recipient acceptance, decline/cancel, active-friend removal, separated friends/pending overviews, and strict participant/role authorization; detailed service contracts live in `../backend/player-profile.md`.
 
 ### 3. Monster Catalog
 

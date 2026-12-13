@@ -26,6 +26,8 @@ jobs:
         include:
           - image: iam-service
             dockerfile: backend/services/iam/Dockerfile
+          - image: player-profile-service
+            dockerfile: backend/services/player-profile/Dockerfile
           - image: monster-catalog-service
             dockerfile: backend/services/monster-catalog/Dockerfile
           - image: collection-team-service

@@ -49,3 +49,26 @@ class WalletTransactionJpaEntity {
     @Column(name = "created_at", nullable = false)
     lateinit var createdAt: Instant
 }
+
+@Entity
+@Table(name = "wallet_initialization_operations", schema = "economy_progression")
+class WalletInitializationOperationJpaEntity {
+    @Id
+    @Column(name = "id", nullable = false)
+    lateinit var id: UUID
+
+    @Column(name = "player_id", nullable = false)
+    lateinit var playerId: UUID
+
+    @Column(name = "idempotency_key", nullable = false, length = 128)
+    lateinit var idempotencyKey: String
+
+    @Column(name = "request_fingerprint", nullable = false, length = 64)
+    lateinit var requestFingerprint: String
+
+    @Column(name = "wallet_balance_coins", nullable = false)
+    var walletBalanceCoins: Long = 0L
+
+    @Column(name = "created_at", nullable = false)
+    lateinit var createdAt: Instant
+}

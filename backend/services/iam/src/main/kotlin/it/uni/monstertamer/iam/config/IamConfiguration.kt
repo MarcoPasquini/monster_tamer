@@ -13,6 +13,9 @@ interface SecurityConfiguration {
     @WithDefault("monster-tamer-api")
     fun audience(): String
 
+    @WithDefault("iam-internal")
+    fun internalAudience(): String
+
     @WithDefault("PT15M")
     fun accessTokenTtl(): Duration
 

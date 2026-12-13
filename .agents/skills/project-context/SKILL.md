@@ -33,8 +33,8 @@ Preparation includes collection/team management, immediate healing and level-upg
 
 The detailed backlog divides work into essential/first-delivery, second-iteration/final, and optional features. Priority labels do not authorize implementing unrelated stories in the same change.
 
-- The architecture covers US-01 through US-27, including US-05b and US-13b, plus US-30.
-- US-28 friend management is optional and has acceptance criteria in the detailed backlog. If older architecture prose says those criteria are absent, treat it as stale when working on friendship.
+- The architecture covers US-01 through US-28, including US-05b and US-13b, plus US-30.
+- US-28 friend management is implemented in Player Profile (IAM username discovery with exact `totalCount`, brand-new account invites, idempotent recipient acceptance, decline/cancel/remove, and participant ownership enforcement).
 - US-29 friend challenges remains outside the current architecture. Do not add matchmaking, WebSockets or a friend-challenge service without an explicit requirement and design.
 - Google/Facebook sign-on and account linking are planned IAM work, not available endpoints.
 - No inventory/shop experience is required: purchases apply immediately from the owned-monster context.
@@ -49,7 +49,7 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 | Catalog | Monster Catalog with seeded species/abilities/types and service-owned SVG sprites and versioned ASCII art manifests | Additional catalog behavior only as requested |
 | Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` internal-endpoint authorization | No general gameplay `common` library |
 | Game BFF | JWT verification and explicit API baseline errors | Bootstrap/preparation aggregation |
-| Gameplay services | Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | Player Profile remains unimplemented |
+| Gameplay services | Player Profile (profiles, avatars, factions, durable initialization, US-28 friends), Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | All seven domain services implemented; BFF game aggregation and frontend gameplay screens remain planned |
 | Frontend | React authentication SPA | Catalog, collection, team, encounter and history screens |
 | Async/cache | RabbitMQ AMQPS/TLS encounter/settlement outbox workflows and durable Economy/History consumers with DLQs | Optional Redis only with a measured need |
 

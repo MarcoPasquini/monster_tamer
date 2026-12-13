@@ -10,7 +10,7 @@ open class EconomyTestProfile : QuarkusTestProfile {
         return mapOf(
             "mp.jwt.verify.publickey" to System.getProperty(PUBLIC_KEY_PROPERTY),
             "mp.jwt.verify.issuer" to "https://iam.test",
-            "mp.jwt.verify.audiences" to "monster-tamer-api",
+            "mp.jwt.verify.audiences" to "monster-tamer-api,economy-progression-internal",
             "economy.game-timezone" to "UTC",
             "economy.healing.rules-version" to "test-v1",
             "economy.healing.base.price-coins" to "100",

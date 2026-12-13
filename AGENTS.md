@@ -20,11 +20,12 @@ Read the referenced architecture document before a non-trivial change. Do not tr
 
 Currently implemented deployables/libraries are:
 
-- `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, refresh rotation and logout.
+- `backend/services/iam`: local accounts, IAM sessions, OAuth 2.0 Authorization Code + PKCE and Client Credentials, JWT/JWKS, refresh rotation and logout, plus read-only internal service-to-service account search/lookup (`/internal/v1/accounts/**`, `iam:read`).
+- `backend/services/player-profile`: player profiles (`displayName`, seeded `avatars`, one-time seeded `factions`, IANA `timezone`), durable forward-recoverable game initialization with deferred atomic profile updates, fencing-token leases, and scheduled background recovery orchestrating Collection & Team (`@OidcClientFilter`) and Economy & Progression (`@OidcClientFilter("economy-progression")`), and US-28 friend management (IAM username search with exact `totalCount` via `@OidcClientFilter("iam-internal")`, brand-new account invites, idempotent recipient accept, requests/friends lifecycle) backed by `player_profile` schema with JWT/scope/`sub` ownership enforcement.
 - `backend/services/monster-catalog`: species, abilities, type effectiveness, PostgreSQL migrations and catalog-owned static assets.
 - `backend/services/collection-team`: player-owned monster instances, active teams, starter initialization, knockdown and potion-based healing, and idempotent internal purchase/encounter-consequence workflows.
 - `backend/services/encounter`: locked opponent previews, authoritative 1v1 battle state/actions, and a transactional outbox publishing completion events through RabbitMQ.
-- `backend/services/economy-progression`: zero-initialized wallet, immutable coin ledger, explicit daily bonus claims/streaks and calendar status API, configurable potion-healing purchases, configurable paid level-up pricing/purchase orchestration with durable recovery, and US-21 encounter settlement with configurable victory/duplicate rewards, Collection consequences, RabbitMQ consumption and a transactional final-event outbox. The first claim in a streak grants 100 coins; each additional consecutive claim increases that day's reward by 25 coins. UTC is the temporary global game timezone.
+- `backend/services/economy-progression`: zero-initialized wallet with idempotent internal service-to-service initialization (`POST /internal/v1/economy/wallets/initialize`), immutable coin ledger, explicit daily bonus claims/streaks and calendar status API, configurable potion-healing purchases, configurable paid level-up pricing/purchase orchestration with durable recovery, and US-21 encounter settlement with configurable victory/duplicate rewards, Collection consequences, RabbitMQ consumption and a transactional final-event outbox. The first claim in a streak grants 100 coins; each additional consecutive claim increases that day's reward by 25 coins. UTC is the temporary global game timezone.
 - `backend/services/encounter-history`: immutable settled-encounter projections consumed from `encounter.settlement.completed.v1` over RabbitMQ AMQPS/TLS (`processed_events` + unique `encounterId` idempotency and DLQ) with JWT/scope/`sub`-owned reverse-chronological REST queries.
 - `backend/libs/monster-stats`: pure-Kotlin deterministic stat scaling.
 - `backend/libs/service-auth`: internal service JWT authorization policy; outbound token management uses standard Quarkus OIDC client extensions.
@@ -32,7 +33,7 @@ Currently implemented deployables/libraries are:
 - `frontend`: React SPA with the authentication flow.
 - `infra`, `compose.yaml`: PostgreSQL, RabbitMQ, Traefik, NGINX/frontend and the current backend stack.
 
-Player Profile remains unimplemented. Collection & Team implements roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences; Encounter implements options, battle actions/reconnect, and completion outbox publication; Economy & Progression implements wallets, the coin ledger, daily bonuses, durable heal/level-up purchase orchestration and encounter settlement with a final outbox; Encounter History consumes `encounter.settlement.completed.v1` and serves immutable player-owned history queries. Redis, social sign-on and BFF game aggregation are also planned, not current behavior. Update this section when implementation status changes.
+All seven target domain services are now implemented: IAM, Player Profile (profiles, avatars, factions, durable game initialization, and US-28 friends), Monster Catalog, Collection & Team (roster/team management, starter initialization, potion healing, level upgrades, and encounter consequences), Encounter (options, battle actions/reconnect, and completion outbox publication), Economy & Progression (wallets, coin ledger, daily bonuses, durable heal/level-up purchase orchestration, and encounter settlement with a final outbox), and Encounter History (consuming `encounter.settlement.completed.v1` and serving immutable player-owned history queries). Redis, social sign-on and BFF game aggregation remain planned, not current behavior. Update this section when implementation status changes.
 
 Do not scaffold the entire roadmap, add a service, or expose a planned endpoint merely because it appears in the architecture docs. Implement the requested slice and make unimplemented behavior explicit.
 
@@ -95,6 +96,7 @@ Run from the repository root unless noted otherwise. Select the checks that cove
 
 # Focused backend examples
 ./mvnw -B -ntp -pl backend/services/iam test
+./mvnw -B -ntp -pl backend/services/player-profile verify
 ./mvnw -B -ntp -pl backend/services/monster-catalog verify
 ./mvnw -B -ntp -pl backend/services/economy-progression verify
 ./mvnw -B -ntp -pl backend/libs/monster-stats verify
