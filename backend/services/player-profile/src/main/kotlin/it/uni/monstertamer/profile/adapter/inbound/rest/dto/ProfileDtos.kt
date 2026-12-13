@@ -36,17 +36,6 @@ class UpdateMyProfileRequest {
         }
 
     @field:Schema(
-        description = "Selected faction UUID (one-time selection per US-08). Omit to leave unchanged; explicit null is rejected.",
-        format = "uuid",
-        nullable = false,
-    )
-    var factionId: String? = null
-        set(value) {
-            field = value
-            presentFields.add(FIELD_FACTION_ID)
-        }
-
-    @field:Schema(
         description = "Valid IANA timezone identifier (e.g. UTC, Europe/Rome). Omit to leave unchanged; explicit null is rejected with 400.",
         nullable = false,
     )
@@ -68,16 +57,12 @@ class UpdateMyProfileRequest {
     fun avatarIdPatch(): PatchValue<String?> =
         if (FIELD_AVATAR_ID in presentFields) PatchValue.Present(avatarId) else PatchValue.Absent
 
-    fun factionIdPatch(): PatchValue<String?> =
-        if (FIELD_FACTION_ID in presentFields) PatchValue.Present(factionId) else PatchValue.Absent
-
     fun timezonePatch(): PatchValue<String?> =
         if (FIELD_TIMEZONE in presentFields) PatchValue.Present(timezone) else PatchValue.Absent
 
     companion object {
         private const val FIELD_DISPLAY_NAME = "displayName"
         private const val FIELD_AVATAR_ID = "avatarId"
-        private const val FIELD_FACTION_ID = "factionId"
         private const val FIELD_TIMEZONE = "timezone"
     }
 }
@@ -101,12 +86,6 @@ class InitializeGameRequest {
         format = "uuid",
     )
     var avatarId: String? = null
-
-    @field:Schema(
-        description = "Optional initial faction UUID. Applied atomically only when initialization completes.",
-        format = "uuid",
-    )
-    var factionId: String? = null
 
     @field:Schema(
         description = "Optional IANA timezone preference (defaults to UTC). Applied atomically only when initialization completes.",
@@ -136,23 +115,10 @@ data class AvatarsListResponse(
     val avatars: List<AvatarOptionResponse>,
 )
 
-data class FactionOptionResponse(
-    val id: String,
-    val code: String,
-    val name: String,
-    val description: String,
-    val affinityElement: String,
-)
-
-data class FactionsListResponse(
-    val factions: List<FactionOptionResponse>,
-)
-
 data class PlayerProfileResponse(
     val playerId: String,
     val displayName: String?,
     val avatar: AvatarOptionResponse?,
-    val faction: FactionOptionResponse?,
     val timezone: String,
     val initialized: Boolean,
     val initializationStatus: String,
@@ -167,7 +133,6 @@ data class PublicPlayerSummaryResponse(
     val username: String?,
     val displayName: String?,
     val avatar: AvatarOptionResponse?,
-    val faction: FactionOptionResponse?,
 )
 
 data class PlayerSearchItemResponse(

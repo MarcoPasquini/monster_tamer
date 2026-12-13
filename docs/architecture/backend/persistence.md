@@ -14,7 +14,7 @@ Hibernate Reactive Panache and Redis solve different problems: Reactive Panache 
 
 | Data | Authoritative storage | Optional Redis use |
 |---|---|---|
-| Keycloak accounts, credentials, sessions and clan groups/roles | PostgreSQL `keycloak` schema | None |
+| Keycloak accounts, credentials and sessions | PostgreSQL `keycloak` schema | None |
 | Profiles, avatars and initialization state | PostgreSQL | None |
 | Friend relationships | PostgreSQL | Optional friend-list cache only if needed |
 | Monster species and abilities | PostgreSQL | Catalog read cache |
@@ -42,16 +42,17 @@ The following are logical models rather than mandatory physical table layouts. J
 
 ### Keycloak
 
-Keycloak owns and migrates its `keycloak` schema. Its database contains users, credentials, SSO sessions, clients, groups, roles and related identity metadata. Application services do not query that schema.
+Keycloak owns and migrates its `keycloak` schema. Its database contains users, credentials, SSO sessions, clients and related identity metadata. Application services do not query that schema.
 
 ### Player Profile
 
 **Player profile**
 
 - Player ID, matching the account identity
+- Projected Keycloak username
 - Display name
 - Avatar identifier
-- Faction identifier
+- Timezone preference
 - Game-initialization status
 - Timestamps
 

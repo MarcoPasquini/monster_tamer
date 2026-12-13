@@ -1,6 +1,5 @@
 package it.uni.monstertamer.profile.adapter.outbound.persistence.entity
 
-import it.uni.monstertamer.profile.domain.model.ElementAffinity
 import it.uni.monstertamer.profile.domain.model.FriendshipStatus
 import it.uni.monstertamer.profile.domain.model.InitializationStatus
 import jakarta.persistence.Column
@@ -41,36 +40,6 @@ class AvatarJpaEntity {
 }
 
 @Entity
-@Table(name = "factions", schema = "player_profile")
-class FactionJpaEntity {
-    @Id
-    @Column(name = "id", nullable = false, updatable = false)
-    lateinit var id: UUID
-
-    @Column(name = "code", nullable = false, length = 64)
-    lateinit var code: String
-
-    @Column(name = "name", nullable = false, length = 100)
-    lateinit var name: String
-
-    @Column(name = "description", nullable = false, length = 500)
-    lateinit var description: String
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "affinity_element", nullable = false, length = 32)
-    lateinit var affinityElement: ElementAffinity
-
-    @Column(name = "active", nullable = false)
-    var active: Boolean = true
-
-    @Column(name = "sort_order", nullable = false)
-    var sortOrder: Int = 0
-
-    @Column(name = "created_at", nullable = false, updatable = false)
-    lateinit var createdAt: Instant
-}
-
-@Entity
 @Table(name = "player_profiles", schema = "player_profile")
 class PlayerProfileJpaEntity {
     @Id
@@ -85,9 +54,6 @@ class PlayerProfileJpaEntity {
 
     @Column(name = "avatar_id")
     var avatarId: UUID? = null
-
-    @Column(name = "faction_id")
-    var factionId: UUID? = null
 
     @Column(name = "timezone", nullable = false, length = 64)
     lateinit var timezone: String

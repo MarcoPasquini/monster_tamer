@@ -9,7 +9,6 @@ data class PlayerProfile(
     val playerId: UUID,
     val displayName: DisplayName?,
     val avatarId: UUID?,
-    val factionId: UUID?,
     val timezone: PlayerTimezone,
     val initialized: Boolean,
     val initializedAt: Instant?,
@@ -32,7 +31,6 @@ data class PlayerProfile(
     fun update(
         displayNamePatch: PatchValue<DisplayName> = PatchValue.Absent,
         avatarIdPatch: PatchValue<UUID?> = PatchValue.Absent,
-        factionIdPatch: PatchValue<UUID> = PatchValue.Absent,
         timezonePatch: PatchValue<PlayerTimezone> = PatchValue.Absent,
         now: Instant,
     ): PlayerProfile {
@@ -44,18 +42,6 @@ data class PlayerProfile(
             PatchValue.Absent -> avatarId
             is PatchValue.Present -> avatarIdPatch.value
         }
-        val nextFactionId = when (factionIdPatch) {
-            PatchValue.Absent -> factionId
-            is PatchValue.Present -> {
-                if (factionId != null && factionId != factionIdPatch.value) {
-                    throw DomainConflictException(
-                        code = "FACTION_ALREADY_SELECTED",
-                        message = "Player faction has already been chosen and cannot be changed",
-                    )
-                }
-                factionIdPatch.value
-            }
-        }
         val nextTimezone = when (timezonePatch) {
             PatchValue.Absent -> timezone
             is PatchValue.Present -> timezonePatch.value
@@ -63,7 +49,6 @@ data class PlayerProfile(
         return copy(
             displayName = nextDisplayName,
             avatarId = nextAvatarId,
-            factionId = nextFactionId,
             timezone = nextTimezone,
             version = version + 1L,
             updatedAt = now,
@@ -90,7 +75,6 @@ data class PlayerProfile(
             playerId = playerId,
             displayName = null,
             avatarId = null,
-            factionId = null,
             timezone = PlayerTimezone.UTC,
             initialized = false,
             initializedAt = null,

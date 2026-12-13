@@ -8,7 +8,6 @@ import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.ClockPort
 import it.uni.monstertamer.profile.application.port.outbound.CollectionStarterGateway
 import it.uni.monstertamer.profile.application.port.outbound.EconomyWalletGateway
-import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
 import it.uni.monstertamer.profile.application.port.outbound.PlayerLockPort
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
@@ -36,7 +35,6 @@ import java.util.UUID
 class InitializeGameUseCase(
     private val playerProfileRepository: PlayerProfileRepository,
     private val avatarRepository: AvatarRepository,
-    private val factionRepository: FactionRepository,
     private val gameInitializationRepository: GameInitializationRepository,
     private val playerLockPort: PlayerLockPort,
     private val collectionStarterGateway: CollectionStarterGateway,
@@ -134,18 +132,14 @@ class InitializeGameUseCase(
             avatarRepository.findActiveById(avatarId)
                 ?: throw DomainRuleException("INVALID_AVATAR", "The selected avatar is not available")
         }
-        command.factionId?.let { factionId ->
-            factionRepository.findActiveById(factionId)
-                ?: throw DomainRuleException("INVALID_FACTION", "The selected faction is not available")
-        }
 
         return ValidatedInitCommand(
             playerId = command.playerId,
+            username = command.username,
             idempotencyKey = rawKey,
             starterSpeciesIds = command.starterSpeciesIds.toList(),
             displayName = parsedDisplayName,
             avatarId = command.avatarId,
-            factionId = command.factionId,
             timezone = parsedTimezone,
         )
     }
@@ -199,20 +193,16 @@ class InitializeGameUseCase(
             return@inNewTransaction PreparedStep.Active(gameInitializationRepository.save(claimed), leaseToken)
         }
 
-        if (command.factionId != null &&
-            existingProfile?.factionId != null &&
-            existingProfile.factionId != command.factionId
-        ) {
-            throw DomainConflictException(
-                code = "FACTION_ALREADY_SELECTED",
-                message = "Faction has already been selected and cannot be changed",
-            )
-        }
-
-        // Persist only the minimal profile anchor for FK integrity; optional profile fields
-        // are stored on the durable operation and applied atomically only on completion.
+        // Persist only the minimal profile anchor (plus projected Keycloak username) for FK
+        // integrity; optional profile fields are stored on the durable operation and applied
+        // atomically only on completion.
         if (existingProfile == null) {
-            playerProfileRepository.save(PlayerProfile.createNew(command.playerId, now))
+            playerProfileRepository.save(PlayerProfile.createNew(command.playerId, now, command.username))
+        } else {
+            val syncedProfile = existingProfile.projectUsername(command.username, now)
+            if (syncedProfile !== existingProfile) {
+                playerProfileRepository.save(syncedProfile)
+            }
         }
 
         val created = GameInitialization.start(
@@ -422,18 +412,9 @@ class InitializeGameUseCase(
         }
         val displayNamePatch = requested.displayName?.let { PatchValue.Present(it) } ?: PatchValue.Absent
         val avatarIdPatch = requested.avatarId?.let { PatchValue.Present(it) } ?: PatchValue.Absent
-        val factionIdPatch = if (
-            requested.factionId != null &&
-            (profile.factionId == null || profile.factionId == requested.factionId)
-        ) {
-            PatchValue.Present(requested.factionId)
-        } else {
-            PatchValue.Absent
-        }
         val timezonePatch = requested.timezone?.let { PatchValue.Present(it) } ?: PatchValue.Absent
         val hasAnyApplicableUpdate = displayNamePatch is PatchValue.Present ||
             avatarIdPatch is PatchValue.Present ||
-            factionIdPatch is PatchValue.Present ||
             timezonePatch is PatchValue.Present
         if (!hasAnyApplicableUpdate) {
             return profile
@@ -441,7 +422,6 @@ class InitializeGameUseCase(
         return profile.update(
             displayNamePatch = displayNamePatch,
             avatarIdPatch = avatarIdPatch,
-            factionIdPatch = factionIdPatch,
             timezonePatch = timezonePatch,
             now = now,
         )
@@ -589,7 +569,6 @@ class InitializeGameUseCase(
             append("|starters=").append(command.starterSpeciesIds.joinToString(","))
             append("|displayName=").append(command.displayName?.value ?: "<absent>")
             append("|avatarId=").append(command.avatarId?.toString() ?: "<absent>")
-            append("|factionId=").append(command.factionId?.toString() ?: "<absent>")
             append("|timezone=").append(command.timezone?.zoneId ?: "<absent>")
         }
         val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(StandardCharsets.UTF_8))
@@ -604,17 +583,16 @@ class InitializeGameUseCase(
 
     private data class ValidatedInitCommand(
         val playerId: UUID,
+        val username: String?,
         val idempotencyKey: String,
         val starterSpeciesIds: List<UUID>,
         val displayName: DisplayName?,
         val avatarId: UUID?,
-        val factionId: UUID?,
         val timezone: PlayerTimezone?,
     ) {
         fun toRequestedProfilePatch(): RequestedProfilePatch? = RequestedProfilePatch(
             displayName = displayName,
             avatarId = avatarId,
-            factionId = factionId,
             timezone = timezone,
         ).takeIf(RequestedProfilePatch::hasUpdates)
     }

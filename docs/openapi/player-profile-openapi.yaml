@@ -1,7 +1,7 @@
 ---
 openapi: 3.1.0
 info:
-  description: "Authoritative player profile, avatar, faction, durable game-initialization\
+  description: "Authoritative player profile, avatar, durable game-initialization\
     \ orchestration, and friend management service."
   title: player-profile-service API
   version: 1.0.0-SNAPSHOT
@@ -34,34 +34,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AvatarOptionResponse"
-    FactionOptionResponse:
-      type: object
-      required:
-      - id
-      - code
-      - name
-      - description
-      - affinityElement
-      properties:
-        id:
-          type: string
-        code:
-          type: string
-        name:
-          type: string
-        description:
-          type: string
-        affinityElement:
-          type: string
-    FactionsListResponse:
-      type: object
-      required:
-      - factions
-      properties:
-        factions:
-          type: array
-          items:
-            $ref: "#/components/schemas/FactionOptionResponse"
     FriendsOverviewResponse:
       type: object
       required:
@@ -242,13 +214,6 @@ components:
           description: Optional initial avatar UUID. Applied atomically only when
             initialization completes.
           format: uuid
-        factionId:
-          type:
-          - string
-          - "null"
-          description: Optional initial faction UUID. Applied atomically only when
-            initialization completes.
-          format: uuid
         timezone:
           type:
           - string
@@ -302,7 +267,6 @@ components:
       - playerId
       - displayName
       - avatar
-      - faction
       - timezone
       - initialized
       - initializationStatus
@@ -320,10 +284,6 @@ components:
         avatar:
           anyOf:
           - $ref: "#/components/schemas/AvatarOptionResponse"
-          - type: "null"
-        faction:
-          anyOf:
-          - $ref: "#/components/schemas/FactionOptionResponse"
           - type: "null"
         timezone:
           type: string
@@ -416,7 +376,6 @@ components:
       - username
       - displayName
       - avatar
-      - faction
       properties:
         playerId:
           type: string
@@ -431,10 +390,6 @@ components:
         avatar:
           anyOf:
           - $ref: "#/components/schemas/AvatarOptionResponse"
-          - type: "null"
-        faction:
-          anyOf:
-          - $ref: "#/components/schemas/FactionOptionResponse"
           - type: "null"
     SendFriendRequestDto:
       type: object
@@ -463,11 +418,6 @@ components:
           description: Selected avatar UUID. Omit to leave unchanged; explicit null
             clears the avatar.
           format: uuid
-        factionId:
-          type: string
-          description: Selected faction UUID (one-time selection per US-08). Omit
-            to leave unchanged; explicit null is rejected.
-          format: uuid
         timezone:
           type: string
           description: "Valid IANA timezone identifier (e.g. UTC, Europe/Rome). Omit\
@@ -482,7 +432,7 @@ components:
   securitySchemes:
     bearerAuth:
       type: http
-      description: IAM-issued RS256 JWT access token with audience monster-tamer-api
+      description: Keycloak-issued RS256 JWT access token with audience monster-tamer-api
         and scopes game:read / game:write.
       scheme: bearer
       bearerFormat: JWT
@@ -490,7 +440,7 @@ tags:
 - name: Friends
   description: Friend requests and active friend list management (US-28)
 - name: Player Profile
-  description: "Player profile, avatars, factions, player search, and game initialization"
+  description: "Player profile, avatars, player search, and game initialization"
 paths:
   /api/v1/friends:
     get:
@@ -524,9 +474,9 @@ paths:
   /api/v1/friends/requests:
     post:
       summary: Send a friend request
-      description: "Creates a pending friend request from the authenticated player\
-        \ to any active registered player account, including newly registered IAM\
-        \ accounts without a customized profile yet (US-28 Cases 2 & 7)."
+      description: Creates a pending friend request from the authenticated player
+        to an initialized player (initialized=true) (US-28 Cases 2 & 7). Uninitialized
+        or unknown target players return 404 PLAYER_NOT_FOUND.
       tags:
       - Friends
       requestBody:
@@ -561,7 +511,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "404":
-          description: Target player does not exist (PLAYER_NOT_FOUND)
+          description: Target player does not exist or has not completed initialization
+            (PLAYER_NOT_FOUND)
           content:
             application/problem+json:
               schema:
@@ -575,12 +526,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
           description: Player attempted to friend themselves (CANNOT_FRIEND_SELF)
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "503":
-          description: IAM account verification temporarily unavailable (IAM_UNAVAILABLE)
           content:
             application/problem+json:
               schema:
@@ -864,40 +809,14 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
-  /api/v1/players/factions:
-    get:
-      summary: List available player factions
-      description: Returns all active seeded factions available for one-time faction
-        selection (US-08).
-      tags:
-      - Player Profile
-      responses:
-        "200":
-          description: Active faction catalog
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FactionsListResponse"
-        "401":
-          description: "Missing, expired, or invalid JWT"
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "403":
-          description: Insufficient scope or invalid audience
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-      security:
-      - bearerAuth: []
   /api/v1/players/me:
     patch:
       summary: Partially update the authenticated player's profile
-      description: "Updates displayName, avatarId, factionId (one-time selection per\
-        \ US-08), and/or timezone. Absent fields remain unchanged; explicit null clears\
-        \ avatarId and is rejected for displayName, factionId, and timezone."
+      description: "Updates displayName, avatarId, and/or timezone, and keeps the\
+        \ locally projected Keycloak preferred_username claim synchronized. Absent\
+        \ fields remain unchanged; explicit null clears avatarId and is rejected for\
+        \ displayName and timezone. Accounts become discoverable in US-28 player search\
+        \ once first-time initialization completes."
       tags:
       - Player Profile
       requestBody:
@@ -933,15 +852,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
-          description: Faction already selected (FACTION_ALREADY_SELECTED) or optimistic
-            version mismatch (PROFILE_VERSION_CONFLICT)
+          description: Optimistic version mismatch (PROFILE_VERSION_CONFLICT)
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
-          description: Selected avatar or faction does not exist or is inactive (INVALID_AVATAR
-            / INVALID_FACTION)
+          description: Selected avatar does not exist or is inactive (INVALID_AVATAR)
           content:
             application/problem+json:
               schema:
@@ -979,10 +896,12 @@ paths:
     post:
       summary: Initialize first-time gameplay for the authenticated player
       description: Durably and idempotently orchestrates starter granting via Collection
-        & Team (client_credentials) and wallet initialization via Economy & Progression
-        (client_credentials). Optional profile changes are applied atomically only
-        on completion. Supports both client retries with the same Idempotency-Key
-        and scheduled background recovery.
+        & Team (Keycloak client_credentials) and wallet initialization via Economy
+        & Progression (Keycloak client_credentials). Projects preferred_username locally
+        on the profile anchor; optional profile changes and initialized=true (making
+        the player discoverable in US-28 search) are applied atomically only on completion.
+        Supports both client retries with the same Idempotency-Key and scheduled background
+        recovery.
       tags:
       - Player Profile
       parameters:
@@ -1030,15 +949,15 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
           description: "Already initialized (GAME_ALREADY_INITIALIZED), in progress\
-            \ (INITIALIZATION_IN_PROGRESS), faction already selected, or Idempotency-Key\
-            \ reused with different payload (IDEMPOTENCY_KEY_REUSED)"
+            \ (INITIALIZATION_IN_PROGRESS), or Idempotency-Key reused with different\
+            \ payload (IDEMPOTENCY_KEY_REUSED)"
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
-          description: "Unknown starter species (UNKNOWN_SPECIES), invalid avatar,\
-            \ or invalid faction"
+          description: Unknown starter species (UNKNOWN_SPECIES) or invalid avatar
+            (INVALID_AVATAR)
           content:
             application/problem+json:
               schema:
@@ -1081,12 +1000,14 @@ paths:
       - bearerAuth: []
   /api/v1/players/search:
     get:
-      summary: Search players by IAM username
-      description: "Searches active registered IAM accounts by username using case-insensitive\
-        \ literal substring matching (US-28 Case 1) and enriches results with public\
-        \ profile fields and relationship status. Includes newly registered players\
-        \ without a customized profile, excludes the authenticated player, and reports\
-        \ the full totalCount matching the query."
+      summary: Search initialized players by projected username
+      description: "Searches locally projected Keycloak usernames of initialized players\
+        \ (initialized=true) in player-profile using case-insensitive literal substring\
+        \ matching (US-28 Case 1) and returns public profile fields and relationship\
+        \ status. Uninitialized accounts are intentionally omitted because first-time\
+        \ profile/game initialization is the player's first required action, avoiding\
+        \ any coupling with Keycloak or auth services. Excludes the authenticated\
+        \ player and reports the exact totalCount matching the query."
       tags:
       - Player Profile
       parameters:
@@ -1126,12 +1047,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "403":
           description: Insufficient scope or invalid audience
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "503":
-          description: IAM account search temporarily unavailable (IAM_UNAVAILABLE)
           content:
             application/problem+json:
               schema:

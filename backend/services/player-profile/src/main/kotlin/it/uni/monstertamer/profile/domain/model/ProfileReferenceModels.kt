@@ -7,25 +7,6 @@ import java.time.zone.ZoneRulesException
 import java.util.Locale
 import java.util.UUID
 
-enum class ElementAffinity {
-    FIRE,
-    WATER,
-    GRASS,
-    ELECTRIC,
-    EARTH,
-    ICE,
-    NORMAL,
-    ;
-
-    companion object {
-        fun parse(raw: String, field: String): ElementAffinity {
-            val normalized = raw.trim().uppercase(Locale.ROOT)
-            return entries.firstOrNull { it.name == normalized }
-                ?: throw DomainValidationException("Unsupported element affinity '$raw'", field)
-        }
-    }
-}
-
 data class AvatarOption(
     val id: UUID,
     val code: String,
@@ -46,31 +27,6 @@ data class AvatarOption(
         }
         if (sortOrder < 0) {
             throw DomainValidationException("Avatar sortOrder must be non-negative", "sortOrder")
-        }
-    }
-}
-
-data class FactionOption(
-    val id: UUID,
-    val code: String,
-    val name: String,
-    val description: String,
-    val affinityElement: ElementAffinity,
-    val active: Boolean,
-    val sortOrder: Int,
-) {
-    init {
-        if (code.isBlank()) {
-            throw DomainValidationException("Faction code must not be blank", "code")
-        }
-        if (name.isBlank()) {
-            throw DomainValidationException("Faction name must not be blank", "name")
-        }
-        if (description.isBlank()) {
-            throw DomainValidationException("Faction description must not be blank", "description")
-        }
-        if (sortOrder < 0) {
-            throw DomainValidationException("Faction sortOrder must be non-negative", "sortOrder")
         }
     }
 }

@@ -26,7 +26,7 @@ architecture/
 │   └── encounter-history.md
 ├── edge/                     # Public gateway, frontend delivery and BFF
 │   └── edge.md
-├── authentication/           # Keycloak, OAuth/OIDC, MFA, clans and social sign-on
+├── authentication/           # Keycloak, OAuth/OIDC, MFA and social sign-on
 │   └── authentication.md
 ├── workflows/                # Cross-service behavior and consistency
 │   └── workflows.md
@@ -52,7 +52,7 @@ architecture/
    Traefik versus BFF versus NGINX, routing, authentication, aggregation, timeout and partial-failure behavior.
 
 6. **[Authentication, OAuth 2.0 and Social Sign-On](authentication/authentication.md)**
-   Keycloak's identity/token model, hosted local and social authentication, TOTP, clan claims and service clients.
+   Keycloak's identity/token model, hosted local and social authentication, TOTP and service clients.
 
 7. **[Business Workflows and Consistency](workflows/workflows.md)**
    Initialization, daily claims, team edits, purchases, encounter lifecycle, settlement, History, outboxes, idempotency and recovery.
@@ -67,7 +67,7 @@ architecture/
    Domain, application, architecture, database, messaging, contract, gateway, BFF and end-to-end tests.
 
 11. **[Player Profile Service](backend/player-profile.md)**
-    Player Profile schema (`player_profile`), seeded avatars and factions, Clean Architecture layout, JWT `sub`/scope ownership enforcement, durable forward-recoverable game initialization across Collection & Team and Economy & Progression, US-28 friend management, RFC 9457 errors, and test guide.
+    Player Profile schema (`player_profile`), locally projected Keycloak usernames, seeded avatars, Clean Architecture layout, JWT `sub`/scope ownership enforcement, durable forward-recoverable game initialization across Collection & Team and Economy & Progression, US-28 friend management, RFC 9457 errors, and test guide.
 
 12. **[Monster Catalog & Shared Stat Scaling](backend/monster-catalog.md)**
     Monster Catalog schema, endpoints, logical `imageKey`/`asciiArtKey` to public asset URL strategy, versioned front/back ASCII animation manifests, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.

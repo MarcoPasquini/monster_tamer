@@ -1,19 +1,16 @@
 package it.uni.monstertamer.profile.adapter.outbound.persistence.repository
 
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.AvatarJpaEntity
-import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.FactionJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.FriendshipJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.GameInitializationJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.PlayerProfileJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.mapper.ProfilePersistenceMapper
 import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
-import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
 import it.uni.monstertamer.profile.domain.model.AvatarOption
 import it.uni.monstertamer.profile.domain.model.CanonicalPlayerPair
-import it.uni.monstertamer.profile.domain.model.FactionOption
 import it.uni.monstertamer.profile.domain.model.Friendship
 import it.uni.monstertamer.profile.domain.model.GameInitialization
 import it.uni.monstertamer.profile.domain.model.InitializationStatus
@@ -48,32 +45,6 @@ class JpaAvatarRepository(
         return entityManager.createQuery(
             "SELECT a FROM AvatarJpaEntity a WHERE a.id IN :ids",
             AvatarJpaEntity::class.java,
-        ).setParameter("ids", ids).resultList.associate { it.id to mapper.toDomain(it) }
-    }
-}
-
-@ApplicationScoped
-class JpaFactionRepository(
-    private val entityManager: EntityManager,
-    private val mapper: ProfilePersistenceMapper,
-) : FactionRepository {
-    override fun findAllActive(): List<FactionOption> = entityManager.createQuery(
-        "SELECT f FROM FactionJpaEntity f WHERE f.active = true ORDER BY f.sortOrder ASC, f.code ASC",
-        FactionJpaEntity::class.java,
-    ).resultList.map(mapper::toDomain)
-
-    override fun findActiveById(id: UUID): FactionOption? = entityManager.createQuery(
-        "SELECT f FROM FactionJpaEntity f WHERE f.id = :id AND f.active = true",
-        FactionJpaEntity::class.java,
-    ).setParameter("id", id).resultList.firstOrNull()?.let(mapper::toDomain)
-
-    override fun findByIds(ids: Set<UUID>): Map<UUID, FactionOption> {
-        if (ids.isEmpty()) {
-            return emptyMap()
-        }
-        return entityManager.createQuery(
-            "SELECT f FROM FactionJpaEntity f WHERE f.id IN :ids",
-            FactionJpaEntity::class.java,
         ).setParameter("ids", ids).resultList.associate { it.id to mapper.toDomain(it) }
     }
 }

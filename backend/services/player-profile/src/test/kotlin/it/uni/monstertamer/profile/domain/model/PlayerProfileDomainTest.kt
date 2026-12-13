@@ -49,11 +49,9 @@ class PlayerProfileDomainTest {
     }
 
     @Test
-    fun `player profile supports partial updates one-time faction selection and initialization`() {
+    fun `player profile supports partial updates and initialization`() {
         val playerId = UUID.randomUUID()
         val avatarA = UUID.randomUUID()
-        val factionA = UUID.randomUUID()
-        val factionB = UUID.randomUUID()
 
         val created = PlayerProfile.createNew(playerId, now)
         assertFalse(created.initialized)
@@ -62,30 +60,21 @@ class PlayerProfileDomainTest {
         val updated = created.update(
             displayNamePatch = PatchValue.Present(DisplayName.parse("Misty Waterflower")),
             avatarIdPatch = PatchValue.Present(avatarA),
-            factionIdPatch = PatchValue.Present(factionA),
             timezonePatch = PatchValue.Present(PlayerTimezone.parse("Europe/Rome")),
             now = later,
         )
         assertEquals("Misty Waterflower", updated.displayName?.value)
         assertEquals(avatarA, updated.avatarId)
-        assertEquals(factionA, updated.factionId)
         assertEquals("Europe/Rome", updated.timezone.zoneId)
         assertEquals(1L, updated.version)
 
         val avatarCleared = updated.update(
             avatarIdPatch = PatchValue.Present(null),
-            factionIdPatch = PatchValue.Present(factionA),
             now = later.plusSeconds(10),
         )
         assertEquals("Misty Waterflower", avatarCleared.displayName?.value)
         assertNull(avatarCleared.avatarId)
-        assertEquals(factionA, avatarCleared.factionId)
         assertEquals(2L, avatarCleared.version)
-
-        val factionConflict = assertThrows(DomainConflictException::class.java) {
-            avatarCleared.update(factionIdPatch = PatchValue.Present(factionB), now = later.plusSeconds(20))
-        }
-        assertEquals("FACTION_ALREADY_SELECTED", factionConflict.code)
 
         val initialized = avatarCleared.markInitialized(later.plusSeconds(30))
         assertTrue(initialized.initialized)

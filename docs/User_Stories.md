@@ -150,22 +150,6 @@
 >
 > **Dipendenze**: US-06, US-10
 
-> [!success] US-08 — Scegliere una fazione
-> **Fase:** Funzionalità facoltative.
->
-> **Come** giocatore, **voglio** scegliere una fazione o un'appartenenza iniziale equivalente, **in modo che** la mia scelta iniziale possa influenzare la mia esperienza di gioco.
->
-> ### Criteri di accettazione:
-> **Caso 1**: Adesione a una fazione o clan.
->
-> **Dato che** il giocatore è autenticato e non appartiene ancora a nessuna fazione/clan, **quando** seleziona una delle fazioni disponibili e conferma la scelta, **allora** il sistema associa il giocatore al gruppo Keycloak del clan scelto, include appartenenza e ruolo nei token e applica gli eventuali effetti o affinità previsti.
->
-> **Caso 2**: Selezione di una fazione non valida.
->
-> **Dato che** il giocatore si trova nella schermata di scelta fazione/clan, **quando** invia una richiesta con una fazione inesistente o non selezionabile, **allora** il sistema rifiuta l'operazione e segnala l'errore.
->
-> **Dipendenze**: US-01, US-02
-
 > [!danger] US-09 — Visualizzare la propria collezione
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
@@ -710,11 +694,6 @@ Le priorità riflettono il valore di prodotto per un gioco reale.
 > **Priorità di prodotto:** P2 — Importante.
 >
 > **Come** giocatore, **voglio** scegliere il mio primo mostro, **in modo da** poter personalizzare la mia strategia iniziale.
-
-> [!success] US-08 — Scegliere una fazione
-> **Priorità di prodotto:** P3 — Facoltativo.
->
-> **Come** giocatore, **voglio** scegliere una fazione o un'appartenenza iniziale equivalente, **in modo che** la mia scelta iniziale possa influenzare la mia esperienza di gioco.
 
 > [!danger] US-09 — Visualizzare la propria collezione
 > **Priorità di prodotto:** P1 — Essenziale.

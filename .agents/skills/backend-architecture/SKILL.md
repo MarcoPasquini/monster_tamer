@@ -23,8 +23,8 @@ Paths above are relative to `docs/architecture`.
 
 | Owner | Owns | Must not absorb |
 | --- | --- | --- |
-| Keycloak | Account, credentials, SSO sessions, OAuth/OIDC tokens, clan groups/roles | Profile, roster, wallet, gameplay progress |
-| Player Profile | Profile, faction, friendship, `GameInitialization` | Credentials, owned monsters, wallet ledger |
+| Keycloak | Account, credentials, SSO sessions, OAuth/OIDC tokens | Profile, roster, wallet, gameplay progress |
+| Player Profile | Profile, avatars, friendship, `GameInitialization` | Credentials, owned monsters, wallet ledger |
 | Monster Catalog | Species, abilities, type effectiveness, logical asset keys | Owned monster progress, battle HP |
 | Collection & Team | `OwnedMonster`, `Team`, `TeamSlot`, roster operation records | Species definitions, battle turns, wallet |
 | Encounter | Options, snapshots, battle state/actions/policies, completion outbox | Direct roster/wallet/history mutation |
