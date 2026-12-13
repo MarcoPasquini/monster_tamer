@@ -10,7 +10,6 @@ import it.uni.monstertamer.profile.application.exception.OwnershipViolationExcep
 import it.uni.monstertamer.profile.application.exception.PlayerProfileNotFoundException
 import it.uni.monstertamer.profile.application.port.outbound.ClockPort
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
-import it.uni.monstertamer.profile.application.port.outbound.IamAccountGateway
 import it.uni.monstertamer.profile.application.port.outbound.PlayerLockPort
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
 import it.uni.monstertamer.profile.application.query.GetFriendshipQuery
@@ -33,6 +32,7 @@ class ListFriendsUseCase(
     private val playerProfileRepository: PlayerProfileRepository,
     private val assembler: ProfileViewAssembler,
 ) {
+    @Transactional(Transactional.TxType.SUPPORTS)
     fun execute(query: ListFriendsQuery): FriendsOverviewResult {
         val all = friendshipRepository.findAllForPlayer(query.playerId)
         if (all.isEmpty()) {
@@ -43,9 +43,8 @@ class ListFriendsUseCase(
             )
         }
         val otherIds = all.map { it.otherPlayer(query.playerId) }.toSet()
-        val usernamesById = assembler.resolveUsernamesBestEffort(otherIds)
         val profiles = playerProfileRepository.findAllByPlayerIds(otherIds)
-        val summaries = assembler.toPublicSummaries(profiles.values, usernamesById)
+        val summaries = assembler.toPublicSummaries(profiles.values)
 
         val friends = mutableListOf<FriendshipItemResult>()
         val received = mutableListOf<FriendshipItemResult>()
@@ -53,7 +52,7 @@ class ListFriendsUseCase(
 
         for (friendship in all) {
             val otherId = friendship.otherPlayer(query.playerId)
-            val summary = summaries[otherId] ?: assembler.fallbackPublicSummary(otherId, usernamesById[otherId])
+            val summary = summaries[otherId] ?: assembler.fallbackPublicSummary(otherId)
             val item = FriendshipItemResult(
                 friendshipId = friendship.id,
                 status = friendship.status,
@@ -84,6 +83,7 @@ class GetFriendshipUseCase(
     private val playerProfileRepository: PlayerProfileRepository,
     private val assembler: ProfileViewAssembler,
 ) {
+    @Transactional(Transactional.TxType.SUPPORTS)
     fun execute(query: GetFriendshipQuery): FriendshipItemResult {
         val friendship = friendshipRepository.findById(query.friendshipId)
             ?: throw FriendshipNotFoundException("Friendship '${query.friendshipId}' was not found")
@@ -91,10 +91,9 @@ class GetFriendshipUseCase(
             throw OwnershipViolationException("You do not have permission to view this friendship")
         }
         val otherId = friendship.otherPlayer(query.authenticatedPlayerId)
-        val usernamesById = assembler.resolveUsernamesBestEffort(setOf(otherId))
         val otherProfile = playerProfileRepository.findByPlayerId(otherId)
-        val summary = otherProfile?.let { assembler.toPublicSummaries(listOf(it), usernamesById)[otherId] }
-            ?: assembler.fallbackPublicSummary(otherId, usernamesById[otherId])
+        val summary = otherProfile?.let { assembler.toPublicSummaries(listOf(it))[otherId] }
+            ?: assembler.fallbackPublicSummary(otherId)
         return FriendshipItemResult(
             friendshipId = friendship.id,
             status = friendship.status,
@@ -110,7 +109,6 @@ class GetFriendshipUseCase(
 
 @ApplicationScoped
 class SendFriendRequestUseCase(
-    private val iamAccountGateway: IamAccountGateway,
     private val playerProfileRepository: PlayerProfileRepository,
     private val friendshipRepository: FriendshipRepository,
     private val playerLockPort: PlayerLockPort,
@@ -120,19 +118,26 @@ class SendFriendRequestUseCase(
 ) {
     fun execute(command: SendFriendRequestCommand): FriendshipItemResult {
         val pair = CanonicalPlayerPair.of(command.requesterId, command.targetPlayerId)
-        // Verify active IAM account outside any database transaction or advisory lock.
-        val targetAccount = iamAccountGateway.findAccountById(command.targetPlayerId)
-            ?: throw PlayerProfileNotFoundException(command.targetPlayerId)
 
         return transactionRunner.inNewTransaction {
             playerLockPort.acquirePairLock(pair)
 
             val now = clockPort.now()
-            if (playerProfileRepository.findByPlayerIdForUpdate(command.requesterId) == null) {
-                playerProfileRepository.save(PlayerProfile.createNew(command.requesterId, now))
-            }
             val targetProfile = playerProfileRepository.findByPlayerIdForUpdate(command.targetPlayerId)
-                ?: playerProfileRepository.save(PlayerProfile.createNew(command.targetPlayerId, now))
+                ?.takeIf(PlayerProfile::initialized)
+                ?: throw PlayerProfileNotFoundException(command.targetPlayerId)
+
+            val existingRequester = playerProfileRepository.findByPlayerIdForUpdate(command.requesterId)
+            if (existingRequester == null) {
+                playerProfileRepository.save(
+                    PlayerProfile.createNew(command.requesterId, now, command.requesterUsername),
+                )
+            } else {
+                val syncedRequester = existingRequester.projectUsername(command.requesterUsername, now)
+                if (syncedRequester !== existingRequester) {
+                    playerProfileRepository.save(syncedRequester)
+                }
+            }
 
             val existing = friendshipRepository.findByPair(pair)
             if (existing != null) {
@@ -155,9 +160,8 @@ class SendFriendRequestUseCase(
                 now = now,
             )
             val saved = friendshipRepository.save(created)
-            val usernamesById = mapOf(targetAccount.accountId to targetAccount.username)
-            val summary = assembler.toPublicSummaries(listOf(targetProfile), usernamesById)[targetProfile.playerId]
-                ?: assembler.fallbackPublicSummary(targetProfile.playerId, targetAccount.username)
+            val summary = assembler.toPublicSummaries(listOf(targetProfile))[targetProfile.playerId]
+                ?: assembler.fallbackPublicSummary(targetProfile.playerId, targetProfile.username)
             FriendshipItemResult(
                 friendshipId = saved.id,
                 status = saved.status,
@@ -189,11 +193,21 @@ class AcceptFriendRequestUseCase(
 
             val locked = friendshipRepository.findById(command.friendshipId)
                 ?: throw FriendshipNotFoundException("Friend request '${command.friendshipId}' was not found")
+            val now = clockPort.now()
             val accepted = try {
-                locked.accept(command.actingPlayerId, clockPort.now())
+                locked.accept(command.actingPlayerId, now)
             } catch (exception: DomainOwnershipException) {
                 throw OwnershipViolationException(exception.message, exception)
             }
+
+            val actingProfile = playerProfileRepository.findByPlayerIdForUpdate(command.actingPlayerId)
+            if (actingProfile != null) {
+                val syncedActing = actingProfile.projectUsername(command.actingUsername, now)
+                if (syncedActing !== actingProfile) {
+                    playerProfileRepository.save(syncedActing)
+                }
+            }
+
             if (accepted === locked) {
                 locked
             } else {
@@ -201,10 +215,9 @@ class AcceptFriendRequestUseCase(
             }
         }
         val otherId = saved.otherPlayer(command.actingPlayerId)
-        val usernamesById = assembler.resolveUsernamesBestEffort(setOf(otherId))
         val otherProfile = playerProfileRepository.findByPlayerId(otherId)
-        val summary = otherProfile?.let { assembler.toPublicSummaries(listOf(it), usernamesById)[otherId] }
-            ?: assembler.fallbackPublicSummary(otherId, usernamesById[otherId])
+        val summary = otherProfile?.let { assembler.toPublicSummaries(listOf(it))[otherId] }
+            ?: assembler.fallbackPublicSummary(otherId)
         return FriendshipItemResult(
             friendshipId = saved.id,
             status = saved.status,

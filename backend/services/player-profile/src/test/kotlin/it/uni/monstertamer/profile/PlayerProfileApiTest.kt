@@ -575,28 +575,73 @@ class PlayerProfileApiTest {
     }
 
     @Test
-    fun `US-28 searches IAM usernames reports real totalCount invites brand-new accounts and accepts idempotently`() {
+    fun `US-28 searches only initialized players by projected preferred_username reports exact totalCount omits uninitialized targets and accepts idempotently`() {
         val alice = UUID.randomUUID()
         val bob = UUID.randomUUID()
         val charlie = UUID.randomUUID()
-        val newbie = UUID.randomUUID()
-        val tokenAlice = TestJwtTokens.sign(subject = alice.toString())
-        val tokenBob = TestJwtTokens.sign(subject = bob.toString())
-        val tokenCharlie = TestJwtTokens.sign(subject = charlie.toString())
+        val initializedOnly = UUID.randomUUID()
+        val patchedOnly = UUID.randomUUID()
+        val failedInit = UUID.randomUUID()
+        val neverTouched = UUID.randomUUID()
         val suffix = UUID.randomUUID().toString().take(6)
+        val tokenAlice = TestJwtTokens.sign(subject = alice.toString(), preferredUsername = "alice_$suffix")
+        val tokenBob = TestJwtTokens.sign(subject = bob.toString(), preferredUsername = "bob_$suffix")
+        val tokenCharlie = TestJwtTokens.sign(subject = charlie.toString(), preferredUsername = "charlie_$suffix")
+        val tokenInitializedOnly = TestJwtTokens.sign(
+            subject = initializedOnly.toString(),
+            preferredUsername = "initonly_$suffix",
+        )
+        val tokenPatchedOnly = TestJwtTokens.sign(
+            subject = patchedOnly.toString(),
+            preferredUsername = "patched_$suffix",
+        )
+        val tokenFailedInit = TestJwtTokens.sign(
+            subject = failedInit.toString(),
+            preferredUsername = "failed_$suffix",
+        )
+        val tokenNeverTouched = TestJwtTokens.sign(
+            subject = neverTouched.toString(),
+            preferredUsername = "inactive_$suffix",
+        )
 
-        // Register 4 IAM accounts; newbie NEVER calls PATCH /api/v1/players/me!
-        registerStubIamAccount(alice, "alice_$suffix")
-        registerStubIamAccount(bob, "bob_$suffix")
-        registerStubIamAccount(charlie, "charlie_$suffix")
-        registerStubIamAccount(newbie, "newbie_$suffix")
+        // GET /api/v1/players/me stays strictly read-only and does NOT project username or create a profile row
+        given().header("Authorization", "Bearer $tokenNeverTouched").`when`().get("/api/v1/players/me")
+            .then().statusCode(200)
+        assertNull(playerProfileRepository.findByPlayerId(neverTouched))
 
-        given().header("Authorization", "Bearer $tokenAlice").contentType(ContentType.JSON)
-            .body("""{"displayName":"Alice Display"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
-        given().header("Authorization", "Bearer $tokenBob").contentType(ContentType.JSON)
-            .body("""{"displayName":"Bob Display"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
+        // Patched-only and permanently failed-initialization accounts keep initialized=false and remain hidden
+        given().header("Authorization", "Bearer $tokenPatchedOnly").contentType(ContentType.JSON)
+            .body("""{"displayName":"Patched Only"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
+        given().header("Authorization", "Bearer $tokenFailedInit")
+            .header("Idempotency-Key", "failed-init-$suffix")
+            .contentType(ContentType.JSON)
+            .body("""{"starterSpeciesIds":["51111111-1111-4111-8111-999999999999"]}""")
+            .`when`().post("/api/v1/players/me/initialization").then().statusCode(422)
 
-        // Case 1 + [P3]: Search with limit=2 across 3 matching other IAM accounts returns 2 items AND totalCount=3
+        // Alice, Bob, Charlie, and initializedOnly complete first-time initialization (initialized=true)
+        given().header("Authorization", "Bearer $tokenAlice")
+            .header("Idempotency-Key", "init-alice-$suffix")
+            .contentType(ContentType.JSON)
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Alice Display"}""")
+            .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
+        given().header("Authorization", "Bearer $tokenBob")
+            .header("Idempotency-Key", "init-bob-$suffix")
+            .contentType(ContentType.JSON)
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Bob Display"}""")
+            .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
+        given().header("Authorization", "Bearer $tokenCharlie")
+            .header("Idempotency-Key", "init-charlie-$suffix")
+            .contentType(ContentType.JSON)
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}""")
+            .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
+        given().header("Authorization", "Bearer $tokenInitializedOnly")
+            .header("Idempotency-Key", "init-only-$suffix")
+            .contentType(ContentType.JSON)
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}""")
+            .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
+
+        // Case 1 + [P3]: Search with limit=2 across 3 initialized other accounts returns 2 items AND totalCount=3
+        // (omitting Alice, neverTouched, patchedOnly, and failedInit)
         given()
             .header("Authorization", "Bearer $tokenAlice")
             .queryParam("query", suffix)
@@ -607,30 +652,41 @@ class PlayerProfileApiTest {
             .body("players", hasSize<Any>(2))
             .body("totalCount", equalTo(3))
 
-        // Newly registered IAM account with NO player_profiles row appears in search by username and can be invited!
-        assertNull(playerProfileRepository.findByPlayerId(newbie))
+        // Uninitialized accounts (patched-only, failed-init, and never-touched) are omitted from search
+        for (hiddenQuery in listOf("patched_$suffix", "failed_$suffix", "inactive_$suffix")) {
+            given()
+                .header("Authorization", "Bearer $tokenAlice")
+                .queryParam("query", hiddenQuery)
+                .`when`().get("/api/v1/players/search")
+                .then()
+                .statusCode(200)
+                .body("totalCount", equalTo(0))
+                .body("players", hasSize<Any>(0))
+        }
+
+        // Player initialized without a displayName is searchable by projected preferred_username and invitable
         given()
             .header("Authorization", "Bearer $tokenAlice")
-            .queryParam("query", "newbie_$suffix")
+            .queryParam("query", "initonly_$suffix")
             .`when`().get("/api/v1/players/search")
             .then()
             .statusCode(200)
             .body("totalCount", equalTo(1))
-            .body("players[0].player.playerId", equalTo(newbie.toString()))
-            .body("players[0].player.username", equalTo("newbie_$suffix"))
+            .body("players[0].player.playerId", equalTo(initializedOnly.toString()))
+            .body("players[0].player.username", equalTo("initonly_$suffix"))
             .body("players[0].player.displayName", nullValue())
 
         given()
             .header("Authorization", "Bearer $tokenAlice")
             .contentType(ContentType.JSON)
-            .body("""{"targetPlayerId":"$newbie"}""")
+            .body("""{"targetPlayerId":"$initializedOnly"}""")
             .`when`().post("/api/v1/friends/requests")
             .then()
             .statusCode(201)
             .body("status", equalTo("PENDING"))
-            .body("otherPlayer.username", equalTo("newbie_$suffix"))
+            .body("otherPlayer.username", equalTo("initonly_$suffix"))
 
-        // Case 7: Self-friend -> 422 CANNOT_FRIEND_SELF; unknown IAM account -> 404 PLAYER_NOT_FOUND
+        // Case 7: Self-friend -> 422 CANNOT_FRIEND_SELF; uninitialized/unknown target -> 404 PLAYER_NOT_FOUND
         given()
             .header("Authorization", "Bearer $tokenAlice")
             .contentType(ContentType.JSON)
@@ -640,14 +696,16 @@ class PlayerProfileApiTest {
             .statusCode(422)
             .body("code", equalTo("CANNOT_FRIEND_SELF"))
 
-        given()
-            .header("Authorization", "Bearer $tokenAlice")
-            .contentType(ContentType.JSON)
-            .body("""{"targetPlayerId":"${UUID.randomUUID()}"}""")
-            .`when`().post("/api/v1/friends/requests")
-            .then()
-            .statusCode(404)
-            .body("code", equalTo("PLAYER_NOT_FOUND"))
+        for (uninitializedTarget in listOf(neverTouched, patchedOnly, failedInit, UUID.randomUUID())) {
+            given()
+                .header("Authorization", "Bearer $tokenAlice")
+                .contentType(ContentType.JSON)
+                .body("""{"targetPlayerId":"$uninitializedTarget"}""")
+                .`when`().post("/api/v1/friends/requests")
+                .then()
+                .statusCode(404)
+                .body("code", equalTo("PLAYER_NOT_FOUND"))
+        }
 
         // Case 2: Alice sends friend request to Bob
         val requestId1 = given()
@@ -764,16 +822,6 @@ class PlayerProfileApiTest {
             .body(containsString("bearerAuth"))
         given().`when`().get("/q/metrics").then().statusCode(200).body(containsString("jvm_"))
         assertTrue(getStubStats()["tokenRequests"] as Int >= 0)
-    }
-
-    private fun registerStubIamAccount(accountId: UUID, username: String) {
-        val baseUrl = System.getProperty(StubUpstreamServerResource.UPSTREAM_URL_PROPERTY)
-        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/iam/accounts"))
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString("""{"id":"$accountId","username":"$username"}"""))
-            .build()
-        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
-        assertEquals(201, response.statusCode())
     }
 
     private fun setStubMode(mode: String) {

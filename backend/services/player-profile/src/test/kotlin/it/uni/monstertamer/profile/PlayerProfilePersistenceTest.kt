@@ -32,10 +32,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -69,8 +65,6 @@ class PlayerProfilePersistenceTest {
 
     @Inject
     lateinit var sendFriendRequestUseCase: SendFriendRequestUseCase
-
-    private val httpClient = HttpClient.newHttpClient()
 
     @Test
     fun `flyway seeds active avatars and drops legacy factions table in player_profile schema`() {
@@ -143,7 +137,89 @@ class PlayerProfilePersistenceTest {
             }
         }
 
+        assertThrows(PersistenceException::class.java) {
+            transactionRunner.inNewTransaction {
+                entityManager.createNativeQuery(
+                    """
+                    INSERT INTO player_profile.player_profiles
+                        (player_id, username, normalized_username, timezone, initialized, version, created_at, updated_at)
+                    VALUES (:id, 'Ash_User', 'WRONG_CASE', 'UTC', FALSE, 0, NOW(), NOW())
+                    """.trimIndent(),
+                ).setParameter("id", playerId).executeUpdate()
+            }
+        }
+
+        assertThrows(PersistenceException::class.java) {
+            transactionRunner.inNewTransaction {
+                entityManager.createNativeQuery(
+                    """
+                    INSERT INTO player_profile.player_profiles
+                        (player_id, username, normalized_username, timezone, initialized, version, created_at, updated_at)
+                    VALUES (:id, '   ', '   ', 'UTC', FALSE, 0, NOW(), NOW())
+                    """.trimIndent(),
+                ).setParameter("id", playerId).executeUpdate()
+            }
+        }
+
         assertNull(playerProfileRepository.findByPlayerId(playerId))
+    }
+
+    @Test
+    fun `username search in postgresql filters initialized profiles ranks exact prefix substring escapes like wildcards and reports exact totalCount`() {
+        val now = Instant.parse("2026-12-12T10:00:00Z")
+        val suffix = UUID.randomUUID().toString().take(6)
+        val caller = UUID.randomUUID()
+        val exact = UUID.randomUUID()
+        val prefix = UUID.randomUUID()
+        val contains = UUID.randomUUID()
+        val uninitializedMatch = UUID.randomUUID()
+        val wildLiteral = UUID.randomUUID()
+        val nonMatch = UUID.randomUUID()
+
+        transactionRunner.inNewTransaction {
+            playerProfileRepository.save(PlayerProfile.createNew(caller, now, "hero_$suffix").markInitialized(now))
+            playerProfileRepository.save(PlayerProfile.createNew(exact, now, "Ash_$suffix").markInitialized(now))
+            playerProfileRepository.save(PlayerProfile.createNew(prefix, now, "ash_${suffix}_pro").markInitialized(now))
+            playerProfileRepository.save(PlayerProfile.createNew(contains, now, "mega_ash_$suffix").markInitialized(now))
+            // Uninitialized row with a matching username must be omitted from both results and totalCount
+            playerProfileRepository.save(PlayerProfile.createNew(uninitializedMatch, now, "ash_${suffix}_uninit"))
+            playerProfileRepository.save(PlayerProfile.createNew(wildLiteral, now, "top_100%!_$suffix").markInitialized(now))
+            playerProfileRepository.save(PlayerProfile.createNew(nonMatch, now, "topX100abc$suffix").markInitialized(now))
+        }
+
+        // Exact -> Prefix -> Substring ordering with limit < totalCount, excluding uninitialized rows
+        val ranked = playerProfileRepository.searchInitializedByUsername(
+            normalizedQuery = "ash_$suffix",
+            excludePlayerId = caller,
+            limit = 2,
+        )
+        assertEquals(3L, ranked.totalCount)
+        assertEquals(listOf(exact, prefix), ranked.profiles.map { it.playerId })
+
+        val uninitializedDirect = playerProfileRepository.searchInitializedByUsername(
+            normalizedQuery = "ash_${suffix}_uninit",
+            excludePlayerId = caller,
+            limit = 10,
+        )
+        assertEquals(0L, uninitializedDirect.totalCount)
+        assertTrue(uninitializedDirect.profiles.isEmpty())
+
+        // Self is excluded even when username matches
+        val selfExcluded = playerProfileRepository.searchInitializedByUsername(
+            normalizedQuery = "hero_$suffix",
+            excludePlayerId = caller,
+            limit = 10,
+        )
+        assertEquals(0L, selfExcluded.totalCount)
+
+        // Literal LIKE special characters %, _, ! are escaped instead of acting as wildcards
+        val literal = playerProfileRepository.searchInitializedByUsername(
+            normalizedQuery = "100%!_$suffix",
+            excludePlayerId = caller,
+            limit = 10,
+        )
+        assertEquals(1L, literal.totalCount)
+        assertEquals(wildLiteral, literal.profiles.single().playerId)
     }
 
     @Test
@@ -330,12 +406,14 @@ class PlayerProfilePersistenceTest {
         val playerA = UUID.randomUUID()
         val playerB = UUID.randomUUID()
         val now = Instant.parse("2026-12-12T10:00:00Z")
-        registerStubIamAccount(playerA, "conc_a_${playerA.toString().take(6)}")
-        registerStubIamAccount(playerB, "conc_b_${playerB.toString().take(6)}")
 
         transactionRunner.inNewTransaction {
-            playerProfileRepository.save(PlayerProfile.createNew(playerA, now))
-            playerProfileRepository.save(PlayerProfile.createNew(playerB, now))
+            playerProfileRepository.save(
+                PlayerProfile.createNew(playerA, now, "conc_a_${playerA.toString().take(6)}").markInitialized(now),
+            )
+            playerProfileRepository.save(
+                PlayerProfile.createNew(playerB, now, "conc_b_${playerB.toString().take(6)}").markInitialized(now),
+            )
         }
 
         val executor = Executors.newFixedThreadPool(2)
@@ -344,13 +422,13 @@ class PlayerProfilePersistenceTest {
             val f1 = executor.submit(
                 Callable {
                     startFriendLatch.await(5, TimeUnit.SECONDS)
-                    runCatching { sendFriendRequestUseCase.execute(SendFriendRequestCommand(playerA, playerB)) }
+                    runCatching { sendFriendRequestUseCase.execute(SendFriendRequestCommand(playerA, targetPlayerId = playerB)) }
                 },
             )
             val f2 = executor.submit(
                 Callable {
                     startFriendLatch.await(5, TimeUnit.SECONDS)
-                    runCatching { sendFriendRequestUseCase.execute(SendFriendRequestCommand(playerB, playerA)) }
+                    runCatching { sendFriendRequestUseCase.execute(SendFriendRequestCommand(playerB, targetPlayerId = playerA)) }
                 },
             )
             startFriendLatch.countDown()
@@ -368,7 +446,7 @@ class PlayerProfilePersistenceTest {
                             UpdateMyProfileCommand(
                                 playerId = playerA,
                                 displayName = PatchValue.Present("Alpha One"),
-                                expectedVersion = 0L,
+                                expectedVersion = 1L,
                             ),
                         )
                     }
@@ -382,7 +460,7 @@ class PlayerProfilePersistenceTest {
                             UpdateMyProfileCommand(
                                 playerId = playerA,
                                 displayName = PatchValue.Present("Alpha Two"),
-                                expectedVersion = 0L,
+                                expectedVersion = 1L,
                             ),
                         )
                     }
@@ -392,19 +470,9 @@ class PlayerProfilePersistenceTest {
             val patchOutcomes = listOf(p1.get(10, TimeUnit.SECONDS), p2.get(10, TimeUnit.SECONDS))
             assertEquals(1, patchOutcomes.count { it.isSuccess })
             assertTrue(patchOutcomes.single { it.isFailure }.exceptionOrNull() is ProfileVersionConflictException)
-            assertEquals(1L, playerProfileRepository.findByPlayerId(playerA)!!.version)
+            assertEquals(2L, playerProfileRepository.findByPlayerId(playerA)!!.version)
         } finally {
             executor.shutdownNow()
         }
-    }
-
-    private fun registerStubIamAccount(accountId: UUID, username: String) {
-        val baseUrl = System.getProperty(StubUpstreamServerResource.UPSTREAM_URL_PROPERTY)
-        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/iam/accounts"))
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString("""{"id":"$accountId","username":"$username"}"""))
-            .build()
-        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
-        assertEquals(201, response.statusCode())
     }
 }
