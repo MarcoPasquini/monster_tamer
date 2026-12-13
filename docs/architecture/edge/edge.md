@@ -168,7 +168,7 @@ For US-03, `GET /api/v1/game/bootstrap` retrieves the state required to construc
 
 | Section | Authoritative service | Typical content | Baseline availability |
 |---|---|---|---|
-| Profile | Player Profile | Display name, avatar, faction, initialization state | Required |
+| Profile | Player Profile | Display name, avatar, initialization state | Required |
 | Roster | Collection & Team | Owned monsters and their current progress | Required after initialization |
 | Current team | Collection & Team | Active team and slots | Required after initialization |
 | Economy | Economy & Progression | Balance, streak and daily-claim status | Required after initialization |
@@ -250,7 +250,6 @@ Keycloak:
 - Issues signed JWT access tokens through its realm token endpoint for authorization-code, refresh-token and service-client client-credentials grants.
 - Publishes OIDC metadata and rotating public verification keys.
 - Rotates refresh tokens and rejects replay.
-- Owns clan group membership and clan role mappings.
 
 The verified token subject (`sub`) is the stable Keycloak user/player ID used by other services. Tokens include the public realm issuer, `monster-tamer-api` or internal audience, scopes, expiration and key-selection metadata required for validation.
 

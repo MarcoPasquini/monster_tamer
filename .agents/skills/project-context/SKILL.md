@@ -34,7 +34,7 @@ Preparation includes collection/team management, immediate healing and level-upg
 The detailed backlog divides work into essential/first-delivery, second-iteration/final, and optional features. Priority labels do not authorize implementing unrelated stories in the same change.
 
 - The architecture covers US-01 through US-28, including US-05b and US-13b, plus US-30.
-- US-28 friend management is implemented in Player Profile (IAM username discovery with exact `totalCount`, brand-new account invites, idempotent recipient acceptance, decline/cancel/remove, and participant ownership enforcement).
+- US-28 friend management is implemented in Player Profile (initialized-only local projected Keycloak `preferred_username` discovery with exact `totalCount`, idempotent recipient acceptance, decline/cancel/remove, and participant ownership enforcement; uninitialized accounts are intentionally omitted from search and friend requests because first-time profile/game initialization is a player's first required action, avoiding any coupling with Keycloak or auth).
 - US-29 friend challenges remains outside the current architecture. Do not add matchmaking, WebSockets or a friend-challenge service without an explicit requirement and design.
 - Google/Facebook identity providers are declared in Keycloak and become available when their client IDs/secrets are configured. Account linking uses Keycloak's authenticated broker flow.
 - No inventory/shop experience is required: purchases apply immediately from the owned-monster context.
@@ -45,11 +45,11 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 
 | Area | Current baseline | Target/not yet implied by baseline |
 | --- | --- | --- |
-| Identity | Keycloak hosted registration/login with username or email, OAuth/OIDC + PKCE, Client Credentials, TOTP, password policies, clan groups/roles and optional Google/Facebook providers | Provider credentials are required to enable social login |
+| Identity | Keycloak hosted registration/login with username or email, OAuth/OIDC + PKCE, confidential service-account Client Credentials with per-target optional scopes/audiences, TOTP, password policies and optional Google/Facebook providers | Provider credentials are required to enable social login |
 | Catalog | Monster Catalog with seeded species/abilities/types and service-owned SVG sprites and versioned ASCII art manifests | Additional catalog behavior only as requested |
-| Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` internal-endpoint authorization | No general gameplay `common` library |
+| Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` centralized Keycloak OIDC verification/client defaults, `@RequireGameAccess`, `@RequireServiceClient`, `JwtClaims`, and `test-jar` helpers | No general gameplay `common` library |
 | Game BFF | JWT verification and explicit API baseline errors | Bootstrap/preparation aggregation |
-| Gameplay services | Player Profile (profiles, avatars, factions, durable initialization, US-28 friends), Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | All seven domain services implemented; BFF game aggregation and frontend gameplay screens remain planned |
+| Gameplay services | Player Profile (profiles, local projected-username discovery, avatars, durable initialization, US-28 friends), Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | All six application domain services plus Keycloak implemented; BFF game aggregation and frontend gameplay screens remain planned |
 | Frontend | React authentication SPA | Catalog, collection, team, encounter and history screens |
 | Async/cache | RabbitMQ AMQPS/TLS encounter/settlement outbox workflows and durable Economy/History consumers with DLQs | Optional Redis only with a measured need |
 
@@ -57,7 +57,7 @@ When adding one of these capabilities, update this table, the root `AGENTS.md`, 
 
 ## Service ownership in one paragraph
 
-There are six target application domain services plus Keycloak and one Game BFF. Keycloak owns accounts and clan identity, not progress. Player Profile owns profile/faction/friends and initialization orchestration. Monster Catalog owns global species and abilities, not owned monsters. Collection & Team owns roster and active team in one consistency boundary. Encounter owns battle state, not wallet or history writes. Economy & Progression owns wallet/ledger, daily claims, purchases and encounter settlement. Encounter History owns immutable settled-encounter projections. The BFF owns screen response models only.
+There are six target application domain services plus Keycloak and one Game BFF. Keycloak owns accounts and identity, not progress. Player Profile owns profile, avatars, friends and initialization orchestration. Monster Catalog owns global species and abilities, not owned monsters. Collection & Team owns roster and active team in one consistency boundary. Encounter owns battle state, not wallet or history writes. Economy & Progression owns wallet/ledger, daily claims, purchases and encounter settlement. Encounter History owns immutable settled-encounter projections. The BFF owns screen response models only.
 
 Use `docs/architecture/overview/services.md` and `docs/architecture/backend/domain-model.md` for exact model ownership before choosing a file or endpoint.
 

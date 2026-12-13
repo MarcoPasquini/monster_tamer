@@ -14,7 +14,7 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
     info = Info(
         title = "player-profile-service API",
         version = "1.0.0-SNAPSHOT",
-        description = "Authoritative player profile, avatar, faction, durable game-initialization orchestration, and friend management service.",
+        description = "Authoritative player profile, avatar, durable game-initialization orchestration, and friend management service.",
     ),
     security = [SecurityRequirement(name = "bearerAuth")],
     components = Components(

@@ -38,18 +38,24 @@ python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
     --identifier "$USERNAME" \
     --password "$PASSWORD" \
     --output "$TEMP_DIR/token.json"
+
 access_token="$(json_field access_token < "$TEMP_DIR/token.json")"
 refresh_token="$(json_field refresh_token < "$TEMP_DIR/token.json")"
 
-python3 - "$BASE_URL" "$TEMP_DIR/token.json" <<'PY'
+python3 - "$BASE_URL" "$TEMP_DIR/token.json" "$USERNAME" <<'PY'
 import base64, json, sys, uuid
 with open(sys.argv[2]) as source:
     payload = json.load(source)
-claims = json.loads(base64.urlsafe_b64decode(payload["access_token"].split(".")[1] + "=="))
-assert claims["iss"] == sys.argv[1] + "/realms/monster-tamer"
-assert "monster-tamer-api" in claims["aud"]
-assert claims["client_id"] == "monster-tamer-web"
-assert {"openid", "game:read", "game:write"}.issubset(set(claims["scope"].split()))
+token_payload = payload["access_token"].split(".")[1]
+token_payload += "=" * (-len(token_payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(token_payload))
+assert claims["iss"] == sys.argv[1] + "/realms/monster-tamer", claims
+assert "monster-tamer-api" in claims["aud"], claims
+assert claims["client_id"] == "monster-tamer-web", claims
+assert claims["preferred_username"] == sys.argv[3], claims
+assert "groups" not in claims, claims
+assert "realm_access" not in claims, claims
+assert {"openid", "game:read", "game:write"}.issubset(set(claims["scope"].split())), claims
 uuid.UUID(claims["sub"])
 PY
 
@@ -69,7 +75,9 @@ import base64, json, sys
 def subject(path):
     with open(path) as source:
         token = json.load(source)["access_token"]
-    return json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))["sub"]
+    payload = token.split(".")[1]
+    payload += "=" * (-len(payload) % 4)
+    return json.loads(base64.urlsafe_b64decode(payload))["sub"]
 
 assert subject(sys.argv[1]) == subject(sys.argv[2])
 PY
@@ -79,6 +87,9 @@ bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
     "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
 [[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
+
+unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
+[[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
 
 economy_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/economy/wallet")"
 [[ "$economy_unauth_status" == "401" ]] || { echo "Unauthenticated economy route did not return 401" >&2; exit 1; }
@@ -122,9 +133,6 @@ economy_quote_status="$(curl -sS -o "$TEMP_DIR/economy-quote.json" -w '%{http_co
     echo "Economy upgrade quote for unknown monster did not return 404 MONSTER_NOT_FOUND (got $economy_quote_status)" >&2
     exit 1
 }
-
-unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
-[[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
 
 catalog_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/catalog/species")"
 [[ "$catalog_unauth_status" == "401" ]] || { echo "Unauthenticated catalog route did not return 401" >&2; exit 1; }
@@ -201,12 +209,7 @@ internal_economy_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA
     exit 1
 }
 
-internal_iam_status="$(curl -sS -o "$TEMP_DIR/internal-iam-public.out" -w '%{http_code} %{content_type}' --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/accounts/search?query=smoke")"
-if [[ "$internal_iam_status" == 200*application/json* ]] || grep -Fq '"totalCount"' "$TEMP_DIR/internal-iam-public.out"; then
-    echo "Internal IAM accounts endpoint should not be routed publicly ($internal_iam_status)" >&2
-    exit 1
-fi
-
+# Verify Keycloak client_credentials service clients, per-scope audience isolation, and rejection of invalid credentials/scopes
 if [[ -f "$COLLECTION_CLIENT_SECRET_FILE" ]]; then
     collection_client_secret="$(cat "$COLLECTION_CLIENT_SECRET_FILE")"
     printf 'user = "collection-team:%s"\n' "$collection_client_secret" | \
@@ -214,23 +217,26 @@ if [[ -f "$COLLECTION_CLIENT_SECRET_FILE" ]]; then
             -H 'Content-Type: application/x-www-form-urlencoded' \
             --data-urlencode 'grant_type=client_credentials' \
             --data-urlencode 'scope=catalog:read' \
-            "$BASE_URL/oauth2/token" > "$TEMP_DIR/service-token.json"
+            "$TOKEN_ENDPOINT" > "$TEMP_DIR/collection-service-token.json"
     service_access_token="$(python3 -c '
-import base64, json, sys
+import base64, json, sys, uuid
 body = json.load(sys.stdin)
 assert body["token_type"] == "Bearer", body
-assert body["scope"] == "catalog:read", body
 assert "refresh_token" not in body, body
 token = body["access_token"]
 payload = token.split(".")[1]
 payload += "=" * (-len(payload) % 4)
 claims = json.loads(base64.urlsafe_b64decode(payload))
-assert claims["sub"] == "collection-team", claims
+uuid.UUID(claims["sub"])
 assert claims["client_id"] == "collection-team", claims
-assert claims["aud"] in ("monster-catalog-internal", ["monster-catalog-internal"]), claims
-assert claims["scope"] == "catalog:read", claims
+aud = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
+assert "monster-catalog-internal" in aud, claims
+assert "collection-team-internal" not in aud, claims
+assert "monster-tamer-api" not in aud, claims
+scopes = set(claims["scope"].split())
+assert "catalog:read" in scopes and "collection:write" not in scopes, claims
 print(token)
-' < "$TEMP_DIR/service-token.json")"
+' < "$TEMP_DIR/collection-service-token.json")"
 
     internal_catalog_meta="$(curl -sS -o "$TEMP_DIR/internal-catalog-public.out" -w '%{http_code} %{content_type}' \
         --cacert "$CA_CERT" \
@@ -247,9 +253,10 @@ print(token)
         -H 'Content-Type: application/x-www-form-urlencoded' \
         --data-urlencode 'grant_type=client_credentials' \
         --data-urlencode 'scope=catalog:read' \
-        "$BASE_URL/oauth2/token")"
-    [[ "$bad_secret_status" == "401" && "$(json_field error < "$TEMP_DIR/bad-service-secret.json")" == "invalid_client" ]] || {
-        echo "Invalid service client secret did not return 401 invalid_client" >&2
+        "$TOKEN_ENDPOINT")"
+    bad_secret_error="$(json_field error < "$TEMP_DIR/bad-service-secret.json")"
+    [[ "$bad_secret_status" == "401" && ("$bad_secret_error" == "invalid_client" || "$bad_secret_error" == "unauthorized_client") ]] || {
+        echo "Invalid service client secret did not return 401 invalid_client/unauthorized_client (got $bad_secret_status $bad_secret_error)" >&2
         exit 1
     }
 
@@ -259,9 +266,9 @@ print(token)
             -H 'Content-Type: application/x-www-form-urlencoded' \
             --data-urlencode 'grant_type=client_credentials' \
             --data-urlencode 'scope=catalog:read collection:write' \
-            "$BASE_URL/oauth2/token")"
+            "$TOKEN_ENDPOINT")"
     [[ "$bad_scope_status" == "400" && "$(json_field error < "$TEMP_DIR/bad-service-scope.json")" == "invalid_scope" ]] || {
-        echo "Excessive service client scope did not return 400 invalid_scope" >&2
+        echo "Excessive service client scope did not return 400 invalid_scope (got $bad_scope_status)" >&2
         exit 1
     }
 
@@ -309,21 +316,56 @@ if [[ -f "$PROFILE_CLIENT_SECRET_FILE" ]]; then
             -H 'Content-Type: application/x-www-form-urlencoded' \
             --data-urlencode 'grant_type=client_credentials' \
             --data-urlencode 'scope=collection:write' \
-            "$BASE_URL/oauth2/token" > "$TEMP_DIR/profile-service-token.json"
+            "$TOKEN_ENDPOINT" > "$TEMP_DIR/profile-collection-token.json"
     python3 -c '
-import base64, json, sys
+import base64, json, sys, uuid
 body = json.load(sys.stdin)
 assert body["token_type"] == "Bearer", body
-assert body["scope"] == "collection:write", body
 assert "refresh_token" not in body, body
 payload = body["access_token"].split(".")[1]
 payload += "=" * (-len(payload) % 4)
 claims = json.loads(base64.urlsafe_b64decode(payload))
-assert claims["sub"] == "player-profile", claims
+uuid.UUID(claims["sub"])
 assert claims["client_id"] == "player-profile", claims
-assert claims["aud"] in ("collection-team-internal", ["collection-team-internal"]), claims
-assert claims["scope"] == "collection:write", claims
-' < "$TEMP_DIR/profile-service-token.json"
+aud = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
+assert "collection-team-internal" in aud and "economy-progression-internal" not in aud, claims
+scopes = set(claims["scope"].split())
+assert "collection:write" in scopes and "economy:write" not in scopes, claims
+' < "$TEMP_DIR/profile-collection-token.json"
+
+    printf 'user = "player-profile:%s"\n' "$profile_client_secret" | \
+        curl -sS --fail-with-body --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=economy:write' \
+            "$TOKEN_ENDPOINT" > "$TEMP_DIR/profile-economy-token.json"
+    python3 -c '
+import base64, json, sys, uuid
+body = json.load(sys.stdin)
+assert body["token_type"] == "Bearer", body
+assert "refresh_token" not in body, body
+payload = body["access_token"].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(payload))
+uuid.UUID(claims["sub"])
+assert claims["client_id"] == "player-profile", claims
+aud = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
+assert "economy-progression-internal" in aud and "collection-team-internal" not in aud, claims
+scopes = set(claims["scope"].split())
+assert "economy:write" in scopes and "collection:write" not in scopes, claims
+' < "$TEMP_DIR/profile-economy-token.json"
+
+    profile_bad_scope="$(printf 'user = "player-profile:%s"\n' "$profile_client_secret" | \
+        curl -sS -o "$TEMP_DIR/profile-bad-scope.json" -w '%{http_code}' \
+            --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=catalog:read' \
+            "$TOKEN_ENDPOINT")"
+    [[ "$profile_bad_scope" == "400" && "$(json_field error < "$TEMP_DIR/profile-bad-scope.json")" == "invalid_scope" ]] || {
+        echo "Unauthorized scope on player-profile client did not return 400 invalid_scope (got $profile_bad_scope)" >&2
+        exit 1
+    }
 fi
 
 if [[ -f "$ECONOMY_CLIENT_SECRET_FILE" ]]; then
@@ -333,20 +375,21 @@ if [[ -f "$ECONOMY_CLIENT_SECRET_FILE" ]]; then
             -H 'Content-Type: application/x-www-form-urlencoded' \
             --data-urlencode 'grant_type=client_credentials' \
             --data-urlencode 'scope=collection:read collection:write' \
-            "$BASE_URL/oauth2/token" > "$TEMP_DIR/economy-service-token.json"
+            "$TOKEN_ENDPOINT" > "$TEMP_DIR/economy-service-token.json"
     python3 -c '
-import base64, json, sys
+import base64, json, sys, uuid
 body = json.load(sys.stdin)
 assert body["token_type"] == "Bearer", body
-assert set(body["scope"].split()) == {"collection:read", "collection:write"}, body
 assert "refresh_token" not in body, body
 payload = body["access_token"].split(".")[1]
 payload += "=" * (-len(payload) % 4)
 claims = json.loads(base64.urlsafe_b64decode(payload))
-assert claims["sub"] == "economy-progression", claims
+uuid.UUID(claims["sub"])
 assert claims["client_id"] == "economy-progression", claims
-assert claims["aud"] in ("collection-team-internal", ["collection-team-internal"]), claims
-assert set(claims["scope"].split()) == {"collection:read", "collection:write"}, claims
+aud = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
+assert "collection-team-internal" in aud and "economy-progression-internal" not in aud, claims
+scopes = set(claims["scope"].split())
+assert {"collection:read", "collection:write"}.issubset(scopes), claims
 ' < "$TEMP_DIR/economy-service-token.json"
 fi
 
@@ -425,46 +468,19 @@ payload += "=" * (-len(payload) % 4)
 print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
 ' "$access_token")"
 
-# Register a second player to verify cross-player ownership, real starter initialization, and US-28 friends
+# Onboard two additional Keycloak players (Player B & Player C) to test cross-player ownership,
+# real starter/wallet initialization, local projected-username discovery, and US-28 friends
 USERNAME_B="smokeb$(openssl rand -hex 6)"
-register_b_status="$(curl -sS -o "$TEMP_DIR/register-b.json" -w '%{http_code}' \
-    --cacert "$CA_CERT" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$USERNAME_B\",\"password\":\"$PASSWORD\"}" \
-    "$BASE_URL/api/v1/auth/register")"
-[[ "$register_b_status" == "201" ]] || { echo "Second-user registration failed with status $register_b_status" >&2; exit 1; }
-
-login_b_status="$(curl -sS -o /dev/null -w '%{http_code}' \
-    --cacert "$CA_CERT" -c "$TEMP_DIR/cookies-b" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$USERNAME_B\",\"password\":\"$PASSWORD\"}" \
-    "$BASE_URL/api/v1/auth/login")"
-[[ "$login_b_status" == "204" ]] || { echo "Second-user login failed with status $login_b_status" >&2; exit 1; }
-
-verifier_b="$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')"
-challenge_b="$(printf '%s' "$verifier_b" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=\n')"
-authorize_b_status="$(curl -sS -o /dev/null -D "$TEMP_DIR/authorize-b-headers" -w '%{http_code}' \
-    --cacert "$CA_CERT" -b "$TEMP_DIR/cookies-b" --get \
-    --data-urlencode 'response_type=code' \
-    --data-urlencode "client_id=$CLIENT_ID" \
-    --data-urlencode "redirect_uri=$REDIRECT_URI" \
-    --data-urlencode 'scope=game:read game:write' \
-    --data-urlencode 'state=smoke-state-b' \
-    --data-urlencode "code_challenge=$challenge_b" \
-    --data-urlencode 'code_challenge_method=S256' \
-    "$BASE_URL/oauth2/authorize")"
-[[ "$authorize_b_status" == "302" ]] || { echo "Second-user authorization failed with status $authorize_b_status" >&2; exit 1; }
-
-location_b="$(awk 'tolower($1) == "location:" {print $2}' "$TEMP_DIR/authorize-b-headers" | tr -d '\r')"
-read -r code_b returned_state_b < <(python3 -c 'import sys,urllib.parse as u; q=u.parse_qs(u.urlparse(sys.argv[1]).query); print(q["code"][0],q["state"][0])' "$location_b")
-[[ "$returned_state_b" == "smoke-state-b" ]] || { echo "Second-user OAuth state mismatch" >&2; exit 1; }
-
-curl -sS --fail-with-body --cacert "$CA_CERT" \
-    -H 'Content-Type: application/x-www-form-urlencoded' \
-    --data-urlencode 'grant_type=authorization_code' \
-    --data-urlencode "client_id=$CLIENT_ID" \
-    --data-urlencode "code=$code_b" \
-    --data-urlencode "redirect_uri=$REDIRECT_URI" \
-    --data-urlencode "code_verifier=$verifier_b" \
-    "$BASE_URL/oauth2/token" > "$TEMP_DIR/token-b.json"
+EMAIL_B="$USERNAME_B@example.test"
+python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
+    --base-url "$BASE_URL" \
+    --ca-cert "$CA_CERT" \
+    --redirect-uri "$REDIRECT_URI" \
+    --username "$USERNAME_B" \
+    --email "$EMAIL_B" \
+    --identifier "$USERNAME_B" \
+    --password "$PASSWORD" \
+    --output "$TEMP_DIR/token-b.json"
 access_token_b="$(json_field access_token < "$TEMP_DIR/token-b.json")"
 player_b_id="$(python3 -c '
 import base64,json,sys
@@ -473,15 +489,26 @@ payload += "=" * (-len(payload) % 4)
 print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
 ' "$access_token_b")"
 
-# Register a third brand-new IAM account (player C) that never touches PATCH /me or initialization
-USERNAME_C="smoke_newbie_$(date +%s)"
-curl -sS --fail-with-body --cacert "$CA_CERT" \
-    -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$USERNAME_C\",\"password\":\"$PASSWORD\"}" \
-    "$BASE_URL/api/v1/auth/register" > "$TEMP_DIR/register-c.json"
-player_c_id="$(json_field id < "$TEMP_DIR/register-c.json")"
+USERNAME_C="smokec$(openssl rand -hex 6)"
+EMAIL_C="$USERNAME_C@example.test"
+python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
+    --base-url "$BASE_URL" \
+    --ca-cert "$CA_CERT" \
+    --redirect-uri "$REDIRECT_URI" \
+    --username "$USERNAME_C" \
+    --email "$EMAIL_C" \
+    --identifier "$USERNAME_C" \
+    --password "$PASSWORD" \
+    --output "$TEMP_DIR/token-c.json"
+access_token_c="$(json_field access_token < "$TEMP_DIR/token-c.json")"
+player_c_id="$(python3 -c '
+import base64,json,sys
+payload=sys.argv[1].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
+' "$access_token_c")"
 
-python3 - "$BASE_URL" "$CA_CERT" "$access_token" "$player_id" "$access_token_b" "$player_b_id" "$USERNAME" "$USERNAME_B" "$player_c_id" "$USERNAME_C" <<'PY'
+python3 - "$BASE_URL" "$CA_CERT" "$access_token" "$player_id" "$access_token_b" "$player_b_id" "$USERNAME" "$USERNAME_B" "$access_token_c" "$player_c_id" "$USERNAME_C" <<'PY'
 import json
 import ssl
 import sys
@@ -490,7 +517,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-base_url, ca_cert, token_a, player_a, token_b, player_b, name_a, name_b, player_c, name_c = sys.argv[1:]
+base_url, ca_cert, token_a, player_a, token_b, player_b, name_a, name_b, token_c, player_c, name_c = sys.argv[1:]
 context = ssl.create_default_context(cafile=ca_cert)
 
 
@@ -517,8 +544,8 @@ def call(token, method, path, body=None, key=None, expected=(200,)):
 
 
 avatars = call(token_a, "GET", "/api/v1/players/avatars")["avatars"]
-factions = call(token_a, "GET", "/api/v1/players/factions")["factions"]
-assert len(avatars) == 6 and len(factions) == 4
+assert len(avatars) == 6
+call(token_a, "GET", "/api/v1/players/factions", expected=(404,))
 
 me_before = call(token_a, "GET", "/api/v1/players/me")
 assert me_before["playerId"] == player_a and me_before["initialized"] is False and me_before["version"] == 0
@@ -527,7 +554,15 @@ assert me_before["playerId"] == player_a and me_before["initialized"] is False a
 me_spoof = call(token_a, "GET", f"/api/v1/players/me?playerId={player_b}")
 assert me_spoof["playerId"] == player_a
 
-# US-04 & US-08 profile customization
+# GET /api/v1/players/me is strictly read-only: player C is not searchable or invitable before initialization
+me_c = call(token_c, "GET", "/api/v1/players/me")
+assert me_c["playerId"] == player_c and me_c["version"] == 0
+inactive_search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_c))
+assert inactive_search["totalCount"] == 0
+inactive_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
+assert inactive_invite["code"] == "PLAYER_NOT_FOUND"
+
+# US-04 profile customization projects preferred_username locally
 updated_a = call(
     token_a,
     "PATCH",
@@ -535,20 +570,27 @@ updated_a = call(
     {
         "displayName": f"Tamer_{name_a[-6:]}",
         "avatarId": avatars[0]["id"],
-        "factionId": factions[0]["id"],
         "timezone": "UTC",
         "expectedVersion": 0,
     },
 )
-assert updated_a["version"] == 1 and updated_a["faction"]["id"] == factions[0]["id"]
+assert updated_a["version"] == 1 and updated_a["avatar"]["id"] == avatars[0]["id"]
 
-# Invalid display name rejected; second faction selection returns 409 FACTION_ALREADY_SELECTED
+# Player C PATCH without initialization keeps initialized=False, so player C stays intentionally hidden from search/invites
+patched_c = call(token_c, "PATCH", "/api/v1/players/me", {"timezone": "UTC"})
+assert patched_c["initialized"] is False
+patched_uninit_search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_c))
+assert patched_uninit_search["totalCount"] == 0 and len(patched_uninit_search["players"]) == 0
+patched_uninit_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
+assert patched_uninit_invite["code"] == "PLAYER_NOT_FOUND"
+
+# Invalid display name and removed factionId field are rejected
 bad_name = call(token_a, "PATCH", "/api/v1/players/me", {"displayName": "<script>"}, expected=(400,))
 assert bad_name["code"] == "VALIDATION_FAILED"
-second_faction = call(token_a, "PATCH", "/api/v1/players/me", {"factionId": factions[1]["id"]}, expected=(409,))
-assert second_faction["code"] == "FACTION_ALREADY_SELECTED"
+removed_faction = call(token_a, "PATCH", "/api/v1/players/me", {"factionId": "62222222-2222-4222-8222-000000000001"}, expected=(400,))
+assert removed_faction["code"] == "MALFORMED_REQUEST"
 
-# Rejected initialization with unknown species leaves player B's profile and faction completely untouched
+# Rejected initialization with unknown species leaves player B's profile untouched and hidden from search
 bad_init = call(
     token_b,
     "POST",
@@ -556,28 +598,40 @@ bad_init = call(
     {
         "starterSpeciesIds": ["51111111-1111-4111-8111-999999999999"],
         "displayName": "ShouldNotPersist",
-        "factionId": factions[0]["id"],
+        "avatarId": avatars[0]["id"],
     },
     key=str(uuid.uuid4()),
     expected=(422,),
 )
 assert bad_init["code"] == "UNKNOWN_SPECIES"
 me_b_after_reject = call(token_b, "GET", "/api/v1/players/me")
-assert me_b_after_reject["displayName"] is None and me_b_after_reject["faction"] is None and me_b_after_reject["initialized"] is False
+assert me_b_after_reject["displayName"] is None and me_b_after_reject["avatar"] is None and me_b_after_reject["initialized"] is False
+failed_init_search_b = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_b))
+assert failed_init_search_b["totalCount"] == 0
 
-# Real cross-service initialization for player B: Player Profile -> IAM client_credentials -> Collection -> Catalog & Economy
+# Real cross-service initialization for player B: Player Profile -> Keycloak client_credentials -> Collection -> Catalog & Economy
 init_key = str(uuid.uuid4())
 init_body = {
     "starterSpeciesIds": ["51111111-1111-4111-8111-000000000001"],
     "displayName": f"Rival_{name_b[-6:]}",
     "avatarId": avatars[1]["id"],
-    "factionId": factions[1]["id"],
 }
 init_res = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=init_key, expected=(201,))
 assert init_res["status"] == "COMPLETED" and init_res["replayed"] is False
 assert init_res["profile"]["initialized"] is True and init_res["walletBalanceCoins"] == 0
 assert init_res["walletOperationId"] is not None
 assert len(init_res["grantedStarters"]) == 1 and init_res["grantedStarters"][0]["speciesCode"] == "pyrokit"
+
+# Player C completes initialization without setting displayName so player C becomes discoverable by projected username
+init_c = call(
+    token_c,
+    "POST",
+    "/api/v1/players/me/initialization",
+    {"starterSpeciesIds": ["51111111-1111-4111-8111-000000000001"]},
+    key=str(uuid.uuid4()),
+    expected=(201,),
+)
+assert init_c["status"] == "COMPLETED" and init_c["profile"]["initialized"] is True and init_c["profile"]["displayName"] is None
 
 # Idempotent replay returns same operationId; second key returns 409 GAME_ALREADY_INITIALIZED
 init_replay = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=init_key, expected=(201,))
@@ -589,7 +643,7 @@ assert init_dup["code"] == "GAME_ALREADY_INITIALIZED"
 roster_b = call(token_b, "GET", "/api/v1/roster/monsters")
 assert roster_b["totalCount"] == 1 and roster_b["monsters"][0]["speciesCode"] == "pyrokit"
 
-# US-28 search by IAM username: finds player B and newly registered player C (no profile row), reports real totalCount > limit
+# US-28 search by locally projected Keycloak username: finds initialized players B and C, reports real totalCount > limit
 search_b = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_b))
 assert search_b["totalCount"] == 1 and search_b["players"][0]["player"]["playerId"] == player_b
 assert search_b["players"][0]["player"]["username"] == name_b
@@ -601,7 +655,7 @@ assert search_c["players"][0]["player"]["username"] == name_c and search_c["play
 search_limited = call(token_a, "GET", "/api/v1/players/search?query=smoke&limit=1")
 assert len(search_limited["players"]) == 1 and search_limited["totalCount"] >= 2
 
-# Brand-new IAM account player C can be invited immediately and cancelled
+# Initialized player C can now be invited and cancelled
 req_c = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
 assert req_c["otherPlayer"]["username"] == name_c
 call(token_a, "DELETE", f"/api/v1/friends/requests/{req_c['friendshipId']}", expected=(204,))
@@ -628,9 +682,7 @@ assert len(overview_b["friends"]) == 0
 PY
 
 # Verify Economy wallet initialization actually persisted a row in economy_progression.wallets for player B
-wallet_b_rows="$(docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
-    exec -T postgres psql -U postgres -d monster_tamer -tAc \
-    "SELECT count(*) FROM economy_progression.wallets WHERE player_id = '$player_b_id' AND balance_coins = 0;")"
+wallet_b_rows="$(db_scalar "SELECT count(*) FROM economy_progression.wallets WHERE player_id = '$player_b_id' AND balance_coins = 0;")"
 [[ "$wallet_b_rows" == "1" ]] || {
     echo "Expected 1 persisted wallet row in economy_progression.wallets for player B, got '$wallet_b_rows'" >&2
     exit 1
@@ -915,22 +967,6 @@ curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/realms/monster-tamer/protocol/ope
 curl -sS --fail --cacert "$CA_CERT" "$BASE_URL/realms/monster-tamer/.well-known/openid-configuration" > "$TEMP_DIR/discovery.json"
 python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["issuer"].endswith("/realms/monster-tamer"); assert "S256" in d["code_challenge_methods_supported"]' < "$TEMP_DIR/discovery.json"
 
-curl -sS --fail-with-body --cacert "$CA_CERT" \
-    --user "economy-progression:$(cat "$ROOT_DIR/.local/secrets/economy-service-client-secret")" \
-    --data-urlencode 'grant_type=client_credentials' \
-    --data-urlencode 'scope=encounter-consequences:apply' \
-    "$TOKEN_ENDPOINT" > "$TEMP_DIR/service-token.json"
-python3 -c '
-import base64,json,sys,uuid
-with open(sys.argv[1]) as source: payload=json.load(source)
-assert "refresh_token" not in payload
-claims=json.loads(base64.urlsafe_b64decode(payload["access_token"].split(".")[1]+"=="))
-assert claims["client_id"] == "economy-progression"
-assert "collection-team-internal" in claims["aud"]
-assert claims["scope"] == "encounter-consequences:apply"
-uuid.UUID(claims["sub"])
-' "$TEMP_DIR/service-token.json"
-
 unknown_status="$(curl -sS -o "$TEMP_DIR/unknown.json" -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/not-a-service")"
 [[ "$unknown_status" == "404" && "$(json_field code < "$TEMP_DIR/unknown.json")" == "RESOURCE_NOT_FOUND" ]] || {
     echo "Unknown API route did not return the expected Problem Details" >&2
@@ -950,4 +986,4 @@ if docker compose logs --no-color traefik | grep -q '"RequestPath":'; then
     exit 1
 fi
 
-echo "HTTPS Keycloak OIDC smoke test passed"
+echo "HTTPS Keycloak OIDC end-to-end smoke test passed"

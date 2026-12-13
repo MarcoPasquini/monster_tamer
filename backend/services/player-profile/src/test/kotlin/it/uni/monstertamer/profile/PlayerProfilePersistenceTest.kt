@@ -6,7 +6,6 @@ import it.uni.monstertamer.profile.application.command.SendFriendRequestCommand
 import it.uni.monstertamer.profile.application.command.UpdateMyProfileCommand
 import it.uni.monstertamer.profile.application.exception.ProfileVersionConflictException
 import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
-import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
@@ -57,9 +56,6 @@ class PlayerProfilePersistenceTest {
     lateinit var avatarRepository: AvatarRepository
 
     @Inject
-    lateinit var factionRepository: FactionRepository
-
-    @Inject
     lateinit var playerProfileRepository: PlayerProfileRepository
 
     @Inject
@@ -77,13 +73,19 @@ class PlayerProfilePersistenceTest {
     private val httpClient = HttpClient.newHttpClient()
 
     @Test
-    fun `flyway seeds active avatars and factions in player_profile schema`() {
+    fun `flyway seeds active avatars and drops legacy factions table in player_profile schema`() {
         val avatars = avatarRepository.findAllActive()
-        val factions = factionRepository.findAllActive()
         assertEquals(6, avatars.size)
-        assertEquals(4, factions.size)
         assertEquals("tamer-ember", avatars.first().code)
-        assertEquals("ember-order", factions.first().code)
+
+        val factionsTableExists = entityManager.createNativeQuery(
+            """
+            SELECT COUNT(*)
+            FROM information_schema.tables
+            WHERE table_schema = 'player_profile' AND table_name = 'factions'
+            """.trimIndent(),
+        ).singleResult as Number
+        assertEquals(0L, factionsTableExists.toLong())
     }
 
     @Test
@@ -149,7 +151,7 @@ class PlayerProfilePersistenceTest {
         val playerId = UUID.randomUUID()
         val now = Instant.parse("2026-12-12T10:00:00Z")
         val species1 = UUID.fromString("51111111-1111-4111-8111-000000000001")
-        val factionId = UUID.fromString("62222222-2222-4222-8222-000000000001")
+        val avatarId = UUID.fromString("61111111-1111-4111-8111-000000000001")
         val token1 = UUID.randomUUID()
         val token2 = UUID.randomUUID()
 
@@ -161,7 +163,7 @@ class PlayerProfilePersistenceTest {
                 idempotencyKey = "key-failed-1",
                 requestFingerprint = "1".repeat(64),
                 starterSpeciesIds = listOf(species1),
-                requestedProfile = RequestedProfilePatch(displayName = DisplayName.parse("Rejected"), factionId = factionId),
+                requestedProfile = RequestedProfilePatch(displayName = DisplayName.parse("Rejected"), avatarId = avatarId),
                 leaseToken = token1,
                 leaseUntil = now.plusSeconds(30),
                 now = now,
@@ -182,7 +184,7 @@ class PlayerProfilePersistenceTest {
                 starterSpeciesIds = listOf(species1),
                 requestedProfile = RequestedProfilePatch(
                     displayName = DisplayName.parse("Red Tamer"),
-                    factionId = factionId,
+                    avatarId = avatarId,
                     timezone = PlayerTimezone.parse("Europe/Rome"),
                 ),
                 leaseToken = token2,
@@ -221,7 +223,7 @@ class PlayerProfilePersistenceTest {
         assertEquals(InitializationStatus.WALLET_INITIALIZED, reloaded!!.status)
         assertEquals(listOf(species1), reloaded.starterSpeciesIds)
         assertEquals("Red Tamer", reloaded.requestedProfile?.displayName?.value)
-        assertEquals(factionId, reloaded.requestedProfile?.factionId)
+        assertEquals(avatarId, reloaded.requestedProfile?.avatarId)
         assertEquals("Europe/Rome", reloaded.requestedProfile?.timezone?.zoneId)
         assertEquals(walletOpId, reloaded.walletOperationId)
         assertEquals(token2, reloaded.leaseToken)

@@ -4,14 +4,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.AvatarJpaEntity
-import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.FactionJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.FriendshipJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.GameInitializationJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.PlayerProfileJpaEntity
 import it.uni.monstertamer.profile.domain.model.AvatarOption
 import it.uni.monstertamer.profile.domain.model.CanonicalPlayerPair
 import it.uni.monstertamer.profile.domain.model.DisplayName
-import it.uni.monstertamer.profile.domain.model.FactionOption
 import it.uni.monstertamer.profile.domain.model.Friendship
 import it.uni.monstertamer.profile.domain.model.GameInitialization
 import it.uni.monstertamer.profile.domain.model.GrantedStarterSnapshot
@@ -25,7 +23,6 @@ import java.util.UUID
 data class PersistedRequestedProfileDto(
     val displayName: String? = null,
     val avatarId: String? = null,
-    val factionId: String? = null,
     val timezone: String? = null,
 )
 
@@ -54,21 +51,10 @@ class ProfilePersistenceMapper(
         sortOrder = entity.sortOrder,
     )
 
-    fun toDomain(entity: FactionJpaEntity): FactionOption = FactionOption(
-        id = entity.id,
-        code = entity.code,
-        name = entity.name,
-        description = entity.description,
-        affinityElement = entity.affinityElement,
-        active = entity.active,
-        sortOrder = entity.sortOrder,
-    )
-
     fun toDomain(entity: PlayerProfileJpaEntity): PlayerProfile = PlayerProfile(
         playerId = entity.playerId,
         displayName = entity.displayName?.let(DisplayName::reconstitute),
         avatarId = entity.avatarId,
-        factionId = entity.factionId,
         timezone = PlayerTimezone.parse(entity.timezone, "timezone"),
         initialized = entity.initialized,
         initializedAt = entity.initializedAt,
@@ -82,7 +68,6 @@ class ProfilePersistenceMapper(
         entity.displayName = domain.displayName?.value
         entity.normalizedDisplayName = domain.displayName?.normalized
         entity.avatarId = domain.avatarId
-        entity.factionId = domain.factionId
         entity.timezone = domain.timezone.zoneId
         entity.initialized = domain.initialized
         entity.initializedAt = domain.initializedAt
@@ -115,7 +100,6 @@ class ProfilePersistenceMapper(
             RequestedProfilePatch(
                 displayName = dto.displayName?.let(DisplayName::reconstitute),
                 avatarId = dto.avatarId?.let(UUID::fromString),
-                factionId = dto.factionId?.let(UUID::fromString),
                 timezone = dto.timezone?.let { PlayerTimezone.parse(it, "timezone") },
             ).takeIf(RequestedProfilePatch::hasUpdates)
         }
@@ -159,7 +143,6 @@ class ProfilePersistenceMapper(
                     PersistedRequestedProfileDto(
                         displayName = patch.displayName?.value,
                         avatarId = patch.avatarId?.toString(),
-                        factionId = patch.factionId?.toString(),
                         timezone = patch.timezone?.zoneId,
                     ),
                 )

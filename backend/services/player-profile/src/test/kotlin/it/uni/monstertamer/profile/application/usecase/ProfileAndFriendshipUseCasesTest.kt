@@ -18,14 +18,11 @@ import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.ClockPort
 import it.uni.monstertamer.profile.application.port.outbound.CollectionStarterGateway
 import it.uni.monstertamer.profile.application.port.outbound.EconomyWalletGateway
-import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
-import it.uni.monstertamer.profile.application.port.outbound.IamAccountGateway
-import it.uni.monstertamer.profile.application.port.outbound.IamAccountSearchPage
-import it.uni.monstertamer.profile.application.port.outbound.IamAccountSummary
 import it.uni.monstertamer.profile.application.port.outbound.PlayerLockPort
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
+import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileSearchPage
 import it.uni.monstertamer.profile.application.port.outbound.ProfilePolicySettings
 import it.uni.monstertamer.profile.application.port.outbound.StarterGrantReceipt
 import it.uni.monstertamer.profile.application.port.outbound.WalletInitializationReceipt
@@ -38,8 +35,6 @@ import it.uni.monstertamer.profile.domain.exception.DomainConflictException
 import it.uni.monstertamer.profile.domain.exception.DomainRuleException
 import it.uni.monstertamer.profile.domain.model.AvatarOption
 import it.uni.monstertamer.profile.domain.model.CanonicalPlayerPair
-import it.uni.monstertamer.profile.domain.model.ElementAffinity
-import it.uni.monstertamer.profile.domain.model.FactionOption
 import it.uni.monstertamer.profile.domain.model.Friendship
 import it.uni.monstertamer.profile.domain.model.FriendshipStatus
 import it.uni.monstertamer.profile.domain.model.GameInitialization
@@ -68,21 +63,11 @@ class ProfileAndFriendshipUseCasesTest {
         active = true,
         sortOrder = 1,
     )
-    private val faction1 = FactionOption(
-        id = UUID.fromString("62222222-2222-4222-8222-000000000001"),
-        code = "ember-order",
-        name = "Ember Order",
-        description = "Fire guild",
-        affinityElement = ElementAffinity.FIRE,
-        active = true,
-        sortOrder = 1,
-    )
-    private val faction2 = FactionOption(
-        id = UUID.fromString("62222222-2222-4222-8222-000000000002"),
-        code = "tide-guild",
-        name = "Tide Guild",
-        description = "Water guild",
-        affinityElement = ElementAffinity.WATER,
+    private val avatar2 = AvatarOption(
+        id = UUID.fromString("61111111-1111-4111-8111-000000000002"),
+        code = "tamer-tide",
+        name = "Tide Tamer",
+        imageKey = "avatars/tamer-tide",
         active = true,
         sortOrder = 2,
     )
@@ -114,14 +99,12 @@ class ProfileAndFriendshipUseCasesTest {
                 playerId = playerA,
                 displayName = PatchValue.Present("Brock Harrison"),
                 avatarId = PatchValue.Present(avatar1.id.toString()),
-                factionId = PatchValue.Present(faction1.id.toString()),
                 timezone = PatchValue.Present("Europe/Rome"),
                 expectedVersion = 0L,
             ),
         )
         assertEquals("Brock Harrison", saved.displayName)
         assertEquals(avatar1.id, saved.avatar?.id)
-        assertEquals(faction1.id, saved.faction?.id)
         assertEquals(1L, saved.version)
 
         assertThrows(ProfileVersionConflictException::class.java) {
@@ -133,16 +116,6 @@ class ProfileAndFriendshipUseCasesTest {
                 ),
             )
         }
-
-        val factionErr = assertThrows(DomainConflictException::class.java) {
-            harness.updateMyProfile.execute(
-                UpdateMyProfileCommand(
-                    playerId = playerA,
-                    factionId = PatchValue.Present(faction2.id.toString()),
-                ),
-            )
-        }
-        assertEquals("FACTION_ALREADY_SELECTED", factionErr.code)
     }
 
     @Test
@@ -158,7 +131,6 @@ class ProfileAndFriendshipUseCasesTest {
             starterSpeciesIds = listOf(species1),
             displayName = "Ash",
             avatarId = avatar1.id,
-            factionId = faction1.id,
             timezone = "Europe/Rome",
         )
         val firstErr = assertThrows(UpstreamServiceUnavailableException::class.java) {
@@ -174,7 +146,6 @@ class ProfileAndFriendshipUseCasesTest {
         val midProfile = harness.getMyProfile.execute(GetMyProfileQuery(playerId))
         assertNull(midProfile.displayName)
         assertNull(midProfile.avatar)
-        assertNull(midProfile.faction)
         assertEquals("UTC", midProfile.timezone)
 
         // 2. Retry succeeds at Collection, then Economy fails transiently -> stays STARTER_GRANTED
@@ -197,7 +168,6 @@ class ProfileAndFriendshipUseCasesTest {
         assertTrue(completed.profile.initialized)
         assertEquals("Ash", completed.profile.displayName)
         assertEquals(avatar1.id, completed.profile.avatar?.id)
-        assertEquals(faction1.id, completed.profile.faction?.id)
         assertEquals("Europe/Rome", completed.profile.timezone)
         assertNotNull(completed.walletOperationId)
         assertEquals(0L, completed.walletBalanceCoins)
@@ -224,7 +194,7 @@ class ProfileAndFriendshipUseCasesTest {
     }
 
     @Test
-    fun `permanent Collection rejection leaves profile and faction untouched so retry can choose a different faction`() {
+    fun `permanent Collection rejection leaves profile untouched so retry can choose different profile options`() {
         val harness = TestHarness()
         val playerId = UUID.randomUUID()
         val badSpecies = UUID.randomUUID()
@@ -236,7 +206,6 @@ class ProfileAndFriendshipUseCasesTest {
             starterSpeciesIds = listOf(badSpecies),
             displayName = "Rejected Name",
             avatarId = avatar1.id,
-            factionId = faction1.id,
             timezone = "Europe/Rome",
         )
         val rejected = assertThrows(UpstreamPermanentRejectionException::class.java) {
@@ -246,12 +215,11 @@ class ProfileAndFriendshipUseCasesTest {
         assertEquals("UNKNOWN_SPECIES", rejected.code)
         assertEquals("FAILED", harness.getInitStatus.execute(GetInitializationStatusQuery(playerId)).status)
 
-        // Profile must remain completely unchanged (no faction lock-in, no displayName/avatar/timezone leak)
+        // Profile must remain completely unchanged (no displayName/avatar/timezone leak)
         val profileAfterFailure = harness.getMyProfile.execute(GetMyProfileQuery(playerId))
         assertFalse(profileAfterFailure.initialized)
         assertNull(profileAfterFailure.displayName)
         assertNull(profileAfterFailure.avatar)
-        assertNull(profileAfterFailure.faction)
         assertEquals("UTC", profileAfterFailure.timezone)
 
         // Repeating the same failed key replays the failure without calling Collection again
@@ -261,20 +229,20 @@ class ProfileAndFriendshipUseCasesTest {
         }
         assertEquals(callsBeforeReplay, harness.collection.recordedOperationIds.size)
 
-        // Submitting a new key with a valid species AND a different faction succeeds
+        // Submitting a new key with a valid species AND a different avatar succeeds
         val recovered = harness.initializeGame.execute(
             InitializeGameCommand(
                 playerId = playerId,
                 idempotencyKey = "good-init",
                 starterSpeciesIds = listOf(species1),
                 displayName = "Chosen Name",
-                factionId = faction2.id,
+                avatarId = avatar2.id,
             ),
         )
         assertEquals(InitializationStatus.COMPLETED, recovered.status)
         assertTrue(recovered.profile.initialized)
         assertEquals("Chosen Name", recovered.profile.displayName)
-        assertEquals(faction2.id, recovered.profile.faction?.id)
+        assertEquals(avatar2.id, recovered.profile.avatar?.id)
     }
 
     @Test
@@ -286,7 +254,7 @@ class ProfileAndFriendshipUseCasesTest {
             idempotencyKey = "lease-race-complete",
             starterSpeciesIds = listOf(species1),
             displayName = "Racer A",
-            factionId = faction1.id,
+            avatarId = avatar1.id,
         )
 
         // Scenario 1: Attempt 1 stalls >30s inside Collection; Attempt 2 reclaims expired lease and COMPLETES.
@@ -304,7 +272,7 @@ class ProfileAndFriendshipUseCasesTest {
         assertEquals(attempt2Result!!.operationId, attempt1Result.operationId)
         assertTrue(attempt1Result.replayed)
         assertEquals("Racer A", attempt1Result.profile.displayName)
-        assertEquals(faction1.id, attempt1Result.profile.faction?.id)
+        assertEquals(avatar1.id, attempt1Result.profile.avatar?.id)
 
         // Scenario 2: Attempt 1 stalls >30s and fails transiently while Attempt 2 currently holds an active lease.
         // Attempt 1 MUST NOT wipe Attempt 2's active leaseToken / leaseUntil.
@@ -348,7 +316,7 @@ class ProfileAndFriendshipUseCasesTest {
                     idempotencyKey = "bg-recover-1",
                     starterSpeciesIds = listOf(species1),
                     displayName = "Recovered Tamer",
-                    factionId = faction1.id,
+                    avatarId = avatar1.id,
                 ),
             )
         }
@@ -366,7 +334,7 @@ class ProfileAndFriendshipUseCasesTest {
         val recoveredProfile = harness.getMyProfile.execute(GetMyProfileQuery(playerA))
         assertTrue(recoveredProfile.initialized)
         assertEquals("Recovered Tamer", recoveredProfile.displayName)
-        assertEquals(faction1.id, recoveredProfile.faction?.id)
+        assertEquals(avatar1.id, recoveredProfile.avatar?.id)
 
         // Operation that repeatedly fails transiently exhausts maxAttempts and clears nextAttemptAt without marking FAILED
         val playerB = UUID.randomUUID()
@@ -395,60 +363,100 @@ class ProfileAndFriendshipUseCasesTest {
     }
 
     @Test
-    fun `friendship use cases search IAM usernames report real totalCount invite brand-new accounts and accept idempotently`() {
+    fun `friendship use cases search initialized projected usernames report real totalCount omit uninitialized players and accept idempotently`() {
         val harness = TestHarness()
         val alice = UUID.randomUUID()
         val bob = UUID.randomUUID()
         val charlie = UUID.randomUUID()
-        val brandNew = UUID.randomUUID()
+        val patchedOnly = UUID.randomUUID()
+        val neverTouched = UUID.randomUUID()
         val extra1 = UUID.randomUUID()
         val extra2 = UUID.randomUUID()
 
-        harness.iam.register(alice, "tamer_alice")
-        harness.iam.register(bob, "tamer_bob")
-        harness.iam.register(charlie, "tamer_charlie")
-        harness.iam.register(brandNew, "tamer_newbie")
-        harness.iam.register(extra1, "tamer_extra1")
-        harness.iam.register(extra2, "tamer_extra2")
+        // Only players who completed first-time initialization (initialized=true) become discoverable and invitable
+        harness.initializeGame.execute(
+            InitializeGameCommand(
+                playerId = alice,
+                username = "Tamer_Alice",
+                idempotencyKey = "init-alice",
+                starterSpeciesIds = listOf(species1),
+                displayName = "Alice Tamer",
+            ),
+        )
+        harness.initializeGame.execute(
+            InitializeGameCommand(
+                playerId = bob,
+                username = "tamer_bob",
+                idempotencyKey = "init-bob",
+                starterSpeciesIds = listOf(species1),
+                displayName = "Bob Trainer",
+            ),
+        )
+        harness.initializeGame.execute(
+            InitializeGameCommand(
+                playerId = charlie,
+                username = "tamer_charlie",
+                idempotencyKey = "init-charlie",
+                starterSpeciesIds = listOf(species1),
+                displayName = "Charlie",
+            ),
+        )
+        harness.initializeGame.execute(
+            InitializeGameCommand(
+                playerId = extra1,
+                username = "tamer_extra1",
+                idempotencyKey = "init-extra1",
+                starterSpeciesIds = listOf(species1),
+            ),
+        )
+        harness.initializeGame.execute(
+            InitializeGameCommand(
+                playerId = extra2,
+                username = "tamer_extra2",
+                idempotencyKey = "init-extra2",
+                starterSpeciesIds = listOf(species1),
+            ),
+        )
+        // A player who only patched profile preferences without completing initialization stays hidden from search
+        harness.updateMyProfile.execute(
+            UpdateMyProfileCommand(
+                playerId = patchedOnly,
+                username = "tamer_patched",
+                displayName = PatchValue.Present("Patched Uninit"),
+            ),
+        )
 
-        // Only Alice and Bob customize display names; brandNew has NO player_profiles row at all!
-        harness.updateMyProfile.execute(UpdateMyProfileCommand(alice, displayName = PatchValue.Present("Alice Tamer")))
-        harness.updateMyProfile.execute(UpdateMyProfileCommand(bob, displayName = PatchValue.Present("Bob Trainer")))
-
-        // Search with limit=2 across 5 other matching IAM accounts returns 2 items AND totalCount=5
+        // Search with limit=2 across 4 initialized other matching profiles returns 2 items AND exact totalCount=4
+        // (omitting caller alice, uninitialized patchedOnly, and neverTouched)
         val pagedSearch = harness.searchPlayers.execute(SearchPlayersQuery(alice, "tamer_", limit = 2))
         assertEquals(2, pagedSearch.players.size)
-        assertEquals(5L, pagedSearch.totalCount)
+        assertEquals(4L, pagedSearch.totalCount)
 
-        // Brand-new IAM account with no profile row is searchable by username and can be invited immediately
-        val newbieSearch = harness.searchPlayers.execute(SearchPlayersQuery(alice, "newbie", limit = 10))
-        assertEquals(1L, newbieSearch.totalCount)
-        assertEquals(brandNew, newbieSearch.players.single().player.playerId)
-        assertEquals("tamer_newbie", newbieSearch.players.single().player.username)
-        assertNull(newbieSearch.players.single().player.displayName)
-        assertEquals(RelationshipState.NONE, newbieSearch.players.single().relationshipStatus)
-
-        val inviteNewbie = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, brandNew))
-        assertEquals(FriendshipStatus.PENDING, inviteNewbie.status)
-        assertEquals("tamer_newbie", inviteNewbie.otherPlayer.username)
-        assertNotNull(harness.profiles.findByPlayerId(brandNew))
-
-        // Non-existent IAM account rejected with 404
+        // Uninitialized players (whether patched-only or never-touched) are neither searchable nor invitable
+        val patchedSearch = harness.searchPlayers.execute(SearchPlayersQuery(alice, "tamer_patched", limit = 10))
+        assertEquals(0L, patchedSearch.totalCount)
+        assertTrue(patchedSearch.players.isEmpty())
         assertThrows(PlayerProfileNotFoundException::class.java) {
-            harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, UUID.randomUUID()))
+            harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", patchedOnly))
+        }
+
+        val neverTouchedSearch = harness.searchPlayers.execute(SearchPlayersQuery(alice, "nevertouched", limit = 10))
+        assertEquals(0L, neverTouchedSearch.totalCount)
+        assertThrows(PlayerProfileNotFoundException::class.java) {
+            harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", neverTouched))
         }
 
         // Alice sends request to Bob
-        val req1 = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, bob))
+        val req1 = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", bob))
         assertEquals(FriendshipStatus.PENDING, req1.status)
         assertEquals("tamer_bob", req1.otherPlayer.username)
 
         // Duplicate same-direction and reverse-direction requests rejected
         assertThrows(DomainConflictException::class.java) {
-            harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, bob))
+            harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", bob))
         }
         assertThrows(DomainConflictException::class.java) {
-            harness.sendFriendRequest.execute(SendFriendRequestCommand(bob, alice))
+            harness.sendFriendRequest.execute(SendFriendRequestCommand(bob, "tamer_bob", alice))
         }
 
         // Charlie cannot inspect, accept, decline, or cancel Alice<->Bob request
@@ -456,7 +464,7 @@ class ProfileAndFriendshipUseCasesTest {
             harness.getFriendship.execute(GetFriendshipQuery(charlie, req1.friendshipId))
         }
         assertThrows(OwnershipViolationException::class.java) {
-            harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(charlie, req1.friendshipId))
+            harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(charlie, "tamer_charlie", req1.friendshipId))
         }
         assertThrows(OwnershipViolationException::class.java) {
             harness.declineFriendRequest.execute(DeclineFriendRequestCommand(alice, req1.friendshipId))
@@ -470,40 +478,40 @@ class ProfileAndFriendshipUseCasesTest {
         assertThrows(FriendshipNotFoundException::class.java) {
             harness.getFriendship.execute(GetFriendshipQuery(alice, req1.friendshipId))
         }
-        val req2 = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, bob))
+        val req2 = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", bob))
         harness.cancelFriendRequest.execute(CancelFriendRequestCommand(alice, req2.friendshipId))
 
         // Third request accepted by Bob; repeating accept as Bob is idempotent (same acceptedAt, no extra save!)
-        val req3 = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, bob))
+        val req3 = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", bob))
         val savesBeforeAccept = harness.friendships.saveCalls
-        val accepted = harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(bob, req3.friendshipId))
+        val accepted = harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(bob, "tamer_bob", req3.friendshipId))
         assertEquals(FriendshipStatus.ACCEPTED, accepted.status)
         assertEquals(savesBeforeAccept + 1, harness.friendships.saveCalls)
 
         harness.now = harness.now.plusSeconds(10)
-        val acceptedReplay = harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(bob, req3.friendshipId))
+        val acceptedReplay = harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(bob, "tamer_bob", req3.friendshipId))
         assertEquals(accepted.acceptedAt, acceptedReplay.acceptedAt)
         assertEquals(accepted.updatedAt, acceptedReplay.updatedAt)
         assertEquals(savesBeforeAccept + 1, harness.friendships.saveCalls, "Idempotent accept must not rewrite DB")
 
         // Requester and third party still receive 403 OWNERSHIP_VIOLATION even after acceptance
         assertThrows(OwnershipViolationException::class.java) {
-            harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(alice, req3.friendshipId))
+            harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(alice, "Tamer_Alice", req3.friendshipId))
         }
         assertThrows(OwnershipViolationException::class.java) {
-            harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(charlie, req3.friendshipId))
+            harness.acceptFriendRequest.execute(AcceptFriendRequestCommand(charlie, "tamer_charlie", req3.friendshipId))
         }
 
-        // Both see each other in friends list with usernames; search shows FRIENDS
+        // Both see each other in friends list with projected usernames; search shows FRIENDS
         assertEquals("tamer_bob", harness.listFriends.execute(ListFriendsQuery(alice)).friends.single().otherPlayer.username)
-        assertEquals("tamer_alice", harness.listFriends.execute(ListFriendsQuery(bob)).friends.single().otherPlayer.username)
+        assertEquals("Tamer_Alice", harness.listFriends.execute(ListFriendsQuery(bob)).friends.single().otherPlayer.username)
         assertEquals(
             RelationshipState.FRIENDS,
             harness.searchPlayers.execute(SearchPlayersQuery(alice, "tamer_bob", 10)).players.single().relationshipStatus,
         )
 
         val alreadyFriends = assertThrows(DomainConflictException::class.java) {
-            harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, bob))
+            harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", bob))
         }
         assertEquals("ALREADY_FRIENDS", alreadyFriends.code)
 
@@ -520,21 +528,14 @@ class ProfileAndFriendshipUseCasesTest {
             override fun now(): Instant = now
         }
         val avatars = object : AvatarRepository {
-            private val items = mapOf(avatar1.id to avatar1)
+            private val items = mapOf(avatar1.id to avatar1, avatar2.id to avatar2)
             override fun findAllActive(): List<AvatarOption> = items.values.toList()
             override fun findActiveById(id: UUID): AvatarOption? = items[id]
             override fun findByIds(ids: Set<UUID>): Map<UUID, AvatarOption> = items.filterKeys { it in ids }
         }
-        val factions = object : FactionRepository {
-            private val items = mapOf(faction1.id to faction1, faction2.id to faction2)
-            override fun findAllActive(): List<FactionOption> = items.values.toList()
-            override fun findActiveById(id: UUID): FactionOption? = items[id]
-            override fun findByIds(ids: Set<UUID>): Map<UUID, FactionOption> = items.filterKeys { it in ids }
-        }
         val profiles = FakeProfileRepository()
         val initializations = FakeInitializationRepository()
         val friendships = FakeFriendshipRepository()
-        val iam = FakeIamGateway()
         val locks = object : PlayerLockPort {
             override fun acquirePlayerLock(playerId: UUID) {
                 // No-op in single-threaded unit tests
@@ -554,20 +555,20 @@ class ProfileAndFriendshipUseCasesTest {
             override fun defaultSearchLimit(): Int = 20
             override fun maxSearchLimit(): Int = 50
         }
-        val assembler = ProfileViewAssembler(avatars, factions, iam)
+        val assembler = ProfileViewAssembler(avatars)
         val txRunner = TransactionRunner()
 
         val getMyProfile = GetMyProfileUseCase(profiles, initializations, assembler)
-        val updateMyProfile = UpdateMyProfileUseCase(profiles, avatars, factions, initializations, locks, clock, assembler)
+        val updateMyProfile = UpdateMyProfileUseCase(profiles, avatars, initializations, locks, clock, assembler)
         val getInitStatus = GetInitializationStatusUseCase(profiles, initializations)
         val initializeGame = InitializeGameUseCase(
-            profiles, avatars, factions, initializations, locks, collection, economy, policy, txRunner, clock, assembler,
+            profiles, avatars, initializations, locks, collection, economy, policy, txRunner, clock, assembler,
         )
         val recoverInitializations = RecoverGameInitializationsUseCase(initializations, initializeGame, policy, clock)
-        val searchPlayers = SearchPlayersUseCase(iam, profiles, friendships, policy, assembler)
+        val searchPlayers = SearchPlayersUseCase(profiles, friendships, policy, assembler)
         val listFriends = ListFriendsUseCase(friendships, profiles, assembler)
         val getFriendship = GetFriendshipUseCase(friendships, profiles, assembler)
-        val sendFriendRequest = SendFriendRequestUseCase(iam, profiles, friendships, locks, txRunner, clock, assembler)
+        val sendFriendRequest = SendFriendRequestUseCase(profiles, friendships, locks, txRunner, clock, assembler)
         val acceptFriendRequest = AcceptFriendRequestUseCase(friendships, profiles, locks, txRunner, clock, assembler)
         val declineFriendRequest = DeclineFriendRequestUseCase(friendships, locks)
         val cancelFriendRequest = CancelFriendRequestUseCase(friendships, locks)
@@ -580,6 +581,35 @@ class ProfileAndFriendshipUseCasesTest {
         override fun findByPlayerIdForUpdate(playerId: UUID): PlayerProfile? = store[playerId]
         override fun findAllByPlayerIds(playerIds: Set<UUID>): Map<UUID, PlayerProfile> =
             store.filterKeys { it in playerIds }
+        override fun searchInitializedByUsername(
+            normalizedQuery: String,
+            excludePlayerId: UUID,
+            limit: Int,
+        ): PlayerProfileSearchPage {
+            val all = store.values
+                .filter { profile ->
+                    val normalized = profile.normalizedUsername
+                    profile.playerId != excludePlayerId &&
+                        profile.initialized &&
+                        normalized != null &&
+                        normalized.contains(normalizedQuery)
+                }
+                .sortedWith(
+                    compareBy<PlayerProfile>(
+                        {
+                            val normalized = it.normalizedUsername!!
+                            when {
+                                normalized == normalizedQuery -> 0
+                                normalized.startsWith(normalizedQuery) -> 1
+                                else -> 2
+                            }
+                        },
+                        { it.normalizedUsername!! },
+                        { it.playerId },
+                    ),
+                )
+            return PlayerProfileSearchPage(profiles = all.take(limit), totalCount = all.size.toLong())
+        }
         override fun save(profile: PlayerProfile): PlayerProfile {
             store[profile.playerId] = profile
             return profile
@@ -638,32 +668,6 @@ class ProfileAndFriendshipUseCasesTest {
         override fun delete(id: UUID) {
             store.remove(id)
         }
-    }
-
-    private class FakeIamGateway : IamAccountGateway {
-        private val accounts = linkedMapOf<UUID, String>()
-
-        fun register(accountId: UUID, username: String) {
-            accounts[accountId] = username.lowercase()
-        }
-
-        override fun searchAccountsByUsername(
-            query: String,
-            excludeAccountId: UUID,
-            limit: Int,
-        ): IamAccountSearchPage {
-            val all = accounts.entries
-                .filter { (id, username) -> id != excludeAccountId && username.contains(query) }
-                .sortedBy { it.value }
-                .map { IamAccountSummary(it.key, it.value) }
-            return IamAccountSearchPage(accounts = all.take(limit), totalCount = all.size.toLong())
-        }
-
-        override fun findAccountById(accountId: UUID): IamAccountSummary? =
-            accounts[accountId]?.let { IamAccountSummary(accountId, it) }
-
-        override fun findAccountsByIds(accountIds: Set<UUID>): Map<UUID, IamAccountSummary> =
-            accountIds.mapNotNull { id -> accounts[id]?.let { id to IamAccountSummary(id, it) } }.toMap()
     }
 
     private class FakeCollectionGateway : CollectionStarterGateway {

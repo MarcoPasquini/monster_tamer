@@ -2,7 +2,6 @@ package it.uni.monstertamer.profile.application.port.outbound
 
 import it.uni.monstertamer.profile.domain.model.AvatarOption
 import it.uni.monstertamer.profile.domain.model.CanonicalPlayerPair
-import it.uni.monstertamer.profile.domain.model.FactionOption
 import it.uni.monstertamer.profile.domain.model.Friendship
 import it.uni.monstertamer.profile.domain.model.GameInitialization
 import it.uni.monstertamer.profile.domain.model.GrantedStarterSnapshot
@@ -17,16 +16,20 @@ interface AvatarRepository {
     fun findByIds(ids: Set<UUID>): Map<UUID, AvatarOption>
 }
 
-interface FactionRepository {
-    fun findAllActive(): List<FactionOption>
-    fun findActiveById(id: UUID): FactionOption?
-    fun findByIds(ids: Set<UUID>): Map<UUID, FactionOption>
-}
+data class PlayerProfileSearchPage(
+    val profiles: List<PlayerProfile>,
+    val totalCount: Long,
+)
 
 interface PlayerProfileRepository {
     fun findByPlayerId(playerId: UUID): PlayerProfile?
     fun findByPlayerIdForUpdate(playerId: UUID): PlayerProfile?
     fun findAllByPlayerIds(playerIds: Set<UUID>): Map<UUID, PlayerProfile>
+    fun searchInitializedByUsername(
+        normalizedQuery: String,
+        excludePlayerId: UUID,
+        limit: Int,
+    ): PlayerProfileSearchPage
     fun save(profile: PlayerProfile): PlayerProfile
 }
 
@@ -78,28 +81,6 @@ data class WalletInitializationReceipt(
 
 interface EconomyWalletGateway {
     fun initializeWallet(operationId: UUID, playerId: UUID): WalletInitializationReceipt
-}
-
-data class IamAccountSummary(
-    val accountId: UUID,
-    val username: String,
-)
-
-data class IamAccountSearchPage(
-    val accounts: List<IamAccountSummary>,
-    val totalCount: Long,
-)
-
-interface IamAccountGateway {
-    fun searchAccountsByUsername(
-        query: String,
-        excludeAccountId: UUID,
-        limit: Int,
-    ): IamAccountSearchPage
-
-    fun findAccountById(accountId: UUID): IamAccountSummary?
-
-    fun findAccountsByIds(accountIds: Set<UUID>): Map<UUID, IamAccountSummary>
 }
 
 interface ClockPort {

@@ -27,11 +27,11 @@ Domain tests run without Quarkus, a database, RabbitMQ or a web server. They use
 
 ### Keycloak
 
-Exercise the real realm's hosted registration with required unique username/email, login with either identifier, password policy, email verification and TOTP enrollment/challenge. Exercise Authorization Code + PKCE, exact redirect/state/nonce handling, single-use codes, standard OAuth errors, JWT/JWKS claims, refresh rotation/replay, SSO reload and RP-Initiated Logout. Verify clan group paths/roles and optional social-provider activation without exposing provider secrets.
+Exercise the real realm's hosted registration with required unique username/email, login with either identifier, password policy, email verification and TOTP enrollment/challenge. Exercise Authorization Code + PKCE, exact redirect/state/nonce handling, single-use codes, standard OAuth errors, JWT/JWKS claims, refresh rotation/replay, SSO reload and RP-Initiated Logout. Verify optional social-provider activation without exposing provider secrets.
 
 ### Player Profile
 
-Test valid display-name/avatar/faction changes, deferred initialization profile updates, fencing-token/lease transitions, scheduled recovery backoff, and US-28 friendship lifecycle rules (IAM username search with exact `totalCount`, newly registered account invitations, idempotent recipient acceptance, decline/cancel/remove, and participant ownership rejections).
+Test valid display-name/avatar changes, deferred initialization profile updates, fencing-token/lease transitions, scheduled recovery backoff, and US-28 friendship lifecycle rules (initialized-only local projected Keycloak username search with literal LIKE wildcard escaping, exact `totalCount`, and omission/rejection of uninitialized accounts including read-only, patched-only, and failed-initialization profiles; idempotent recipient acceptance, decline/cancel/remove, and participant ownership rejections).
 
 ### Monster Catalog
 
@@ -268,8 +268,8 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 
 | Service | Essential verification focus |
 |---|---|
-| Keycloak | Username/email registration and login, password/TOTP policy, JWT/JWKS behavior, refresh protection, clan claims and client credentials |
-| Service Auth (shared library) | Real HTTP service-token acquisition/caching, user-token propagation, and internal audience/scope/caller rejection |
+| Keycloak | Username/email registration and login, password/TOTP policy, JWT/JWKS behavior, refresh protection and client credentials |
+| Service Auth (shared library) | Shared OIDC config defaults & `KeycloakOidcClientConfigInterceptor` precedence, `@RequireGameAccess` / `@RequireServiceClient` policy checks, real HTTP service-token caching & user-token propagation, and live Keycloak Testcontainers IT (`KeycloakOidcIntegrationIT`) against `monster-tamer.json` |
 | Player Profile | Profile ownership, initialization resume and duplicate prevention |
 | Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, `imageUrl`/`asciiArtUrl` asset delivery & immutable caching, packaged JAR IT |
 | Monster Stats (shared library) | Deterministic level-scaling invariants (level-1 identity, strict monotonicity, bounds) and ArchUnit zero-framework isolation |

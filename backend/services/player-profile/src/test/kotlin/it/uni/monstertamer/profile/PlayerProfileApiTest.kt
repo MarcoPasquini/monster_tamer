@@ -177,22 +177,21 @@ class PlayerProfileApiTest {
         val propertyNames = patchSchema.path("properties").fieldNames().asSequence().toSet()
 
         assertEquals(
-            setOf("displayName", "avatarId", "factionId", "timezone", "expectedVersion"),
+            setOf("displayName", "avatarId", "timezone", "expectedVersion"),
             propertyNames,
         )
         assertFalse(openApiJson.contains("displayNamePresent"))
         assertFalse(openApiJson.contains("avatarIdPresent"))
-        assertFalse(openApiJson.contains("factionIdPresent"))
         assertFalse(openApiJson.contains("timezonePresent"))
         assertFalse(openApiJson.contains("presentFields"))
+        assertFalse(openApiJson.contains("/api/v1/players/factions"))
     }
 
     @Test
-    fun `profile endpoints enforce read-only GET ownership PATCH absence vs null and US-04 US-08 rules`() {
+    fun `profile endpoints enforce read-only GET ownership PATCH absence vs null and US-04 rules`() {
         val playerA = UUID.randomUUID()
         val playerB = UUID.randomUUID()
         val tokenA = TestJwtTokens.sign(subject = playerA.toString())
-        val tokenB = TestJwtTokens.sign(subject = playerB.toString())
 
         val avatarId = given()
             .header("Authorization", "Bearer $tokenA")
@@ -202,13 +201,11 @@ class PlayerProfileApiTest {
             .body("avatars", hasSize<Any>(6))
             .extract().jsonPath().getString("avatars[0].id")
 
-        val factions = given()
+        given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/players/factions")
             .then()
-            .statusCode(200)
-            .body("factions", hasSize<Any>(4))
-            .extract().jsonPath().getList<String>("factions.id")
+            .statusCode(404)
 
         given()
             .header("Authorization", "Bearer $tokenA")
@@ -252,14 +249,13 @@ class PlayerProfileApiTest {
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
             .body(
-                """{"displayName":"Ash Ketchum","avatarId":"$avatarId","factionId":"${factions[0]}","timezone":"Europe/Rome","expectedVersion":0}""",
+                """{"displayName":"Ash Ketchum","avatarId":"$avatarId","timezone":"Europe/Rome","expectedVersion":0}""",
             )
             .`when`().patch("/api/v1/players/me")
             .then()
             .statusCode(200)
             .body("displayName", equalTo("Ash Ketchum"))
             .body("avatar.id", equalTo(avatarId))
-            .body("faction.id", equalTo(factions[0]))
             .body("timezone", equalTo("Europe/Rome"))
             .body("version", equalTo(1))
 
@@ -291,7 +287,6 @@ class PlayerProfileApiTest {
             .statusCode(200)
             .body("displayName", equalTo("Ash Ketchum"))
             .body("avatar", nullValue())
-            .body("faction.id", equalTo(factions[0]))
             .body("timezone", equalTo("Europe/Rome"))
             .body("version", equalTo(2))
 
@@ -305,31 +300,13 @@ class PlayerProfileApiTest {
             .body("code", equalTo("INVALID_AVATAR"))
 
         given()
-            .header("Authorization", "Bearer $tokenB")
+            .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
             .body("""{"factionId":"${UUID.randomUUID()}"}""")
             .`when`().patch("/api/v1/players/me")
             .then()
-            .statusCode(422)
-            .body("code", equalTo("INVALID_FACTION"))
-
-        given()
-            .header("Authorization", "Bearer $tokenA")
-            .contentType(ContentType.JSON)
-            .body("""{"factionId":"${factions[1]}"}""")
-            .`when`().patch("/api/v1/players/me")
-            .then()
-            .statusCode(409)
-            .body("code", equalTo("FACTION_ALREADY_SELECTED"))
-
-        given()
-            .header("Authorization", "Bearer $tokenA")
-            .contentType(ContentType.JSON)
-            .body("""{"factionId":null}""")
-            .`when`().patch("/api/v1/players/me")
-            .then()
-            .statusCode(409)
-            .body("code", equalTo("FACTION_ALREADY_SELECTED"))
+            .statusCode(400)
+            .body("code", equalTo("MALFORMED_REQUEST"))
 
         given()
             .header("Authorization", "Bearer $tokenA")
@@ -360,7 +337,7 @@ class PlayerProfileApiTest {
         // Step 1: Collection persistent failure -> 503 COLLECTION_UNAVAILABLE, status stays PENDING, profile NOT yet mutated
         setStubMode("COLLECTION_PERSISTENT_FAIL")
         val initKey = "init-${UUID.randomUUID()}"
-        val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Red Tamer","factionId":"62222222-2222-4222-8222-000000000001"}"""
+        val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Red Tamer","avatarId":"61111111-1111-4111-8111-000000000001"}"""
 
         given()
             .header("Authorization", "Bearer $token")
@@ -428,7 +405,7 @@ class PlayerProfileApiTest {
             .body("replayed", equalTo(false))
             .body("profile.initialized", equalTo(true))
             .body("profile.displayName", equalTo("Red Tamer"))
-            .body("profile.faction.code", equalTo("ember-order"))
+            .body("profile.avatar.code", equalTo("tamer-ember"))
             .body("grantedStarters", hasSize<Any>(1))
             .body("walletOperationId", notNullValue())
             .body("walletBalanceCoins", equalTo(0))
@@ -484,23 +461,23 @@ class PlayerProfileApiTest {
 
     @Test
     fun `permanent rejection preserves untouched profile background recovery completes abandoned ops and concurrent lease is enforced`() {
-        // 1. Permanent Collection rejection (422 UNKNOWN_SPECIES) leaves profile & faction completely untouched
+        // 1. Permanent Collection rejection (422 UNKNOWN_SPECIES) leaves profile completely untouched
         val player1 = UUID.randomUUID()
         val token1 = TestJwtTokens.sign(subject = player1.toString())
-        val faction1 = "62222222-2222-4222-8222-000000000001"
-        val faction2 = "62222222-2222-4222-8222-000000000002"
+        val avatar1 = "61111111-1111-4111-8111-000000000001"
+        val avatar2 = "61111111-1111-4111-8111-000000000002"
 
         given()
             .header("Authorization", "Bearer $token1")
             .header("Idempotency-Key", "init-bad-${UUID.randomUUID()}")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.UNKNOWN_SPECIES_ID}"],"displayName":"Do Not Save","factionId":"$faction1"}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.UNKNOWN_SPECIES_ID}"],"displayName":"Do Not Save","avatarId":"$avatar1"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(422)
             .body("code", equalTo("UNKNOWN_SPECIES"))
 
-        // Verify profile still has NO displayName and NO faction selected!
+        // Verify profile still has NO displayName and NO avatar selected!
         given()
             .header("Authorization", "Bearer $token1")
             .`when`().get("/api/v1/players/me")
@@ -508,20 +485,20 @@ class PlayerProfileApiTest {
             .statusCode(200)
             .body("initialized", equalTo(false))
             .body("displayName", nullValue())
-            .body("faction", nullValue())
+            .body("avatar", nullValue())
 
-        // Retry with valid species AND a different faction succeeds cleanly
+        // Retry with valid species AND a different avatar succeeds cleanly
         given()
             .header("Authorization", "Bearer $token1")
             .header("Idempotency-Key", "init-good-${UUID.randomUUID()}")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Real Name","factionId":"$faction2"}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Real Name","avatarId":"$avatar2"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(201)
             .body("status", equalTo("COMPLETED"))
             .body("profile.displayName", equalTo("Real Name"))
-            .body("profile.faction.id", equalTo(faction2))
+            .body("profile.avatar.id", equalTo(avatar2))
 
         // 2. Background recovery runner completes an abandoned STARTER_GRANTED operation without any user JWT
         val player2 = UUID.randomUUID()
@@ -533,7 +510,7 @@ class PlayerProfileApiTest {
             .header("Authorization", "Bearer $token2")
             .header("Idempotency-Key", key2)
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Auto Recovered","factionId":"$faction1"}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Auto Recovered","avatarId":"$avatar1"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(503)
@@ -556,7 +533,7 @@ class PlayerProfileApiTest {
             .statusCode(200)
             .body("initialized", equalTo(true))
             .body("displayName", equalTo("Auto Recovered"))
-            .body("faction.id", equalTo(faction1))
+            .body("avatar.id", equalTo(avatar1))
 
         // 3. Concurrent in-flight initialization while Collection holds first request -> second gets 409 INITIALIZATION_IN_PROGRESS
         val player3 = UUID.randomUUID()

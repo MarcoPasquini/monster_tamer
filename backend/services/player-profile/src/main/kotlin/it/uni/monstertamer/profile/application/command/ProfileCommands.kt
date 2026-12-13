@@ -7,7 +7,6 @@ data class UpdateMyProfileCommand(
     val playerId: UUID,
     val displayName: PatchValue<String?> = PatchValue.Absent,
     val avatarId: PatchValue<String?> = PatchValue.Absent,
-    val factionId: PatchValue<String?> = PatchValue.Absent,
     val timezone: PatchValue<String?> = PatchValue.Absent,
     val expectedVersion: Long? = null,
 )
@@ -18,7 +17,6 @@ data class InitializeGameCommand(
     val starterSpeciesIds: List<UUID>,
     val displayName: String? = null,
     val avatarId: UUID? = null,
-    val factionId: UUID? = null,
     val timezone: String? = null,
 )
 

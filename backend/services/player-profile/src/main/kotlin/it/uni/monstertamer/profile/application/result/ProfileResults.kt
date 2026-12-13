@@ -1,7 +1,6 @@
 package it.uni.monstertamer.profile.application.result
 
 import it.uni.monstertamer.profile.domain.model.AvatarOption
-import it.uni.monstertamer.profile.domain.model.FactionOption
 import it.uni.monstertamer.profile.domain.model.FriendshipStatus
 import it.uni.monstertamer.profile.domain.model.GrantedStarterSnapshot
 import it.uni.monstertamer.profile.domain.model.InitializationStatus
@@ -13,7 +12,6 @@ data class PlayerProfileResult(
     val playerId: UUID,
     val displayName: String?,
     val avatar: AvatarOption?,
-    val faction: FactionOption?,
     val timezone: String,
     val initialized: Boolean,
     val initializationStatus: String,
@@ -28,7 +26,6 @@ data class PublicPlayerSummary(
     val username: String?,
     val displayName: String?,
     val avatar: AvatarOption?,
-    val faction: FactionOption?,
 )
 
 data class PlayerSearchItemResult(

@@ -58,12 +58,30 @@ configure_keycloak() {
         kcadm update "clients/$client_id" -r "$realm" -s "secret=$service_secret"
     fi
 
+    local legacy_group_id legacy_role web_client_id mappers_compact legacy_mapper legacy_mapper_id
+    legacy_group_id="$(kcadm get groups -r "$realm" -q exact=true -q search=clans --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    if [[ -n "$legacy_group_id" ]]; then
+        kcadm delete "groups/$legacy_group_id" -r "$realm"
+    fi
+    for legacy_role in clan-member clan-leader; do
+        kcadm delete "roles/$legacy_role" -r "$realm" >/dev/null 2>&1 || true
+    done
+
+    web_client_id="$(kcadm get clients -r "$realm" -q clientId=monster-tamer-web --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    if [[ -n "$web_client_id" ]]; then
+        mappers_compact="$(kcadm get "clients/$web_client_id/protocol-mappers/models" -r "$realm" --fields id,name | tr -d '\n\r ')"
+        for legacy_mapper in clan-groups realm-roles; do
+            legacy_mapper_id="$(printf '%s\n' "$mappers_compact" | grep -o "\"id\":\"[^\"]*\",\"name\":\"$legacy_mapper\"" | sed 's/.*"id":"\([^"]*\)".*/\1/' | head -n 1 || true)"
+            if [[ -n "$legacy_mapper_id" ]]; then
+                kcadm delete "clients/$web_client_id/protocol-mappers/models/$legacy_mapper_id" -r "$realm"
+            fi
+        done
+    fi
+
     kcadm update "realms/$realm" -s attributes.userProfileEnabled=false -s loginTheme=monster-tamer
     kcadm update authentication/required-actions/CONFIGURE_TOTP -r "$realm" -s defaultAction=true
     kcadm update authentication/required-actions/VERIFY_EMAIL -r "$realm" -s defaultAction=true
     if [[ -n "${KEYCLOAK_WEB_REDIRECT_URI:-}" ]]; then
-        local web_client_id
-        web_client_id="$(kcadm get clients -r "$realm" -q clientId=monster-tamer-web --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
         if [[ -z "$web_client_id" ]]; then
             echo "Keycloak monster-tamer-web client was not imported" >&2
             return 1

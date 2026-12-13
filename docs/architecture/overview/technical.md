@@ -148,7 +148,7 @@ After a successful mutation, invalidate or update the affected query keys. For e
 TanStack Form handles field state and user-facing validation for:
 
 - Registration and login.
-- Display-name/avatar changes and verified Keycloak clan context.
+- Display-name and avatar changes.
 - Friend-management inputs.
 - Team drafts and substitutions.
 - Healing, upgrade and encounter-action confirmation where applicable.
@@ -208,8 +208,8 @@ Start with one Maven module per deployable and enforce package rules through the
 
 The services are:
 
-1. **Keycloak:** hosted registration/login, OIDC tokens, MFA, social brokering and clan groups/roles.
-2. **Player Profile:** profile, initialization and US-28 friend management, consuming Keycloak clan claims.
+1. **Keycloak:** hosted registration/login, OIDC tokens, MFA and social brokering.
+2. **Player Profile:** profile, avatars, initialization and US-28 friend management.
 3. **Monster Catalog:** species and ability reference data.
 4. **Collection & Team:** owned monsters, roster rules and active team.
 5. **Encounter:** opponent generation, battle state machine and persisted actions.

@@ -1,8 +1,6 @@
 package it.uni.monstertamer.profile.adapter.inbound.rest
 
-import io.quarkus.security.Authenticated
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.AvatarsListResponse
-import it.uni.monstertamer.profile.adapter.inbound.rest.dto.FactionsListResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.InitializationStatusResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.InitializeGameRequest
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.InitializeGameResponse
@@ -12,7 +10,6 @@ import it.uni.monstertamer.profile.adapter.inbound.rest.dto.UpdateMyProfileReque
 import it.uni.monstertamer.profile.adapter.inbound.rest.error.ProblemDetails
 import it.uni.monstertamer.profile.adapter.inbound.rest.error.ProblemResponses.PROBLEM_JSON
 import it.uni.monstertamer.profile.adapter.inbound.rest.mapper.ProfileRestMapper
-import it.uni.monstertamer.profile.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.profile.application.query.GetInitializationStatusQuery
 import it.uni.monstertamer.profile.application.query.GetMyProfileQuery
 import it.uni.monstertamer.profile.application.query.SearchPlayersQuery
@@ -20,9 +17,10 @@ import it.uni.monstertamer.profile.application.usecase.GetInitializationStatusUs
 import it.uni.monstertamer.profile.application.usecase.GetMyProfileUseCase
 import it.uni.monstertamer.profile.application.usecase.InitializeGameUseCase
 import it.uni.monstertamer.profile.application.usecase.ListAvatarsUseCase
-import it.uni.monstertamer.profile.application.usecase.ListFactionsUseCase
 import it.uni.monstertamer.profile.application.usecase.SearchPlayersUseCase
 import it.uni.monstertamer.profile.application.usecase.UpdateMyProfileUseCase
+import it.uni.monstertamer.serviceauth.AuthenticatedPlayerResolver
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.HeaderParam
@@ -32,7 +30,6 @@ import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.core.MediaType
-import org.eclipse.microprofile.jwt.JsonWebToken
 import org.eclipse.microprofile.openapi.annotations.Operation
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
 import org.eclipse.microprofile.openapi.annotations.media.Content
@@ -44,17 +41,15 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.tags.Tag
 import org.jboss.resteasy.reactive.ResponseStatus
 import org.jboss.resteasy.reactive.RestResponse
-import java.util.UUID
 
 @Path("/api/v1/players")
-@Authenticated
+@RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
-@Tag(name = "Player Profile", description = "Player profile, avatars, factions, player search, and game initialization")
+@Tag(name = "Player Profile", description = "Player profile, avatars, player search, and game initialization")
 @SecurityRequirement(name = "bearerAuth")
 class PlayerProfileResource(
-    private val jsonWebToken: JsonWebToken,
+    private val playerResolver: AuthenticatedPlayerResolver,
     private val listAvatars: ListAvatarsUseCase,
-    private val listFactions: ListFactionsUseCase,
     private val getMyProfile: GetMyProfileUseCase,
     private val updateMyProfile: UpdateMyProfileUseCase,
     private val getInitializationStatus: GetInitializationStatusUseCase,
@@ -87,38 +82,8 @@ class PlayerProfileResource(
         ],
     )
     fun getAvatars(): AvatarsListResponse {
-        authenticatedPlayerId()
+        playerResolver.requirePlayerId()
         return ProfileRestMapper.toAvatarsResponse(listAvatars.execute())
-    }
-
-    @GET
-    @Path("/factions")
-    @Operation(
-        summary = "List available player factions",
-        description = "Returns all active seeded factions available for one-time faction selection (US-08).",
-    )
-    @APIResponses(
-        value = [
-            APIResponse(
-                responseCode = "200",
-                description = "Active faction catalog",
-                content = [Content(mediaType = MediaType.APPLICATION_JSON, schema = Schema(implementation = FactionsListResponse::class))],
-            ),
-            APIResponse(
-                responseCode = "401",
-                description = "Missing, expired, or invalid JWT",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
-            APIResponse(
-                responseCode = "403",
-                description = "Insufficient scope or invalid audience",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
-        ],
-    )
-    fun getFactions(): FactionsListResponse {
-        authenticatedPlayerId()
-        return ProfileRestMapper.toFactionsResponse(listFactions.execute())
     }
 
     @GET
@@ -147,7 +112,7 @@ class PlayerProfileResource(
         ],
     )
     fun getMyProfile(): PlayerProfileResponse = ProfileRestMapper.toResponse(
-        getMyProfile.execute(GetMyProfileQuery(authenticatedPlayerId())),
+        getMyProfile.execute(GetMyProfileQuery(playerResolver.requirePlayerId())),
     )
 
     @PATCH
@@ -155,7 +120,7 @@ class PlayerProfileResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Partially update the authenticated player's profile",
-        description = "Updates displayName, avatarId, factionId (one-time selection per US-08), and/or timezone. Absent fields remain unchanged; explicit null clears avatarId and is rejected for displayName, factionId, and timezone.",
+        description = "Updates displayName, avatarId, and/or timezone, and keeps the locally projected Keycloak preferred_username claim synchronized. Absent fields remain unchanged; explicit null clears avatarId and is rejected for displayName and timezone. Accounts become discoverable in US-28 player search once first-time initialization completes.",
     )
     @APIResponses(
         value = [
@@ -181,19 +146,22 @@ class PlayerProfileResource(
             ),
             APIResponse(
                 responseCode = "409",
-                description = "Faction already selected (FACTION_ALREADY_SELECTED) or optimistic version mismatch (PROFILE_VERSION_CONFLICT)",
+                description = "Optimistic version mismatch (PROFILE_VERSION_CONFLICT)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(
                 responseCode = "422",
-                description = "Selected avatar or faction does not exist or is inactive (INVALID_AVATAR / INVALID_FACTION)",
+                description = "Selected avatar does not exist or is inactive (INVALID_AVATAR)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
         ],
     )
-    fun patchMyProfile(request: UpdateMyProfileRequest?): PlayerProfileResponse = ProfileRestMapper.toResponse(
-        updateMyProfile.execute(ProfileRestMapper.toUpdateCommand(authenticatedPlayerId(), request)),
-    )
+    fun patchMyProfile(request: UpdateMyProfileRequest?): PlayerProfileResponse {
+        val player = playerResolver.requirePlayer()
+        return ProfileRestMapper.toResponse(
+            updateMyProfile.execute(ProfileRestMapper.toUpdateCommand(player.playerId, player.username, request)),
+        )
+    }
 
     @GET
     @Path("/me/initialization")
@@ -221,7 +189,7 @@ class PlayerProfileResource(
         ],
     )
     fun getInitializationStatus(): InitializationStatusResponse = ProfileRestMapper.toResponse(
-        getInitializationStatus.execute(GetInitializationStatusQuery(authenticatedPlayerId())),
+        getInitializationStatus.execute(GetInitializationStatusQuery(playerResolver.requirePlayerId())),
     )
 
     @POST
@@ -230,7 +198,7 @@ class PlayerProfileResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Initialize first-time gameplay for the authenticated player",
-        description = "Durably and idempotently orchestrates starter granting via Collection & Team (client_credentials) and wallet initialization via Economy & Progression (client_credentials). Optional profile changes are applied atomically only on completion. Supports both client retries with the same Idempotency-Key and scheduled background recovery.",
+        description = "Durably and idempotently orchestrates starter granting via Collection & Team (Keycloak client_credentials) and wallet initialization via Economy & Progression (Keycloak client_credentials). Projects preferred_username locally on the profile anchor; optional profile changes and initialized=true (making the player discoverable in US-28 search) are applied atomically only on completion. Supports both client retries with the same Idempotency-Key and scheduled background recovery.",
     )
     @APIResponses(
         value = [
@@ -256,12 +224,12 @@ class PlayerProfileResource(
             ),
             APIResponse(
                 responseCode = "409",
-                description = "Already initialized (GAME_ALREADY_INITIALIZED), in progress (INITIALIZATION_IN_PROGRESS), faction already selected, or Idempotency-Key reused with different payload (IDEMPOTENCY_KEY_REUSED)",
+                description = "Already initialized (GAME_ALREADY_INITIALIZED), in progress (INITIALIZATION_IN_PROGRESS), or Idempotency-Key reused with different payload (IDEMPOTENCY_KEY_REUSED)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(
                 responseCode = "422",
-                description = "Unknown starter species (UNKNOWN_SPECIES), invalid avatar, or invalid faction",
+                description = "Unknown starter species (UNKNOWN_SPECIES) or invalid avatar (INVALID_AVATAR)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(
@@ -281,8 +249,9 @@ class PlayerProfileResource(
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         request: InitializeGameRequest?,
     ): RestResponse<InitializeGameResponse> {
+        val player = playerResolver.requirePlayer()
         val result = initializeGame.execute(
-            ProfileRestMapper.toInitializeCommand(authenticatedPlayerId(), idempotencyKey, request),
+            ProfileRestMapper.toInitializeCommand(player.playerId, player.username, idempotencyKey, request),
         )
         return RestResponse.status(RestResponse.Status.CREATED, ProfileRestMapper.toResponse(result))
     }
@@ -290,8 +259,8 @@ class PlayerProfileResource(
     @GET
     @Path("/search")
     @Operation(
-        summary = "Search players by IAM username",
-        description = "Searches active registered IAM accounts by username using case-insensitive literal substring matching (US-28 Case 1) and enriches results with public profile fields and relationship status. Includes newly registered players without a customized profile, excludes the authenticated player, and reports the full totalCount matching the query.",
+        summary = "Search initialized players by projected username",
+        description = "Searches locally projected Keycloak usernames of initialized players (initialized=true) in player-profile using case-insensitive literal substring matching (US-28 Case 1) and returns public profile fields and relationship status. Uninitialized accounts are intentionally omitted because first-time profile/game initialization is the player's first required action, avoiding any coupling with Keycloak or auth services. Excludes the authenticated player and reports the exact totalCount matching the query.",
     )
     @APIResponses(
         value = [
@@ -315,11 +284,6 @@ class PlayerProfileResource(
                 description = "Insufficient scope or invalid audience",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
-            APIResponse(
-                responseCode = "503",
-                description = "IAM account search temporarily unavailable (IAM_UNAVAILABLE)",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
         ],
     )
     fun searchPlayers(
@@ -328,20 +292,10 @@ class PlayerProfileResource(
     ): PlayerSearchResponse = ProfileRestMapper.toResponse(
         searchPlayers.execute(
             SearchPlayersQuery(
-                authenticatedPlayerId = authenticatedPlayerId(),
+                authenticatedPlayerId = playerResolver.requirePlayerId(),
                 rawQuery = query,
                 limit = limit,
             ),
         ),
     )
-
-    private fun authenticatedPlayerId(): UUID {
-        val subject = jsonWebToken.subject?.takeUnless(String::isBlank)
-            ?: throw InvalidPlayerSubjectException()
-        return try {
-            UUID.fromString(subject)
-        } catch (exception: IllegalArgumentException) {
-            throw InvalidPlayerSubjectException(exception)
-        }
-    }
 }

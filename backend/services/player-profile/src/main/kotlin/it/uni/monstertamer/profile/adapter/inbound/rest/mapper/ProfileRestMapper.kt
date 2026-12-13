@@ -2,8 +2,6 @@ package it.uni.monstertamer.profile.adapter.inbound.rest.mapper
 
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.AvatarOptionResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.AvatarsListResponse
-import it.uni.monstertamer.profile.adapter.inbound.rest.dto.FactionOptionResponse
-import it.uni.monstertamer.profile.adapter.inbound.rest.dto.FactionsListResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.FriendsOverviewResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.FriendshipItemResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.GrantedStarterResponse
@@ -28,7 +26,6 @@ import it.uni.monstertamer.profile.application.result.PlayerSearchResult
 import it.uni.monstertamer.profile.application.result.PublicPlayerSummary
 import it.uni.monstertamer.profile.domain.exception.DomainValidationException
 import it.uni.monstertamer.profile.domain.model.AvatarOption
-import it.uni.monstertamer.profile.domain.model.FactionOption
 import it.uni.monstertamer.profile.domain.model.GrantedStarterSnapshot
 import java.util.UUID
 
@@ -39,7 +36,6 @@ object ProfileRestMapper {
             playerId = playerId,
             displayName = body.displayNamePatch(),
             avatarId = body.avatarIdPatch(),
-            factionId = body.factionIdPatch(),
             timezone = body.timezonePatch(),
             expectedVersion = body.expectedVersion,
         )
@@ -55,14 +51,12 @@ object ProfileRestMapper {
             ?: throw DomainValidationException("starterSpeciesIds is required", "starterSpeciesIds")
         val speciesIds = rawSpecies.map { raw -> parseRequiredUuid(raw, "starterSpeciesIds") }
         val avatarId = body.avatarId?.let { parseRequiredUuid(it, "avatarId") }
-        val factionId = body.factionId?.let { parseRequiredUuid(it, "factionId") }
         return InitializeGameCommand(
             playerId = playerId,
             idempotencyKey = idempotencyKey,
             starterSpeciesIds = speciesIds,
             displayName = body.displayName,
             avatarId = avatarId,
-            factionId = factionId,
             timezone = body.timezone,
         )
     }
@@ -94,9 +88,6 @@ object ProfileRestMapper {
     fun toAvatarsResponse(avatars: List<AvatarOption>): AvatarsListResponse =
         AvatarsListResponse(avatars.map(::toResponse))
 
-    fun toFactionsResponse(factions: List<FactionOption>): FactionsListResponse =
-        FactionsListResponse(factions.map(::toResponse))
-
     fun toResponse(avatar: AvatarOption): AvatarOptionResponse = AvatarOptionResponse(
         id = avatar.id.toString(),
         code = avatar.code,
@@ -104,19 +95,10 @@ object ProfileRestMapper {
         imageKey = avatar.imageKey,
     )
 
-    fun toResponse(faction: FactionOption): FactionOptionResponse = FactionOptionResponse(
-        id = faction.id.toString(),
-        code = faction.code,
-        name = faction.name,
-        description = faction.description,
-        affinityElement = faction.affinityElement.name,
-    )
-
     fun toResponse(result: PlayerProfileResult): PlayerProfileResponse = PlayerProfileResponse(
         playerId = result.playerId.toString(),
         displayName = result.displayName,
         avatar = result.avatar?.let(::toResponse),
-        faction = result.faction?.let(::toResponse),
         timezone = result.timezone,
         initialized = result.initialized,
         initializationStatus = result.initializationStatus,
@@ -131,7 +113,6 @@ object ProfileRestMapper {
         username = summary.username,
         displayName = summary.displayName,
         avatar = summary.avatar?.let(::toResponse),
-        faction = summary.faction?.let(::toResponse),
     )
 
     fun toResponse(result: PlayerSearchResult): PlayerSearchResponse = PlayerSearchResponse(

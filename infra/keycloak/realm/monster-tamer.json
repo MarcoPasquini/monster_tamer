@@ -42,25 +42,6 @@
     "ssl": "false",
     "auth": "false"
   },
-  "roles": {
-    "realm": [
-      {
-        "name": "clan-member",
-        "description": "Basic member permissions within the player's clan"
-      },
-      {
-        "name": "clan-leader",
-        "description": "Leadership permissions within the player's clan"
-      }
-    ]
-  },
-  "groups": [
-    {
-      "name": "clans",
-      "path": "/clans",
-      "subGroups": []
-    }
-  ],
   "requiredActions": [
     {
       "alias": "CONFIGURE_TOTP",
@@ -119,8 +100,30 @@
       }
     },
     {
-      "name": "encounter-consequences:apply",
-      "description": "Apply internal encounter consequences",
+      "name": "catalog:read",
+      "description": "Read internal monster catalog species data",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "monster-catalog-internal-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "monster-catalog-internal",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "collection:read",
+      "description": "Read internal player roster and team snapshots",
       "protocol": "openid-connect",
       "attributes": {
         "include.in.token.scope": "true",
@@ -133,6 +136,50 @@
           "protocolMapper": "oidc-audience-mapper",
           "config": {
             "included.custom.audience": "collection-team-internal",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "collection:write",
+      "description": "Mutate internal player roster state (starters, healing, upgrades, encounter consequences)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "collection-team-internal-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "collection-team-internal",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "economy:write",
+      "description": "Initialize player wallets through internal Economy and Progression APIs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "economy-progression-internal-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "economy-progression-internal",
             "id.token.claim": "false",
             "access.token.claim": "true",
             "introspection.token.claim": "true"
@@ -218,12 +265,65 @@
           }
         },
         {
-          "name": "clan-groups",
+          "name": "username",
           "protocol": "openid-connect",
-          "protocolMapper": "oidc-group-membership-mapper",
+          "protocolMapper": "oidc-usermodel-property-mapper",
           "config": {
-            "claim.name": "groups",
-            "full.path": "true",
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "collection-team",
+      "name": "Collection and Team service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "client_credentials.use_refresh_token": "false",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "defaultClientScopes": [],
+      "optionalClientScopes": [
+        "catalog:read"
+      ],
+      "protocolMappers": [
+        {
+          "name": "subject",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "id",
+            "claim.name": "sub",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "client-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "client_id",
+            "claim.value": "collection-team",
+            "jsonType.label": "String",
             "id.token.claim": "false",
             "access.token.claim": "true",
             "introspection.token.claim": "true"
@@ -248,13 +348,11 @@
         "oauth2.device.authorization.grant.enabled": "false",
         "oidc.ciba.grant.enabled": "false"
       },
-      "defaultClientScopes": [
-        "basic",
-        "acr",
-        "roles",
-        "encounter-consequences:apply"
+      "defaultClientScopes": [],
+      "optionalClientScopes": [
+        "collection:read",
+        "collection:write"
       ],
-      "optionalClientScopes": [],
       "protocolMappers": [
         {
           "name": "subject",
@@ -277,6 +375,58 @@
           "config": {
             "claim.name": "client_id",
             "claim.value": "economy-progression",
+            "jsonType.label": "String",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "player-profile",
+      "name": "Player Profile service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "client_credentials.use_refresh_token": "false",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "defaultClientScopes": [],
+      "optionalClientScopes": [
+        "collection:write",
+        "economy:write"
+      ],
+      "protocolMappers": [
+        {
+          "name": "subject",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "id",
+            "claim.name": "sub",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "client-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "client_id",
+            "claim.value": "player-profile",
             "jsonType.label": "String",
             "id.token.claim": "false",
             "access.token.claim": "true",

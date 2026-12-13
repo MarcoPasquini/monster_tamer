@@ -4,12 +4,10 @@ import it.uni.monstertamer.profile.application.command.UpdateMyProfileCommand
 import it.uni.monstertamer.profile.application.exception.ProfileVersionConflictException
 import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.ClockPort
-import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
 import it.uni.monstertamer.profile.application.port.outbound.PlayerLockPort
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
 import it.uni.monstertamer.profile.application.result.PlayerProfileResult
-import it.uni.monstertamer.profile.domain.exception.DomainConflictException
 import it.uni.monstertamer.profile.domain.exception.DomainRuleException
 import it.uni.monstertamer.profile.domain.exception.DomainValidationException
 import it.uni.monstertamer.profile.domain.model.DisplayName
@@ -24,7 +22,6 @@ import java.util.UUID
 class UpdateMyProfileUseCase(
     private val playerProfileRepository: PlayerProfileRepository,
     private val avatarRepository: AvatarRepository,
-    private val factionRepository: FactionRepository,
     private val gameInitializationRepository: GameInitializationRepository,
     private val playerLockPort: PlayerLockPort,
     private val clockPort: ClockPort,
@@ -34,7 +31,6 @@ class UpdateMyProfileUseCase(
     fun execute(command: UpdateMyProfileCommand): PlayerProfileResult {
         val allAbsent = command.displayName is PatchValue.Absent &&
             command.avatarId is PatchValue.Absent &&
-            command.factionId is PatchValue.Absent &&
             command.timezone is PatchValue.Absent
         if (allAbsent) {
             throw DomainValidationException("At least one profile field must be provided")
@@ -65,19 +61,6 @@ class UpdateMyProfileUseCase(
             }
         }
 
-        val parsedFactionId: UUID? = when (val raw = command.factionId) {
-            PatchValue.Absent -> null
-            is PatchValue.Present -> raw.value?.let { rawValue ->
-                val parsed = parseUuid(rawValue, "factionId")
-                factionRepository.findActiveById(parsed)
-                    ?: throw DomainRuleException(
-                        code = "INVALID_FACTION",
-                        message = "The selected faction is not available",
-                    )
-                parsed
-            }
-        }
-
         val timezonePatch: PatchValue<PlayerTimezone> = when (val raw = command.timezone) {
             PatchValue.Absent -> PatchValue.Absent
             is PatchValue.Present -> PatchValue.Present(PlayerTimezone.parse(raw.value, "timezone"))
@@ -91,27 +74,11 @@ class UpdateMyProfileUseCase(
             throw ProfileVersionConflictException(command.expectedVersion, currentVersion)
         }
 
-        val factionIdPatch: PatchValue<UUID> = when (val raw = command.factionId) {
-            PatchValue.Absent -> PatchValue.Absent
-            is PatchValue.Present -> {
-                if (raw.value == null) {
-                    if (existing?.factionId != null) {
-                        throw DomainConflictException(
-                            code = "FACTION_ALREADY_SELECTED",
-                            message = "Player faction has already been chosen and cannot be cleared",
-                        )
-                    }
-                    throw DomainValidationException("Faction cannot be null", "factionId")
-                }
-                PatchValue.Present(requireNotNull(parsedFactionId))
-            }
-        }
-
-        val base = existing ?: PlayerProfile.createNew(command.playerId, now)
+        val base = existing?.projectUsername(command.username, now)
+            ?: PlayerProfile.createNew(command.playerId, now, command.username)
         val updated = base.update(
             displayNamePatch = displayNamePatch,
             avatarIdPatch = avatarIdPatch,
-            factionIdPatch = factionIdPatch,
             timezonePatch = timezonePatch,
             now = now,
         )

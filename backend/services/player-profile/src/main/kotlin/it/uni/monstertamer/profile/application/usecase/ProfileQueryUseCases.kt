@@ -1,7 +1,6 @@
 package it.uni.monstertamer.profile.application.usecase
 
 import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
-import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
 import it.uni.monstertamer.profile.application.port.outbound.IamAccountGateway
@@ -16,7 +15,6 @@ import it.uni.monstertamer.profile.application.result.PlayerSearchItemResult
 import it.uni.monstertamer.profile.application.result.PlayerSearchResult
 import it.uni.monstertamer.profile.domain.exception.DomainValidationException
 import it.uni.monstertamer.profile.domain.model.AvatarOption
-import it.uni.monstertamer.profile.domain.model.FactionOption
 import it.uni.monstertamer.profile.domain.model.RelationshipState
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.transaction.Transactional
@@ -28,14 +26,6 @@ class ListAvatarsUseCase(
 ) {
     @Transactional(Transactional.TxType.SUPPORTS)
     fun execute(): List<AvatarOption> = avatarRepository.findAllActive()
-}
-
-@ApplicationScoped
-class ListFactionsUseCase(
-    private val factionRepository: FactionRepository,
-) {
-    @Transactional(Transactional.TxType.SUPPORTS)
-    fun execute(): List<FactionOption> = factionRepository.findAllActive()
 }
 
 @ApplicationScoped

@@ -20,11 +20,10 @@ enum class InitializationStatus {
 data class RequestedProfilePatch(
     val displayName: DisplayName? = null,
     val avatarId: UUID? = null,
-    val factionId: UUID? = null,
     val timezone: PlayerTimezone? = null,
 ) {
     val hasUpdates: Boolean
-        get() = displayName != null || avatarId != null || factionId != null || timezone != null
+        get() = displayName != null || avatarId != null || timezone != null
 }
 
 data class GrantedStarterSnapshot(
