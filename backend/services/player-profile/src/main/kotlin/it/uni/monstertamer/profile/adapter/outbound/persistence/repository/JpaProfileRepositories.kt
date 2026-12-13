@@ -9,6 +9,7 @@ import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
+import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileSearchPage
 import it.uni.monstertamer.profile.domain.model.AvatarOption
 import it.uni.monstertamer.profile.domain.model.CanonicalPlayerPair
 import it.uni.monstertamer.profile.domain.model.Friendship
@@ -71,6 +72,65 @@ class JpaPlayerProfileRepository(
         ).setParameter("ids", playerIds).resultList.associate { it.playerId to mapper.toDomain(it) }
     }
 
+    override fun searchInitializedByUsername(
+        normalizedQuery: String,
+        excludePlayerId: UUID,
+        limit: Int,
+    ): PlayerProfileSearchPage {
+        val escaped = escapeLike(normalizedQuery)
+        val containsPattern = "%$escaped%"
+        val prefixPattern = "$escaped%"
+
+        val totalCount = entityManager.createQuery(
+            """
+                SELECT COUNT(p)
+                FROM PlayerProfileJpaEntity p
+                WHERE p.playerId <> :excludePlayerId
+                  AND p.initialized = true
+                  AND p.normalizedUsername IS NOT NULL
+                  AND p.normalizedUsername LIKE :containsPattern ESCAPE '!'
+            """.trimIndent(),
+            Long::class.javaObjectType,
+        )
+            .setParameter("excludePlayerId", excludePlayerId)
+            .setParameter("containsPattern", containsPattern)
+            .singleResult
+            .toLong()
+
+        if (totalCount == 0L) {
+            return PlayerProfileSearchPage(profiles = emptyList(), totalCount = 0L)
+        }
+
+        val page = entityManager.createQuery(
+            """
+                SELECT p
+                FROM PlayerProfileJpaEntity p
+                WHERE p.playerId <> :excludePlayerId
+                  AND p.initialized = true
+                  AND p.normalizedUsername IS NOT NULL
+                  AND p.normalizedUsername LIKE :containsPattern ESCAPE '!'
+                ORDER BY
+                  CASE
+                    WHEN p.normalizedUsername = :exact THEN 0
+                    WHEN p.normalizedUsername LIKE :prefixPattern ESCAPE '!' THEN 1
+                    ELSE 2
+                  END ASC,
+                  p.normalizedUsername ASC,
+                  p.playerId ASC
+            """.trimIndent(),
+            PlayerProfileJpaEntity::class.java,
+        )
+            .setParameter("excludePlayerId", excludePlayerId)
+            .setParameter("containsPattern", containsPattern)
+            .setParameter("exact", normalizedQuery)
+            .setParameter("prefixPattern", prefixPattern)
+            .setMaxResults(limit)
+            .resultList
+            .map(mapper::toDomain)
+
+        return PlayerProfileSearchPage(profiles = page, totalCount = totalCount)
+    }
+
     override fun save(profile: PlayerProfile): PlayerProfile {
         val existing = entityManager.find(PlayerProfileJpaEntity::class.java, profile.playerId)
         val saved = if (existing == null) {
@@ -83,6 +143,11 @@ class JpaPlayerProfileRepository(
         entityManager.flush()
         return mapper.toDomain(saved)
     }
+
+    private fun escapeLike(value: String): String = value
+        .replace("!", "!!")
+        .replace("%", "!%")
+        .replace("_", "!_")
 }
 
 @ApplicationScoped

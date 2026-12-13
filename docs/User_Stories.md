@@ -578,7 +578,7 @@
 >
 > **Caso 1**: Ricerca di un giocatore.
 >
-> **Dato che** il giocatore è autenticato, **quando** cerca un altro giocatore tramite il suo username, **allora** il sistema mostra l'eventuale giocatore corrispondente e consente di inviargli una richiesta di amicizia.
+> **Dato che** il giocatore è autenticato, **quando** cerca un altro giocatore tramite il suo username, **allora** il sistema mostra l'eventuale giocatore corrispondente che ha già completato l'inizializzazione del profilo di gioco e consente di inviargli una richiesta di amicizia; gli account non ancora inizializzati non compaiono intenzionalmente nella ricerca.
 >
 > **Caso 2**: Invio di una richiesta di amicizia.
 >
@@ -602,13 +602,13 @@
 >
 > **Caso 7**: Richiesta di amicizia non valida.
 >
-> **Dato che** il giocatore autenticato sta inviando una richiesta di amicizia, **quando** seleziona sé stesso, un giocatore inesistente, un giocatore già suo amico oppure un giocatore con cui esiste già una richiesta in attesa, **allora** il sistema rifiuta l'operazione, non crea una nuova richiesta e mostra un messaggio di errore.
+> **Dato che** il giocatore autenticato sta inviando una richiesta di amicizia, **quando** seleziona sé stesso, un giocatore inesistente o non ancora inizializzato, un giocatore già suo amico oppure un giocatore con cui esiste già una richiesta in attesa, **allora** il sistema rifiuta l'operazione, non crea una nuova richiesta e mostra un messaggio di errore.
 >
 > **Caso 8**: Operazioni consentite solo ai giocatori coinvolti.
 >
 > **Dato che** esiste una richiesta di amicizia o un'amicizia tra due giocatori, **quando** un altro giocatore tenta di visualizzarla o modificarla, oppure un giocatore diverso dal destinatario tenta di accettare o rifiutare la richiesta, **allora** il sistema blocca l'operazione e mantiene invariati i dati.
 >
-> **Dipendenze**: US-01, US-02, US-05
+> **Dipendenze**: US-01, US-02, US-05, US-06
 
 > [!success] US-29 — Sfidare un amico
 > **Fase:** Funzionalità facoltative.

@@ -1,6 +1,5 @@
 package it.uni.monstertamer.profile.adapter.inbound.rest
 
-import io.quarkus.security.Authenticated
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.FriendsOverviewResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.FriendshipItemResponse
 import it.uni.monstertamer.profile.adapter.inbound.rest.dto.SendFriendRequestDto
@@ -11,7 +10,6 @@ import it.uni.monstertamer.profile.application.command.AcceptFriendRequestComman
 import it.uni.monstertamer.profile.application.command.CancelFriendRequestCommand
 import it.uni.monstertamer.profile.application.command.DeclineFriendRequestCommand
 import it.uni.monstertamer.profile.application.command.RemoveFriendCommand
-import it.uni.monstertamer.profile.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.profile.application.query.GetFriendshipQuery
 import it.uni.monstertamer.profile.application.query.ListFriendsQuery
 import it.uni.monstertamer.profile.application.usecase.AcceptFriendRequestUseCase
@@ -21,6 +19,8 @@ import it.uni.monstertamer.profile.application.usecase.GetFriendshipUseCase
 import it.uni.monstertamer.profile.application.usecase.ListFriendsUseCase
 import it.uni.monstertamer.profile.application.usecase.RemoveFriendUseCase
 import it.uni.monstertamer.profile.application.usecase.SendFriendRequestUseCase
+import it.uni.monstertamer.serviceauth.AuthenticatedPlayerResolver
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.DELETE
 import jakarta.ws.rs.GET
@@ -29,7 +29,6 @@ import jakarta.ws.rs.Path
 import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.core.MediaType
-import org.eclipse.microprofile.jwt.JsonWebToken
 import org.eclipse.microprofile.openapi.annotations.Operation
 import org.eclipse.microprofile.openapi.annotations.media.Content
 import org.eclipse.microprofile.openapi.annotations.media.Schema
@@ -39,15 +38,14 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.tags.Tag
 import org.jboss.resteasy.reactive.ResponseStatus
 import org.jboss.resteasy.reactive.RestResponse
-import java.util.UUID
 
 @Path("/api/v1/friends")
-@Authenticated
+@RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Friends", description = "Friend requests and active friend list management (US-28)")
 @SecurityRequirement(name = "bearerAuth")
 class FriendsResource(
-    private val jsonWebToken: JsonWebToken,
+    private val playerResolver: AuthenticatedPlayerResolver,
     private val listFriends: ListFriendsUseCase,
     private val getFriendship: GetFriendshipUseCase,
     private val sendFriendRequest: SendFriendRequestUseCase,
@@ -81,7 +79,7 @@ class FriendsResource(
         ],
     )
     fun getFriends(): FriendsOverviewResponse = ProfileRestMapper.toResponse(
-        listFriends.execute(ListFriendsQuery(authenticatedPlayerId())),
+        listFriends.execute(ListFriendsQuery(playerResolver.requirePlayerId())),
     )
 
     @POST
@@ -90,7 +88,7 @@ class FriendsResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Send a friend request",
-        description = "Creates a pending friend request from the authenticated player to any active registered player account, including newly registered IAM accounts without a customized profile yet (US-28 Cases 2 & 7).",
+        description = "Creates a pending friend request from the authenticated player to an initialized player (initialized=true) (US-28 Cases 2 & 7). Uninitialized or unknown target players return 404 PLAYER_NOT_FOUND.",
     )
     @APIResponses(
         value = [
@@ -116,7 +114,7 @@ class FriendsResource(
             ),
             APIResponse(
                 responseCode = "404",
-                description = "Target player does not exist (PLAYER_NOT_FOUND)",
+                description = "Target player does not exist or has not completed initialization (PLAYER_NOT_FOUND)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(
@@ -129,16 +127,12 @@ class FriendsResource(
                 description = "Player attempted to friend themselves (CANNOT_FRIEND_SELF)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
-            APIResponse(
-                responseCode = "503",
-                description = "IAM account verification temporarily unavailable (IAM_UNAVAILABLE)",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
         ],
     )
     fun sendRequest(request: SendFriendRequestDto?): RestResponse<FriendshipItemResponse> {
+        val player = playerResolver.requirePlayer()
         val result = sendFriendRequest.execute(
-            ProfileRestMapper.toSendFriendRequestCommand(authenticatedPlayerId(), request),
+            ProfileRestMapper.toSendFriendRequestCommand(player.playerId, player.username, request),
         )
         return RestResponse.status(RestResponse.Status.CREATED, ProfileRestMapper.toResponse(result))
     }
@@ -181,7 +175,7 @@ class FriendsResource(
     fun getRequest(@PathParam("friendshipId") rawFriendshipId: String): FriendshipItemResponse {
         val friendshipId = ProfileRestMapper.parseRequiredUuid(rawFriendshipId, "friendshipId")
         return ProfileRestMapper.toResponse(
-            getFriendship.execute(GetFriendshipQuery(authenticatedPlayerId(), friendshipId)),
+            getFriendship.execute(GetFriendshipQuery(playerResolver.requirePlayerId(), friendshipId)),
         )
     }
 
@@ -221,9 +215,10 @@ class FriendsResource(
         ],
     )
     fun acceptRequest(@PathParam("friendshipId") rawFriendshipId: String): FriendshipItemResponse {
+        val player = playerResolver.requirePlayer()
         val friendshipId = ProfileRestMapper.parseRequiredUuid(rawFriendshipId, "friendshipId")
         return ProfileRestMapper.toResponse(
-            acceptFriendRequest.execute(AcceptFriendRequestCommand(authenticatedPlayerId(), friendshipId)),
+            acceptFriendRequest.execute(AcceptFriendRequestCommand(player.playerId, player.username, friendshipId)),
         )
     }
 
@@ -266,7 +261,7 @@ class FriendsResource(
     )
     fun declineRequest(@PathParam("friendshipId") rawFriendshipId: String): RestResponse<Void> {
         val friendshipId = ProfileRestMapper.parseRequiredUuid(rawFriendshipId, "friendshipId")
-        declineFriendRequest.execute(DeclineFriendRequestCommand(authenticatedPlayerId(), friendshipId))
+        declineFriendRequest.execute(DeclineFriendRequestCommand(playerResolver.requirePlayerId(), friendshipId))
         return RestResponse.noContent()
     }
 
@@ -309,7 +304,7 @@ class FriendsResource(
     )
     fun cancelRequest(@PathParam("friendshipId") rawFriendshipId: String): RestResponse<Void> {
         val friendshipId = ProfileRestMapper.parseRequiredUuid(rawFriendshipId, "friendshipId")
-        cancelFriendRequest.execute(CancelFriendRequestCommand(authenticatedPlayerId(), friendshipId))
+        cancelFriendRequest.execute(CancelFriendRequestCommand(playerResolver.requirePlayerId(), friendshipId))
         return RestResponse.noContent()
     }
 
@@ -357,17 +352,7 @@ class FriendsResource(
     )
     fun removeFriend(@PathParam("friendPlayerId") rawFriendPlayerId: String): RestResponse<Void> {
         val friendPlayerId = ProfileRestMapper.parseRequiredUuid(rawFriendPlayerId, "friendPlayerId")
-        removeFriend.execute(RemoveFriendCommand(authenticatedPlayerId(), friendPlayerId))
+        removeFriend.execute(RemoveFriendCommand(playerResolver.requirePlayerId(), friendPlayerId))
         return RestResponse.noContent()
-    }
-
-    private fun authenticatedPlayerId(): UUID {
-        val subject = jsonWebToken.subject?.takeUnless(String::isBlank)
-            ?: throw InvalidPlayerSubjectException()
-        return try {
-            UUID.fromString(subject)
-        } catch (exception: IllegalArgumentException) {
-            throw InvalidPlayerSubjectException(exception)
-        }
     }
 }
