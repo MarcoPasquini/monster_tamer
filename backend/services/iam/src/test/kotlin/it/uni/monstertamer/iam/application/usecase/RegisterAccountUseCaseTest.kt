@@ -21,6 +21,28 @@ class RegisterAccountUseCaseTest {
     private val repository = object : AccountRepository {
         override fun findByUsername(username: Username): Account? = accounts[username.value]
         override fun findById(id: UUID): Account? = accounts.values.firstOrNull { it.id == id }
+        override fun findActiveById(id: UUID): Account? =
+            accounts.values.firstOrNull { it.id == id && it.status == AccountStatus.ACTIVE }
+        override fun findActiveByIds(ids: Collection<UUID>): List<Account> =
+            accounts.values.filter { it.id in ids && it.status == AccountStatus.ACTIVE }
+        override fun searchActiveByUsername(
+            normalizedQuery: String,
+            excludeAccountId: UUID?,
+            limit: Int,
+        ): List<Account> = accounts.values
+            .filter {
+                it.status == AccountStatus.ACTIVE &&
+                    it.id != excludeAccountId &&
+                    it.username.value.contains(normalizedQuery)
+            }
+            .sortedBy { it.username.value }
+            .take(limit)
+        override fun countActiveByUsername(normalizedQuery: String, excludeAccountId: UUID?): Long =
+            accounts.values.count {
+                it.status == AccountStatus.ACTIVE &&
+                    it.id != excludeAccountId &&
+                    it.username.value.contains(normalizedQuery)
+            }.toLong()
         override fun save(account: Account) {
             if (accounts.putIfAbsent(account.username.value, account) != null) {
                 throw UsernameAlreadyExistsException()

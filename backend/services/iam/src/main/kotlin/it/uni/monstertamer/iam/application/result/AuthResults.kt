@@ -9,6 +9,11 @@ data class AccountResult(
     val username: String,
 )
 
+data class AccountSearchResult(
+    val accounts: List<AccountResult>,
+    val totalCount: Long,
+)
+
 data class LoginResult(
     val sessionToken: String,
     val expiresAt: Instant,

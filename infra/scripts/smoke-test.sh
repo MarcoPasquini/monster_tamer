@@ -189,6 +189,18 @@ internal_public_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_
     exit 1
 }
 
+internal_economy_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/economy/wallets/initialize")"
+[[ "$internal_economy_status" != "200" && "$internal_economy_status" != "201" ]] || {
+    echo "Internal economy endpoint should not be routed publicly" >&2
+    exit 1
+}
+
+internal_iam_status="$(curl -sS -o "$TEMP_DIR/internal-iam-public.out" -w '%{http_code} %{content_type}' --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/accounts/search?query=smoke")"
+if [[ "$internal_iam_status" == 200*application/json* ]] || grep -Fq '"totalCount"' "$TEMP_DIR/internal-iam-public.out"; then
+    echo "Internal IAM accounts endpoint should not be routed publicly ($internal_iam_status)" >&2
+    exit 1
+fi
+
 if [[ -f "$COLLECTION_CLIENT_SECRET_FILE" ]]; then
     collection_client_secret="$(cat "$COLLECTION_CLIENT_SECRET_FILE")"
     printf 'user = "collection-team:%s"\n' "$collection_client_secret" | \
@@ -455,7 +467,15 @@ payload += "=" * (-len(payload) % 4)
 print(json.loads(base64.urlsafe_b64decode(payload))["sub"])
 ' "$access_token_b")"
 
-python3 - "$BASE_URL" "$CA_CERT" "$access_token" "$player_id" "$access_token_b" "$player_b_id" "$USERNAME" "$USERNAME_B" <<'PY'
+# Register a third brand-new IAM account (player C) that never touches PATCH /me or initialization
+USERNAME_C="smoke_newbie_$(date +%s)"
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$USERNAME_C\",\"password\":\"$PASSWORD\"}" \
+    "$BASE_URL/api/v1/auth/register" > "$TEMP_DIR/register-c.json"
+player_c_id="$(json_field id < "$TEMP_DIR/register-c.json")"
+
+python3 - "$BASE_URL" "$CA_CERT" "$access_token" "$player_id" "$access_token_b" "$player_b_id" "$USERNAME" "$USERNAME_B" "$player_c_id" "$USERNAME_C" <<'PY'
 import json
 import ssl
 import sys
@@ -464,7 +484,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-base_url, ca_cert, token_a, player_a, token_b, player_b, name_a, name_b = sys.argv[1:]
+base_url, ca_cert, token_a, player_a, token_b, player_b, name_a, name_b, player_c, name_c = sys.argv[1:]
 context = ssl.create_default_context(cafile=ca_cert)
 
 
@@ -522,6 +542,23 @@ assert bad_name["code"] == "VALIDATION_FAILED"
 second_faction = call(token_a, "PATCH", "/api/v1/players/me", {"factionId": factions[1]["id"]}, expected=(409,))
 assert second_faction["code"] == "FACTION_ALREADY_SELECTED"
 
+# Rejected initialization with unknown species leaves player B's profile and faction completely untouched
+bad_init = call(
+    token_b,
+    "POST",
+    "/api/v1/players/me/initialization",
+    {
+        "starterSpeciesIds": ["51111111-1111-4111-8111-999999999999"],
+        "displayName": "ShouldNotPersist",
+        "factionId": factions[0]["id"],
+    },
+    key=str(uuid.uuid4()),
+    expected=(422,),
+)
+assert bad_init["code"] == "UNKNOWN_SPECIES"
+me_b_after_reject = call(token_b, "GET", "/api/v1/players/me")
+assert me_b_after_reject["displayName"] is None and me_b_after_reject["faction"] is None and me_b_after_reject["initialized"] is False
+
 # Real cross-service initialization for player B: Player Profile -> IAM client_credentials -> Collection -> Catalog & Economy
 init_key = str(uuid.uuid4())
 init_body = {
@@ -533,6 +570,7 @@ init_body = {
 init_res = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=init_key, expected=(201,))
 assert init_res["status"] == "COMPLETED" and init_res["replayed"] is False
 assert init_res["profile"]["initialized"] is True and init_res["walletBalanceCoins"] == 0
+assert init_res["walletOperationId"] is not None
 assert len(init_res["grantedStarters"]) == 1 and init_res["grantedStarters"][0]["speciesCode"] == "pyrokit"
 
 # Idempotent replay returns same operationId; second key returns 409 GAME_ALREADY_INITIALIZED
@@ -545,10 +583,24 @@ assert init_dup["code"] == "GAME_ALREADY_INITIALIZED"
 roster_b = call(token_b, "GET", "/api/v1/roster/monsters")
 assert roster_b["totalCount"] == 1 and roster_b["monsters"][0]["speciesCode"] == "pyrokit"
 
-# US-28 friend search, request, ownership check, accept, overview, and removal
-search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(f"Rival_{name_b[-6:]}"))
-assert search["totalCount"] == 1 and search["players"][0]["player"]["playerId"] == player_b
+# US-28 search by IAM username: finds player B and newly registered player C (no profile row), reports real totalCount > limit
+search_b = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_b))
+assert search_b["totalCount"] == 1 and search_b["players"][0]["player"]["playerId"] == player_b
+assert search_b["players"][0]["player"]["username"] == name_b
 
+search_c = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_c))
+assert search_c["totalCount"] == 1 and search_c["players"][0]["player"]["playerId"] == player_c
+assert search_c["players"][0]["player"]["username"] == name_c and search_c["players"][0]["player"]["displayName"] is None
+
+search_limited = call(token_a, "GET", "/api/v1/players/search?query=smoke&limit=1")
+assert len(search_limited["players"]) == 1 and search_limited["totalCount"] >= 2
+
+# Brand-new IAM account player C can be invited immediately and cancelled
+req_c = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
+assert req_c["otherPlayer"]["username"] == name_c
+call(token_a, "DELETE", f"/api/v1/friends/requests/{req_c['friendshipId']}", expected=(204,))
+
+# Full friend lifecycle A <-> B with idempotent accept retry and ownership check
 req = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_b}, expected=(201,))
 friendship_id = req["friendshipId"]
 sender_accept = call(token_a, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
@@ -556,12 +608,27 @@ assert sender_accept["code"] == "OWNERSHIP_VIOLATION"
 
 accepted = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
 assert accepted["status"] == "ACCEPTED"
+accepted_retry = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
+assert accepted_retry["status"] == "ACCEPTED" and accepted_retry["acceptedAt"] == accepted["acceptedAt"]
+sender_accept_after = call(token_a, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
+assert sender_accept_after["code"] == "OWNERSHIP_VIOLATION"
+
 overview_a = call(token_a, "GET", "/api/v1/friends")
 assert len(overview_a["friends"]) == 1 and overview_a["friends"][0]["otherPlayer"]["playerId"] == player_b
+assert overview_a["friends"][0]["otherPlayer"]["username"] == name_b
 call(token_a, "DELETE", f"/api/v1/friends/{player_b}", expected=(204,))
 overview_b = call(token_b, "GET", "/api/v1/friends")
 assert len(overview_b["friends"]) == 0
 PY
+
+# Verify Economy wallet initialization actually persisted a row in economy_progression.wallets for player B
+wallet_b_rows="$(docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
+    exec -T postgres psql -U postgres -d monster_tamer -tAc \
+    "SELECT count(*) FROM economy_progression.wallets WHERE player_id = '$player_b_id' AND balance_coins = 0;")"
+[[ "$wallet_b_rows" == "1" ]] || {
+    echo "Expected 1 persisted wallet row in economy_progression.wallets for player B, got '$wallet_b_rows'" >&2
+    exit 1
+}
 
 # Seed a high-level 5-monster roster fixture for player A so the battle/settlement/history assertions remain deterministic.
 heal_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"

@@ -90,7 +90,7 @@ class FriendsResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Send a friend request",
-        description = "Creates a pending friend request from the authenticated player to another existing player (US-28 Cases 2 & 7).",
+        description = "Creates a pending friend request from the authenticated player to any active registered player account, including newly registered IAM accounts without a customized profile yet (US-28 Cases 2 & 7).",
     )
     @APIResponses(
         value = [
@@ -127,6 +127,11 @@ class FriendsResource(
             APIResponse(
                 responseCode = "422",
                 description = "Player attempted to friend themselves (CANNOT_FRIEND_SELF)",
+                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
+            ),
+            APIResponse(
+                responseCode = "503",
+                description = "IAM account verification temporarily unavailable (IAM_UNAVAILABLE)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
         ],
@@ -184,13 +189,13 @@ class FriendsResource(
     @Path("/requests/{friendshipId}/accept")
     @Operation(
         summary = "Accept a received friend request",
-        description = "Transitions a PENDING friend request to ACCEPTED. Only the addressee may accept (US-28 Cases 3 & 8).",
+        description = "Idempotently transitions a PENDING friend request to ACCEPTED using friendshipId as natural operation key. Only the addressee may accept; repeating the call as the addressee after acceptance returns 200 OK with the existing accepted friendship (US-28 Cases 3 & 8).",
     )
     @APIResponses(
         value = [
             APIResponse(
                 responseCode = "200",
-                description = "Friend request accepted",
+                description = "Friend request accepted (or already accepted by this recipient)",
                 content = [Content(mediaType = MediaType.APPLICATION_JSON, schema = Schema(implementation = FriendshipItemResponse::class))],
             ),
             APIResponse(
@@ -211,11 +216,6 @@ class FriendsResource(
             APIResponse(
                 responseCode = "404",
                 description = "Friend request not found",
-                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
-            ),
-            APIResponse(
-                responseCode = "409",
-                description = "Friend request was already accepted (FRIEND_REQUEST_ALREADY_ACCEPTED)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
         ],

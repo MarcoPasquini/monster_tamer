@@ -17,6 +17,16 @@ enum class InitializationStatus {
         get() = this == PENDING || this == STARTER_GRANTED || this == WALLET_INITIALIZED
 }
 
+data class RequestedProfilePatch(
+    val displayName: DisplayName? = null,
+    val avatarId: UUID? = null,
+    val factionId: UUID? = null,
+    val timezone: PlayerTimezone? = null,
+) {
+    val hasUpdates: Boolean
+        get() = displayName != null || avatarId != null || factionId != null || timezone != null
+}
+
 data class GrantedStarterSnapshot(
     val ownedMonsterId: UUID,
     val speciesId: UUID,
@@ -43,12 +53,16 @@ data class GameInitialization(
     val idempotencyKey: String,
     val requestFingerprint: String,
     val starterSpeciesIds: List<UUID>,
+    val requestedProfile: RequestedProfilePatch? = null,
     val status: InitializationStatus,
     val starterOperationId: UUID?,
     val grantedStarters: List<GrantedStarterSnapshot>,
+    val walletOperationId: UUID? = null,
     val walletBalanceCoins: Long?,
     val attemptCount: Int,
+    val leaseToken: UUID? = null,
     val leaseUntil: Instant?,
+    val nextAttemptAt: Instant? = null,
     val failureCode: String?,
     val failureReason: String?,
     val createdAt: Instant,
@@ -90,7 +104,9 @@ data class GameInitialization(
 
     fun isLeaseActive(now: Instant): Boolean = leaseUntil != null && leaseUntil.isAfter(now)
 
-    fun claimLease(newLeaseUntil: Instant, now: Instant): GameInitialization {
+    fun isOwnedBy(token: UUID): Boolean = leaseToken == token
+
+    fun claimLease(newLeaseToken: UUID, newLeaseUntil: Instant, now: Instant): GameInitialization {
         if (!status.isInProgress) {
             throw DomainConflictException(
                 code = "INITIALIZATION_STATE_CONFLICT",
@@ -104,17 +120,21 @@ data class GameInitialization(
             )
         }
         return copy(
+            leaseToken = newLeaseToken,
             leaseUntil = newLeaseUntil,
+            nextAttemptAt = newLeaseUntil,
             updatedAt = now,
         )
     }
 
     fun recordStarterGranted(
+        expectedLeaseToken: UUID,
         starterOperationId: UUID,
         starters: List<GrantedStarterSnapshot>,
         newLeaseUntil: Instant,
         now: Instant,
     ): GameInitialization {
+        requireLeaseOwnership(expectedLeaseToken)
         if (status != InitializationStatus.PENDING) {
             throw DomainConflictException(
                 code = "INITIALIZATION_STATE_CONFLICT",
@@ -128,7 +148,9 @@ data class GameInitialization(
             status = InitializationStatus.STARTER_GRANTED,
             starterOperationId = starterOperationId,
             grantedStarters = starters.toList(),
+            leaseToken = expectedLeaseToken,
             leaseUntil = newLeaseUntil,
+            nextAttemptAt = newLeaseUntil,
             failureCode = null,
             failureReason = null,
             updatedAt = now,
@@ -136,10 +158,13 @@ data class GameInitialization(
     }
 
     fun recordWalletInitialized(
+        expectedLeaseToken: UUID,
+        walletOperationId: UUID,
         walletBalanceCoins: Long,
         newLeaseUntil: Instant,
         now: Instant,
     ): GameInitialization {
+        requireLeaseOwnership(expectedLeaseToken)
         if (status != InitializationStatus.STARTER_GRANTED) {
             throw DomainConflictException(
                 code = "INITIALIZATION_STATE_CONFLICT",
@@ -148,15 +173,19 @@ data class GameInitialization(
         }
         return copy(
             status = InitializationStatus.WALLET_INITIALIZED,
+            walletOperationId = walletOperationId,
             walletBalanceCoins = walletBalanceCoins,
+            leaseToken = expectedLeaseToken,
             leaseUntil = newLeaseUntil,
+            nextAttemptAt = newLeaseUntil,
             failureCode = null,
             failureReason = null,
             updatedAt = now,
         )
     }
 
-    fun markCompleted(now: Instant): GameInitialization {
+    fun markCompleted(expectedLeaseToken: UUID, now: Instant): GameInitialization {
+        requireLeaseOwnership(expectedLeaseToken)
         if (status != InitializationStatus.WALLET_INITIALIZED) {
             throw DomainConflictException(
                 code = "INITIALIZATION_STATE_CONFLICT",
@@ -165,7 +194,9 @@ data class GameInitialization(
         }
         return copy(
             status = InitializationStatus.COMPLETED,
+            leaseToken = null,
             leaseUntil = null,
+            nextAttemptAt = null,
             failureCode = null,
             failureReason = null,
             updatedAt = now,
@@ -173,7 +204,14 @@ data class GameInitialization(
         )
     }
 
-    fun recordTransientFailure(code: String, reason: String, now: Instant): GameInitialization {
+    fun recordTransientFailure(
+        expectedLeaseToken: UUID,
+        code: String,
+        reason: String,
+        nextAttemptAt: Instant?,
+        now: Instant,
+    ): GameInitialization {
+        requireLeaseOwnership(expectedLeaseToken)
         if (!status.isInProgress) {
             throw DomainConflictException(
                 code = "INITIALIZATION_STATE_CONFLICT",
@@ -182,14 +220,22 @@ data class GameInitialization(
         }
         return copy(
             attemptCount = attemptCount + 1,
+            leaseToken = null,
             leaseUntil = null,
+            nextAttemptAt = nextAttemptAt,
             failureCode = code.take(MAX_FAILURE_CODE_LENGTH),
             failureReason = reason.take(MAX_FAILURE_REASON_LENGTH),
             updatedAt = now,
         )
     }
 
-    fun markFailed(code: String, reason: String, now: Instant): GameInitialization {
+    fun markFailed(
+        expectedLeaseToken: UUID,
+        code: String,
+        reason: String,
+        now: Instant,
+    ): GameInitialization {
+        requireLeaseOwnership(expectedLeaseToken)
         if (!status.isInProgress) {
             throw DomainConflictException(
                 code = "INITIALIZATION_STATE_CONFLICT",
@@ -199,12 +245,23 @@ data class GameInitialization(
         return copy(
             status = InitializationStatus.FAILED,
             attemptCount = attemptCount + 1,
+            leaseToken = null,
             leaseUntil = null,
+            nextAttemptAt = null,
             failureCode = code.take(MAX_FAILURE_CODE_LENGTH),
             failureReason = reason.take(MAX_FAILURE_REASON_LENGTH),
             updatedAt = now,
             completedAt = null,
         )
+    }
+
+    private fun requireLeaseOwnership(expectedLeaseToken: UUID) {
+        if (leaseToken != expectedLeaseToken) {
+            throw DomainConflictException(
+                code = "INITIALIZATION_IN_PROGRESS",
+                message = "Initialization lease is no longer held by this attempt",
+            )
+        }
     }
 
     companion object {
@@ -228,6 +285,8 @@ data class GameInitialization(
             idempotencyKey: String,
             requestFingerprint: String,
             starterSpeciesIds: List<UUID>,
+            requestedProfile: RequestedProfilePatch? = null,
+            leaseToken: UUID,
             leaseUntil: Instant,
             now: Instant,
         ): GameInitialization = GameInitialization(
@@ -236,12 +295,16 @@ data class GameInitialization(
             idempotencyKey = idempotencyKey.trim(),
             requestFingerprint = requestFingerprint,
             starterSpeciesIds = starterSpeciesIds.toList(),
+            requestedProfile = requestedProfile?.takeIf(RequestedProfilePatch::hasUpdates),
             status = InitializationStatus.PENDING,
             starterOperationId = null,
             grantedStarters = emptyList(),
+            walletOperationId = null,
             walletBalanceCoins = null,
             attemptCount = 0,
+            leaseToken = leaseToken,
             leaseUntil = leaseUntil,
+            nextAttemptAt = leaseUntil,
             failureCode = null,
             failureReason = null,
             createdAt = now,

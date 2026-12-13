@@ -10,7 +10,6 @@ import it.uni.monstertamer.profile.application.exception.OwnershipViolationExcep
 import it.uni.monstertamer.profile.application.exception.PlayerProfileNotFoundException
 import it.uni.monstertamer.profile.application.exception.ProfileVersionConflictException
 import it.uni.monstertamer.profile.application.exception.UpstreamPermanentRejectionException
-import it.uni.monstertamer.profile.application.exception.UpstreamScopeInsufficientException
 import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavailableException
 import it.uni.monstertamer.profile.domain.exception.DomainConflictException
 import it.uni.monstertamer.profile.domain.exception.DomainRuleException
@@ -253,25 +252,6 @@ class UpstreamServiceUnavailableExceptionMapper : ExceptionMapper<UpstreamServic
 
     companion object {
         private val LOGGER = Logger.getLogger(UpstreamServiceUnavailableExceptionMapper::class.java)
-    }
-}
-
-@Provider
-class UpstreamScopeInsufficientExceptionMapper : ExceptionMapper<UpstreamScopeInsufficientException> {
-    @Context
-    lateinit var uriInfo: UriInfo
-
-    override fun toResponse(exception: UpstreamScopeInsufficientException): Response {
-        val response = ProblemResponses.response(
-            Response.Status.FORBIDDEN,
-            "INSUFFICIENT_SCOPE",
-            "Insufficient token scope",
-            exception.message,
-            uriInfo.path,
-        )
-        return Response.fromResponse(response)
-            .header("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"${exception.requiredScope}\"")
-            .build()
     }
 }
 

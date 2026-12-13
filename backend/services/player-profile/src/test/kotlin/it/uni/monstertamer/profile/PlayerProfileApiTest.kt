@@ -1,11 +1,15 @@
 package it.uni.monstertamer.profile
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
+import it.uni.monstertamer.profile.application.usecase.RecoverGameInitializationsUseCase
+import it.uni.monstertamer.profile.application.usecase.TransactionRunner
 import jakarta.inject.Inject
+import jakarta.persistence.EntityManager
 import org.hamcrest.CoreMatchers.containsString
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.CoreMatchers.notNullValue
@@ -14,6 +18,7 @@ import org.hamcrest.Matchers.greaterThanOrEqualTo
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -34,7 +39,17 @@ class PlayerProfileApiTest {
     @Inject
     lateinit var playerProfileRepository: PlayerProfileRepository
 
+    @Inject
+    lateinit var recoverGameInitializations: RecoverGameInitializationsUseCase
+
+    @Inject
+    lateinit var entityManager: EntityManager
+
+    @Inject
+    lateinit var transactionRunner: TransactionRunner
+
     private val httpClient = HttpClient.newHttpClient()
+    private val objectMapper = ObjectMapper()
 
     @BeforeEach
     fun resetUpstreamStub() {
@@ -58,7 +73,6 @@ class PlayerProfileApiTest {
         val nonUuidSub = TestJwtTokens.sign(subject = "not-a-uuid")
         val tampered = TestJwtTokens.tamper(validToken)
 
-        // Missing or invalid JWTs -> 401
         given().`when`().get("/api/v1/players/me").then().statusCode(401)
         given().`when`().get("/api/v1/friends").then().statusCode(401)
         given().header("Authorization", "Bearer $expiredToken").`when`().get("/api/v1/players/me").then().statusCode(401)
@@ -66,8 +80,6 @@ class PlayerProfileApiTest {
         given().header("Authorization", "Bearer $wrongAudience").`when`().get("/api/v1/players/me").then().statusCode(401)
         given().header("Authorization", "Bearer $serviceToken").`when`().get("/api/v1/players/me").then().statusCode(401)
         given().header("Authorization", "Bearer $tampered").`when`().get("/api/v1/players/me").then().statusCode(401)
-
-        // Missing sub is rejected at JWT auth layer -> 401; non-UUID sub -> 401 RFC 9457 Problem Details
         given().header("Authorization", "Bearer $missingSub").`when`().get("/api/v1/players/me").then().statusCode(401)
 
         given()
@@ -78,7 +90,6 @@ class PlayerProfileApiTest {
             .contentType(containsString("application/problem+json"))
             .body("code", equalTo("UNAUTHORIZED"))
 
-        // Read-only token: GET succeeds, PATCH/POST/DELETE -> 403 INSUFFICIENT_SCOPE with WWW-Authenticate
         val corrId = "corr-scope-check-1234"
         given()
             .header("Authorization", "Bearer $readOnlyToken")
@@ -103,7 +114,6 @@ class PlayerProfileApiTest {
             .body("code", equalTo("INSUFFICIENT_SCOPE"))
             .body("correlationId", equalTo(corrId))
 
-        // Write-only token rejected on GET -> 403 INSUFFICIENT_SCOPE
         given()
             .header("Authorization", "Bearer $writeOnlyToken")
             .`when`().get("/api/v1/players/me")
@@ -113,7 +123,6 @@ class PlayerProfileApiTest {
             .header("WWW-Authenticate", containsString("game:read"))
             .body("code", equalTo("INSUFFICIENT_SCOPE"))
 
-        // Malformed JSON and unknown fields (e.g. client trying to spoof playerId/initialized) -> 400 MALFORMED_REQUEST
         given()
             .header("Authorization", "Bearer $validToken")
             .contentType(ContentType.JSON)
@@ -124,6 +133,7 @@ class PlayerProfileApiTest {
             .contentType(containsString("application/problem+json"))
             .body("code", equalTo("MALFORMED_REQUEST"))
 
+        // Unknown / internal fields rejected with 400 MALFORMED_REQUEST
         given()
             .header("Authorization", "Bearer $validToken")
             .contentType(ContentType.JSON)
@@ -134,7 +144,16 @@ class PlayerProfileApiTest {
             .contentType(containsString("application/problem+json"))
             .body("code", equalTo("MALFORMED_REQUEST"))
 
-        // Unsupported HTTP method -> 405 METHOD_NOT_ALLOWED Problem Details
+        given()
+            .header("Authorization", "Bearer $validToken")
+            .contentType(ContentType.JSON)
+            .body("""{"displayNamePresent":true}""")
+            .`when`().patch("/api/v1/players/me")
+            .then()
+            .statusCode(400)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
         given()
             .header("Authorization", "Bearer $validToken")
             .`when`().delete("/api/v1/players/me")
@@ -145,13 +164,36 @@ class PlayerProfileApiTest {
     }
 
     @Test
+    fun `openapi contract hides internal PATCH presence tracking fields`() {
+        val openApiJson = given()
+            .queryParam("format", "json")
+            .`when`().get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract().asString()
+
+        val root = objectMapper.readTree(openApiJson)
+        val patchSchema = root.path("components").path("schemas").path("UpdateMyProfileRequest")
+        val propertyNames = patchSchema.path("properties").fieldNames().asSequence().toSet()
+
+        assertEquals(
+            setOf("displayName", "avatarId", "factionId", "timezone", "expectedVersion"),
+            propertyNames,
+        )
+        assertFalse(openApiJson.contains("displayNamePresent"))
+        assertFalse(openApiJson.contains("avatarIdPresent"))
+        assertFalse(openApiJson.contains("factionIdPresent"))
+        assertFalse(openApiJson.contains("timezonePresent"))
+        assertFalse(openApiJson.contains("presentFields"))
+    }
+
+    @Test
     fun `profile endpoints enforce read-only GET ownership PATCH absence vs null and US-04 US-08 rules`() {
         val playerA = UUID.randomUUID()
         val playerB = UUID.randomUUID()
         val tokenA = TestJwtTokens.sign(subject = playerA.toString())
         val tokenB = TestJwtTokens.sign(subject = playerB.toString())
 
-        // Reference catalogs
         val avatarId = given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/players/avatars")
@@ -168,7 +210,6 @@ class PlayerProfileApiTest {
             .body("factions", hasSize<Any>(4))
             .extract().jsonPath().getList<String>("factions.id")
 
-        // GET /me is read-only and never inserts a row
         given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/players/me")
@@ -182,7 +223,6 @@ class PlayerProfileApiTest {
             .body("version", equalTo(0))
         assertNull(playerProfileRepository.findByPlayerId(playerA))
 
-        // GET /me derives identity exclusively from JWT sub (ignoring client-supplied playerId query parameter)
         given()
             .header("Authorization", "Bearer $tokenA")
             .queryParam("playerId", playerB.toString())
@@ -191,7 +231,6 @@ class PlayerProfileApiTest {
             .statusCode(200)
             .body("playerId", equalTo(playerA.toString()))
 
-        // Arbitrary /api/v1/players/{playerId} lookup is not exposed
         given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/players/$playerB")
@@ -200,7 +239,6 @@ class PlayerProfileApiTest {
             .contentType(containsString("application/problem+json"))
             .body("code", equalTo("RESOURCE_NOT_FOUND"))
 
-        // Empty PATCH rejected
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -210,7 +248,6 @@ class PlayerProfileApiTest {
             .statusCode(400)
             .body("code", equalTo("VALIDATION_FAILED"))
 
-        // Valid PATCH sets displayName, avatar, faction, timezone (US-04 & US-08)
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -226,7 +263,6 @@ class PlayerProfileApiTest {
             .body("timezone", equalTo("Europe/Rome"))
             .body("version", equalTo(1))
 
-        // Invalid displayName rejected; prior data preserved (US-04 Case 2)
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -237,7 +273,6 @@ class PlayerProfileApiTest {
             .body("code", equalTo("VALIDATION_FAILED"))
             .body("fieldErrors.displayName", notNullValue())
 
-        // Explicit null on displayName or timezone rejected; explicit null on avatarId clears avatar; omitted fields stay intact
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -260,7 +295,6 @@ class PlayerProfileApiTest {
             .body("timezone", equalTo("Europe/Rome"))
             .body("version", equalTo(2))
 
-        // Unknown avatar / faction -> 422
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -279,7 +313,6 @@ class PlayerProfileApiTest {
             .statusCode(422)
             .body("code", equalTo("INVALID_FACTION"))
 
-        // Changing already-selected faction -> 409 FACTION_ALREADY_SELECTED (US-08)
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -289,7 +322,6 @@ class PlayerProfileApiTest {
             .statusCode(409)
             .body("code", equalTo("FACTION_ALREADY_SELECTED"))
 
-        // Clearing already-selected faction -> 409 FACTION_ALREADY_SELECTED
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -299,7 +331,6 @@ class PlayerProfileApiTest {
             .statusCode(409)
             .body("code", equalTo("FACTION_ALREADY_SELECTED"))
 
-        // Stale optimistic version -> 409 PROFILE_VERSION_CONFLICT
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -311,12 +342,11 @@ class PlayerProfileApiTest {
     }
 
     @Test
-    fun `game initialization orchestrates Collection OIDC and Economy user-token propagation with idempotency and forward recovery`() {
+    fun `game initialization orchestrates Collection and Economy service-to-service commands with forward recovery and idempotency`() {
         val playerId = UUID.randomUUID()
         val token = TestJwtTokens.sign(subject = playerId.toString())
         val corrId = "corr-init-workflow-01"
 
-        // Missing Idempotency-Key -> 400 VALIDATION_FAILED
         given()
             .header("Authorization", "Bearer $token")
             .contentType(ContentType.JSON)
@@ -327,7 +357,7 @@ class PlayerProfileApiTest {
             .body("code", equalTo("VALIDATION_FAILED"))
             .body("fieldErrors['Idempotency-Key']", notNullValue())
 
-        // Step 1: Collection persistent failure -> 503 COLLECTION_UNAVAILABLE, status stays PENDING
+        // Step 1: Collection persistent failure -> 503 COLLECTION_UNAVAILABLE, status stays PENDING, profile NOT yet mutated
         setStubMode("COLLECTION_PERSISTENT_FAIL")
         val initKey = "init-${UUID.randomUUID()}"
         val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Red Tamer","factionId":"62222222-2222-4222-8222-000000000001"}"""
@@ -382,7 +412,7 @@ class PlayerProfileApiTest {
         val statsBeforeFinalRetry = getStubStats()
         val collectionCallsBeforeFinal = statsBeforeFinalRetry["collectionCalls"] as Int
 
-        // Step 3: Economy recovers -> retry SKIPS Collection completely and marks COMPLETED
+        // Step 3: Economy recovers -> retry SKIPS Collection completely, persists wallet via service token, and marks COMPLETED
         setStubMode("ECONOMY_NORMAL")
         given()
             .header("Authorization", "Bearer $token")
@@ -400,14 +430,17 @@ class PlayerProfileApiTest {
             .body("profile.displayName", equalTo("Red Tamer"))
             .body("profile.faction.code", equalTo("ember-order"))
             .body("grantedStarters", hasSize<Any>(1))
+            .body("walletOperationId", notNullValue())
             .body("walletBalanceCoins", equalTo(0))
 
         val statsAfterComplete = getStubStats()
         assertEquals(collectionCallsBeforeFinal, statsAfterComplete["collectionCalls"])
         val collectionHeaders = statsAfterComplete["collectionHeaders"] as List<*>
         val economyHeaders = statsAfterComplete["economyHeaders"] as List<*>
+        val persistedWallets = statsAfterComplete["persistedWallets"] as List<*>
         assertTrue(collectionHeaders.any { it.toString().contains("auth=true|key=$pendingOpId|corr=$corrId") })
-        assertTrue(economyHeaders.any { it.toString().contains("auth=true|readScope=true|sub=$playerId|corr=$corrId") })
+        assertTrue(economyHeaders.any { it.toString().contains("auth=true|key=$pendingOpId|corr=$corrId") })
+        assertTrue(persistedWallets.contains(playerId.toString()))
 
         // Step 4: Idempotent replay returns stored 201 result with zero upstream calls
         val economyCallsAfterComplete = statsAfterComplete["economyCalls"] as Int
@@ -437,7 +470,7 @@ class PlayerProfileApiTest {
             .statusCode(409)
             .body("code", equalTo("IDEMPOTENCY_KEY_REUSED"))
 
-        // Step 6: New key after completion -> 409 GAME_ALREADY_INITIALIZED (US-06 Case 2 / US-07 Case 2)
+        // Step 6: New key after completion -> 409 GAME_ALREADY_INITIALIZED
         given()
             .header("Authorization", "Bearer $token")
             .header("Idempotency-Key", "init-second-${UUID.randomUUID()}")
@@ -450,69 +483,80 @@ class PlayerProfileApiTest {
     }
 
     @Test
-    fun `initialization handles permanent Collection rejection concurrent in-flight lease and Economy scope rejection`() {
-        // 1. Permanent Collection rejection (422 UNKNOWN_SPECIES) marks FAILED and allows fresh key retry
+    fun `permanent rejection preserves untouched profile background recovery completes abandoned ops and concurrent lease is enforced`() {
+        // 1. Permanent Collection rejection (422 UNKNOWN_SPECIES) leaves profile & faction completely untouched
         val player1 = UUID.randomUUID()
         val token1 = TestJwtTokens.sign(subject = player1.toString())
-        val badKey = "init-bad-${UUID.randomUUID()}"
+        val faction1 = "62222222-2222-4222-8222-000000000001"
+        val faction2 = "62222222-2222-4222-8222-000000000002"
 
         given()
             .header("Authorization", "Bearer $token1")
-            .header("Idempotency-Key", badKey)
+            .header("Idempotency-Key", "init-bad-${UUID.randomUUID()}")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.UNKNOWN_SPECIES_ID}"]}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.UNKNOWN_SPECIES_ID}"],"displayName":"Do Not Save","factionId":"$faction1"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(422)
             .body("code", equalTo("UNKNOWN_SPECIES"))
 
+        // Verify profile still has NO displayName and NO faction selected!
         given()
             .header("Authorization", "Bearer $token1")
-            .`when`().get("/api/v1/players/me/initialization")
+            .`when`().get("/api/v1/players/me")
             .then()
             .statusCode(200)
-            .body("status", equalTo("FAILED"))
-            .body("failureCode", equalTo("UNKNOWN_SPECIES"))
             .body("initialized", equalTo(false))
+            .body("displayName", nullValue())
+            .body("faction", nullValue())
 
-        // Fresh key with valid species succeeds
+        // Retry with valid species AND a different faction succeeds cleanly
         given()
             .header("Authorization", "Bearer $token1")
             .header("Idempotency-Key", "init-good-${UUID.randomUUID()}")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Real Name","factionId":"$faction2"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(201)
             .body("status", equalTo("COMPLETED"))
+            .body("profile.displayName", equalTo("Real Name"))
+            .body("profile.faction.id", equalTo(faction2))
 
-        // 2. Write-only token succeeds Collection (uses service client) then gets 403 INSUFFICIENT_SCOPE from Economy,
-        // preserving STARTER_GRANTED so retry with full token completes seamlessly
+        // 2. Background recovery runner completes an abandoned STARTER_GRANTED operation without any user JWT
         val player2 = UUID.randomUUID()
-        val writeOnly2 = TestJwtTokens.sign(subject = player2.toString(), scope = "game:write")
-        val fullToken2 = TestJwtTokens.sign(subject = player2.toString(), scope = "game:read game:write")
-        val key2 = "init-scope-${UUID.randomUUID()}"
-        val body2 = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}"""
+        val token2 = TestJwtTokens.sign(subject = player2.toString())
+        val key2 = "init-bg-${UUID.randomUUID()}"
+        setStubMode("ECONOMY_PERSISTENT_FAIL")
 
         given()
-            .header("Authorization", "Bearer $writeOnly2")
+            .header("Authorization", "Bearer $token2")
             .header("Idempotency-Key", key2)
             .contentType(ContentType.JSON)
-            .body(body2)
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Auto Recovered","factionId":"$faction1"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
-            .statusCode(403)
-            .body("code", equalTo("INSUFFICIENT_SCOPE"))
+            .statusCode(503)
+            .body("code", equalTo("ECONOMY_UNAVAILABLE"))
+
+        // Expire next_attempt_at so recovery runner picks it up immediately
+        transactionRunner.inNewTransaction {
+            entityManager.createNativeQuery(
+                "UPDATE player_profile.game_initializations SET next_attempt_at = NOW() - INTERVAL '5 seconds' WHERE player_id = :playerId",
+            ).setParameter("playerId", player2).executeUpdate()
+        }
+
+        setStubMode("ECONOMY_NORMAL")
+        assertTrue(recoverGameInitializations.recoverBatch() >= 1)
 
         given()
-            .header("Authorization", "Bearer $fullToken2")
-            .header("Idempotency-Key", key2)
-            .contentType(ContentType.JSON)
-            .body(body2)
-            .`when`().post("/api/v1/players/me/initialization")
+            .header("Authorization", "Bearer $token2")
+            .`when`().get("/api/v1/players/me")
             .then()
-            .statusCode(201)
-            .body("status", equalTo("COMPLETED"))
+            .statusCode(200)
+            .body("initialized", equalTo(true))
+            .body("displayName", equalTo("Auto Recovered"))
+            .body("faction.id", equalTo(faction1))
 
         // 3. Concurrent in-flight initialization while Collection holds first request -> second gets 409 INITIALIZATION_IN_PROGRESS
         val player3 = UUID.randomUUID()
@@ -554,35 +598,62 @@ class PlayerProfileApiTest {
     }
 
     @Test
-    fun `US-28 friend search request lifecycle validation and strict participant ownership work end to end`() {
+    fun `US-28 searches IAM usernames reports real totalCount invites brand-new accounts and accepts idempotently`() {
         val alice = UUID.randomUUID()
         val bob = UUID.randomUUID()
         val charlie = UUID.randomUUID()
+        val newbie = UUID.randomUUID()
         val tokenAlice = TestJwtTokens.sign(subject = alice.toString())
         val tokenBob = TestJwtTokens.sign(subject = bob.toString())
         val tokenCharlie = TestJwtTokens.sign(subject = charlie.toString())
         val suffix = UUID.randomUUID().toString().take(6)
 
-        // Setup display names
-        given().header("Authorization", "Bearer $tokenAlice").contentType(ContentType.JSON)
-            .body("""{"displayName":"Alice_$suffix"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
-        given().header("Authorization", "Bearer $tokenBob").contentType(ContentType.JSON)
-            .body("""{"displayName":"Bob_$suffix"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
-        given().header("Authorization", "Bearer $tokenCharlie").contentType(ContentType.JSON)
-            .body("""{"displayName":"Charlie_$suffix"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
+        // Register 4 IAM accounts; newbie NEVER calls PATCH /api/v1/players/me!
+        registerStubIamAccount(alice, "alice_$suffix")
+        registerStubIamAccount(bob, "bob_$suffix")
+        registerStubIamAccount(charlie, "charlie_$suffix")
+        registerStubIamAccount(newbie, "newbie_$suffix")
 
-        // Case 1: Search finds Bob & Charlie, excludes Alice
+        given().header("Authorization", "Bearer $tokenAlice").contentType(ContentType.JSON)
+            .body("""{"displayName":"Alice Display"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
+        given().header("Authorization", "Bearer $tokenBob").contentType(ContentType.JSON)
+            .body("""{"displayName":"Bob Display"}""").`when`().patch("/api/v1/players/me").then().statusCode(200)
+
+        // Case 1 + [P3]: Search with limit=2 across 3 matching other IAM accounts returns 2 items AND totalCount=3
         given()
             .header("Authorization", "Bearer $tokenAlice")
             .queryParam("query", suffix)
+            .queryParam("limit", 2)
             .`when`().get("/api/v1/players/search")
             .then()
             .statusCode(200)
-            .body("totalCount", equalTo(2))
-            .body("players.player.playerId", hasItem(bob.toString()))
-            .body("players.player.playerId", hasItem(charlie.toString()))
+            .body("players", hasSize<Any>(2))
+            .body("totalCount", equalTo(3))
 
-        // Case 7: Self-friend -> 422 CANNOT_FRIEND_SELF; unknown player -> 404 PLAYER_NOT_FOUND
+        // Newly registered IAM account with NO player_profiles row appears in search by username and can be invited!
+        assertNull(playerProfileRepository.findByPlayerId(newbie))
+        given()
+            .header("Authorization", "Bearer $tokenAlice")
+            .queryParam("query", "newbie_$suffix")
+            .`when`().get("/api/v1/players/search")
+            .then()
+            .statusCode(200)
+            .body("totalCount", equalTo(1))
+            .body("players[0].player.playerId", equalTo(newbie.toString()))
+            .body("players[0].player.username", equalTo("newbie_$suffix"))
+            .body("players[0].player.displayName", nullValue())
+
+        given()
+            .header("Authorization", "Bearer $tokenAlice")
+            .contentType(ContentType.JSON)
+            .body("""{"targetPlayerId":"$newbie"}""")
+            .`when`().post("/api/v1/friends/requests")
+            .then()
+            .statusCode(201)
+            .body("status", equalTo("PENDING"))
+            .body("otherPlayer.username", equalTo("newbie_$suffix"))
+
+        // Case 7: Self-friend -> 422 CANNOT_FRIEND_SELF; unknown IAM account -> 404 PLAYER_NOT_FOUND
         given()
             .header("Authorization", "Bearer $tokenAlice")
             .contentType(ContentType.JSON)
@@ -612,6 +683,8 @@ class PlayerProfileApiTest {
             .body("status", equalTo("PENDING"))
             .body("requesterId", equalTo(alice.toString()))
             .body("addresseeId", equalTo(bob.toString()))
+            .body("otherPlayer.username", equalTo("bob_$suffix"))
+            .body("otherPlayer.displayName", equalTo("Bob Display"))
             .extract().jsonPath().getString("friendshipId")
 
         // Duplicate same & reverse direction -> 409 FRIEND_REQUEST_ALREADY_EXISTS
@@ -622,10 +695,10 @@ class PlayerProfileApiTest {
             .body("""{"targetPlayerId":"$alice"}""").`when`().post("/api/v1/friends/requests")
             .then().statusCode(409).body("code", equalTo("FRIEND_REQUEST_ALREADY_EXISTS"))
 
-        // Case 5: Alice sees sentRequests, Bob sees receivedRequests, Charlie sees none
+        // Case 5: Alice sees sentRequests (newbie + bob), Bob sees receivedRequests, Charlie sees none
         given().header("Authorization", "Bearer $tokenAlice").`when`().get("/api/v1/friends")
             .then().statusCode(200)
-            .body("sentRequests", hasSize<Any>(1))
+            .body("sentRequests", hasSize<Any>(2))
             .body("receivedRequests", hasSize<Any>(0))
             .body("friends", hasSize<Any>(0))
         given().header("Authorization", "Bearer $tokenBob").`when`().get("/api/v1/friends")
@@ -651,34 +724,49 @@ class PlayerProfileApiTest {
         given().header("Authorization", "Bearer $tokenBob").`when`().delete("/api/v1/friends/requests/$requestId1")
             .then().statusCode(403).body("code", equalTo("OWNERSHIP_VIOLATION"))
 
-        // Case 4: Bob declines -> deleted -> Alice can re-send; Alice cancels -> deleted -> Alice can re-send
+        // Case 4: Decline & Cancel allow future re-invites
         given().header("Authorization", "Bearer $tokenBob").`when`().post("/api/v1/friends/requests/$requestId1/decline")
             .then().statusCode(204)
-
         val requestId2 = given().header("Authorization", "Bearer $tokenAlice").contentType(ContentType.JSON)
             .body("""{"targetPlayerId":"$bob"}""").`when`().post("/api/v1/friends/requests")
             .then().statusCode(201).extract().jsonPath().getString("friendshipId")
         given().header("Authorization", "Bearer $tokenAlice").`when`().delete("/api/v1/friends/requests/$requestId2")
             .then().statusCode(204)
 
-        // Case 3: New request accepted by Bob -> mutual friendship
+        // Case 3 + [P2]: Accept is idempotent on retry for Bob while still 403 for Alice & Charlie
         val requestId3 = given().header("Authorization", "Bearer $tokenAlice").contentType(ContentType.JSON)
             .body("""{"targetPlayerId":"$bob"}""").`when`().post("/api/v1/friends/requests")
             .then().statusCode(201).extract().jsonPath().getString("friendshipId")
 
-        given().header("Authorization", "Bearer $tokenBob").`when`().post("/api/v1/friends/requests/$requestId3/accept")
+        val acceptedAt = given().header("Authorization", "Bearer $tokenBob")
+            .`when`().post("/api/v1/friends/requests/$requestId3/accept")
             .then().statusCode(200)
             .body("status", equalTo("ACCEPTED"))
             .body("acceptedAt", notNullValue())
+            .extract().jsonPath().getString("acceptedAt")
+
+        given().header("Authorization", "Bearer $tokenBob")
+            .`when`().post("/api/v1/friends/requests/$requestId3/accept")
+            .then().statusCode(200)
+            .body("status", equalTo("ACCEPTED"))
+            .body("acceptedAt", equalTo(acceptedAt))
+
+        given().header("Authorization", "Bearer $tokenAlice")
+            .`when`().post("/api/v1/friends/requests/$requestId3/accept")
+            .then().statusCode(403).body("code", equalTo("OWNERSHIP_VIOLATION"))
+        given().header("Authorization", "Bearer $tokenCharlie")
+            .`when`().post("/api/v1/friends/requests/$requestId3/accept")
+            .then().statusCode(403).body("code", equalTo("OWNERSHIP_VIOLATION"))
 
         given().header("Authorization", "Bearer $tokenAlice").`when`().get("/api/v1/friends")
             .then().statusCode(200).body("friends", hasSize<Any>(1))
             .body("friends[0].otherPlayer.playerId", equalTo(bob.toString()))
+            .body("friends[0].otherPlayer.username", equalTo("bob_$suffix"))
         given().header("Authorization", "Bearer $tokenBob").`when`().get("/api/v1/friends")
             .then().statusCode(200).body("friends", hasSize<Any>(1))
             .body("friends[0].otherPlayer.playerId", equalTo(alice.toString()))
+            .body("friends[0].otherPlayer.username", equalTo("alice_$suffix"))
 
-        // Case 7: Already friends -> 409 ALREADY_FRIENDS
         given().header("Authorization", "Bearer $tokenAlice").contentType(ContentType.JSON)
             .body("""{"targetPlayerId":"$bob"}""").`when`().post("/api/v1/friends/requests")
             .then().statusCode(409).body("code", equalTo("ALREADY_FRIENDS"))
@@ -691,7 +779,7 @@ class PlayerProfileApiTest {
         given().header("Authorization", "Bearer $tokenBob").`when`().get("/api/v1/friends")
             .then().statusCode(200).body("friends", hasSize<Any>(0))
 
-        // Health & OpenAPI check
+        // Health, OpenAPI & Metrics
         given().`when`().get("/q/health/ready").then().statusCode(200)
         given().`when`().get("/q/openapi").then().statusCode(200)
             .body(containsString("/api/v1/players/me"))
@@ -699,6 +787,16 @@ class PlayerProfileApiTest {
             .body(containsString("bearerAuth"))
         given().`when`().get("/q/metrics").then().statusCode(200).body(containsString("jvm_"))
         assertTrue(getStubStats()["tokenRequests"] as Int >= 0)
+    }
+
+    private fun registerStubIamAccount(accountId: UUID, username: String) {
+        val baseUrl = System.getProperty(StubUpstreamServerResource.UPSTREAM_URL_PROPERTY)
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/iam/accounts"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"id":"$accountId","username":"$username"}"""))
+            .build()
+        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(201, response.statusCode())
     }
 
     private fun setStubMode(mode: String) {

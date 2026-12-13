@@ -13,6 +13,10 @@ class ProfileConfiguration(
     private val maxStarterCount: Int,
     @ConfigProperty(name = "profile.initialization.lease-duration", defaultValue = "PT30S")
     private val leaseDuration: Duration,
+    @ConfigProperty(name = "profile.initialization.recovery-max-attempts", defaultValue = "20")
+    private val recoveryMaxAttempts: Int,
+    @ConfigProperty(name = "profile.initialization.recovery-batch-size", defaultValue = "10")
+    private val recoveryBatchSize: Int,
     @ConfigProperty(name = "profile.search.default-limit", defaultValue = "20")
     private val defaultSearchLimit: Int,
     @ConfigProperty(name = "profile.search.max-limit", defaultValue = "50")
@@ -25,6 +29,12 @@ class ProfileConfiguration(
         require(leaseDuration > Duration.ZERO) {
             "profile.initialization.lease-duration must be positive, was $leaseDuration"
         }
+        require(recoveryMaxAttempts >= 1) {
+            "profile.initialization.recovery-max-attempts must be >= 1, was $recoveryMaxAttempts"
+        }
+        require(recoveryBatchSize >= 1) {
+            "profile.initialization.recovery-batch-size must be >= 1, was $recoveryBatchSize"
+        }
         require(defaultSearchLimit >= 1) {
             "profile.search.default-limit must be >= 1, was $defaultSearchLimit"
         }
@@ -36,6 +46,10 @@ class ProfileConfiguration(
     override fun maxStarterCount(): Int = maxStarterCount
 
     override fun initializationLeaseDuration(): Duration = leaseDuration
+
+    override fun initializationRecoveryMaxAttempts(): Int = recoveryMaxAttempts
+
+    override fun initializationRecoveryBatchSize(): Int = recoveryBatchSize
 
     override fun defaultSearchLimit(): Int = defaultSearchLimit
 

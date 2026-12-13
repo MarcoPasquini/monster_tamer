@@ -22,6 +22,8 @@ import it.uni.monstertamer.profile.domain.model.GrantedStarterSnapshot
 import it.uni.monstertamer.profile.domain.model.InitializationStatus
 import it.uni.monstertamer.profile.domain.model.PatchValue
 import it.uni.monstertamer.profile.domain.model.PlayerProfile
+import it.uni.monstertamer.profile.domain.model.PlayerTimezone
+import it.uni.monstertamer.profile.domain.model.RequestedProfilePatch
 import jakarta.inject.Inject
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceException
@@ -31,6 +33,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -68,6 +74,8 @@ class PlayerProfilePersistenceTest {
     @Inject
     lateinit var sendFriendRequestUseCase: SendFriendRequestUseCase
 
+    private val httpClient = HttpClient.newHttpClient()
+
     @Test
     fun `flyway seeds active avatars and factions in player_profile schema`() {
         val avatars = avatarRepository.findAllActive()
@@ -82,7 +90,6 @@ class PlayerProfilePersistenceTest {
     fun `postgresql constraints enforce profile invariants and foreign keys`() {
         val playerId = UUID.randomUUID()
 
-        // Invalid display_name length rejected by chk_player_profiles_display_name_length
         assertThrows(PersistenceException::class.java) {
             transactionRunner.inNewTransaction {
                 entityManager.createNativeQuery(
@@ -95,7 +102,6 @@ class PlayerProfilePersistenceTest {
             }
         }
 
-        // Unsynchronized normalized_display_name rejected by chk_player_profiles_display_name_sync
         assertThrows(PersistenceException::class.java) {
             transactionRunner.inNewTransaction {
                 entityManager.createNativeQuery(
@@ -108,7 +114,6 @@ class PlayerProfilePersistenceTest {
             }
         }
 
-        // initialized=TRUE without initialized_at rejected by chk_player_profiles_initialized_at
         assertThrows(PersistenceException::class.java) {
             transactionRunner.inNewTransaction {
                 entityManager.createNativeQuery(
@@ -121,7 +126,6 @@ class PlayerProfilePersistenceTest {
             }
         }
 
-        // Non-existent avatar FK rejected by fk_player_profiles_avatars
         assertThrows(PersistenceException::class.java) {
             transactionRunner.inNewTransaction {
                 entityManager.createNativeQuery(
@@ -137,15 +141,17 @@ class PlayerProfilePersistenceTest {
             }
         }
 
-        // Verify rolled-back transactions left no row
         assertNull(playerProfileRepository.findByPlayerId(playerId))
     }
 
     @Test
-    fun `game initialization partial unique index allows retry after FAILED and blocks duplicate active rows`() {
+    fun `game initialization persists V3 fields enforces active uniqueness and claims recoverable rows`() {
         val playerId = UUID.randomUUID()
         val now = Instant.parse("2026-12-12T10:00:00Z")
         val species1 = UUID.fromString("51111111-1111-4111-8111-000000000001")
+        val factionId = UUID.fromString("62222222-2222-4222-8222-000000000001")
+        val token1 = UUID.randomUUID()
+        val token2 = UUID.randomUUID()
 
         transactionRunner.inNewTransaction {
             playerProfileRepository.save(PlayerProfile.createNew(playerId, now))
@@ -155,16 +161,18 @@ class PlayerProfilePersistenceTest {
                 idempotencyKey = "key-failed-1",
                 requestFingerprint = "1".repeat(64),
                 starterSpeciesIds = listOf(species1),
+                requestedProfile = RequestedProfilePatch(displayName = DisplayName.parse("Rejected"), factionId = factionId),
+                leaseToken = token1,
                 leaseUntil = now.plusSeconds(30),
                 now = now,
-            ).markFailed("UNKNOWN_SPECIES", "Bad species", now.plusSeconds(1))
+            ).markFailed(token1, "UNKNOWN_SPECIES", "Bad species", now.plusSeconds(1))
             gameInitializationRepository.save(failed)
         }
 
-        // A new active operation for the same player succeeds because previous row is FAILED
         val activeOpId = UUID.randomUUID()
         val starterOpId = UUID.randomUUID()
         val starterMonsterId = UUID.randomUUID()
+        val walletOpId = UUID.randomUUID()
         transactionRunner.inNewTransaction {
             val active = GameInitialization.start(
                 id = activeOpId,
@@ -172,9 +180,16 @@ class PlayerProfilePersistenceTest {
                 idempotencyKey = "key-active-1",
                 requestFingerprint = "2".repeat(64),
                 starterSpeciesIds = listOf(species1),
+                requestedProfile = RequestedProfilePatch(
+                    displayName = DisplayName.parse("Red Tamer"),
+                    factionId = factionId,
+                    timezone = PlayerTimezone.parse("Europe/Rome"),
+                ),
+                leaseToken = token2,
                 leaseUntil = now.plusSeconds(30),
                 now = now.plusSeconds(5),
             ).recordStarterGranted(
+                expectedLeaseToken = token2,
                 starterOperationId = starterOpId,
                 starters = listOf(
                     GrantedStarterSnapshot(
@@ -190,17 +205,49 @@ class PlayerProfilePersistenceTest {
                 ),
                 newLeaseUntil = now.plusSeconds(60),
                 now = now.plusSeconds(6),
+            ).recordWalletInitialized(
+                expectedLeaseToken = token2,
+                walletOperationId = walletOpId,
+                walletBalanceCoins = 0L,
+                newLeaseUntil = now.plusSeconds(90),
+                now = now.plusSeconds(7),
             )
             gameInitializationRepository.save(active)
         }
 
-        // Verify JSONB round-trip persistence
+        // Verify V3 columns + JSONB round-trip persistence
         val reloaded = gameInitializationRepository.findById(activeOpId)
         assertNotNull(reloaded)
-        assertEquals(InitializationStatus.STARTER_GRANTED, reloaded!!.status)
+        assertEquals(InitializationStatus.WALLET_INITIALIZED, reloaded!!.status)
         assertEquals(listOf(species1), reloaded.starterSpeciesIds)
+        assertEquals("Red Tamer", reloaded.requestedProfile?.displayName?.value)
+        assertEquals(factionId, reloaded.requestedProfile?.factionId)
+        assertEquals("Europe/Rome", reloaded.requestedProfile?.timezone?.zoneId)
+        assertEquals(walletOpId, reloaded.walletOperationId)
+        assertEquals(token2, reloaded.leaseToken)
         assertEquals(1, reloaded.grantedStarters.size)
         assertEquals(starterMonsterId, reloaded.grantedStarters.single().ownedMonsterId)
+
+        // While lease is active (before now+90s), claimNextRecoverable must NOT claim it
+        val notDue = gameInitializationRepository.claimNextRecoverable(
+            now = now.plusSeconds(40),
+            leaseToken = UUID.randomUUID(),
+            leaseUntil = now.plusSeconds(70),
+            maxAttempts = 20,
+        )
+        assertTrue(notDue == null || notDue.id != activeOpId)
+
+        // Once lease expires (after now+90s), claimNextRecoverable claims it with a fresh fencing token
+        val recoveryToken = UUID.randomUUID()
+        val claimed = gameInitializationRepository.claimNextRecoverable(
+            now = now.plusSeconds(120),
+            leaseToken = recoveryToken,
+            leaseUntil = now.plusSeconds(150),
+            maxAttempts = 20,
+        )
+        assertNotNull(claimed)
+        assertEquals(activeOpId, claimed!!.id)
+        assertEquals(recoveryToken, claimed.leaseToken)
 
         // Second active row for the same player violates uq_game_initializations_player_active
         assertThrows(PersistenceException::class.java) {
@@ -211,6 +258,7 @@ class PlayerProfilePersistenceTest {
                     idempotencyKey = "key-active-2",
                     requestFingerprint = "3".repeat(64),
                     starterSpeciesIds = listOf(species1),
+                    leaseToken = UUID.randomUUID(),
                     leaseUntil = now.plusSeconds(30),
                     now = now.plusSeconds(10),
                 )
@@ -221,7 +269,6 @@ class PlayerProfilePersistenceTest {
 
     @Test
     fun `friendship constraints enforce unsigned canonical UUID ordering and no self friendships in postgresql`() {
-        // Specifically pair a '0...' UUID with an 'f...' UUID to prove Kotlin & PostgreSQL unsigned ordering agree
         val lowPlayer = UUID.fromString("01111111-1111-4111-8111-${UUID.randomUUID().toString().substring(24)}")
         val highPlayer = UUID.fromString("f9999999-9999-4999-8999-${UUID.randomUUID().toString().substring(24)}")
         val now = Instant.parse("2026-12-12T10:00:00Z")
@@ -244,7 +291,6 @@ class PlayerProfilePersistenceTest {
         assertEquals(highPlayer, loaded!!.requesterId)
         assertEquals(lowPlayer, loaded.addresseeId)
 
-        // Direct SQL self-friendship violates chk_friendships_no_self
         assertThrows(PersistenceException::class.java) {
             transactionRunner.inNewTransaction {
                 entityManager.createNativeQuery(
@@ -260,7 +306,6 @@ class PlayerProfilePersistenceTest {
             }
         }
 
-        // Direct SQL duplicate canonical pair violates uq_friendships_canonical_pair
         assertThrows(PersistenceException::class.java) {
             transactionRunner.inNewTransaction {
                 entityManager.createNativeQuery(
@@ -279,42 +324,12 @@ class PlayerProfilePersistenceTest {
     }
 
     @Test
-    fun `display name search escapes LIKE wildcards and excludes caller`() {
-        val caller = UUID.randomUUID()
-        val literalUnderscore = UUID.randomUUID()
-        val nonMatching = UUID.randomUUID()
-        val now = Instant.parse("2026-12-12T10:00:00Z")
-        val uniquePrefix = "wld${UUID.randomUUID().toString().take(6)}"
-
-        transactionRunner.inNewTransaction {
-            playerProfileRepository.save(
-                PlayerProfile.createNew(caller, now)
-                    .update(displayNamePatch = PatchValue.Present(DisplayName.parse("${uniquePrefix}_self")), now = now),
-            )
-            playerProfileRepository.save(
-                PlayerProfile.createNew(literalUnderscore, now)
-                    .update(displayNamePatch = PatchValue.Present(DisplayName.parse("${uniquePrefix}_hero")), now = now),
-            )
-            playerProfileRepository.save(
-                PlayerProfile.createNew(nonMatching, now)
-                    .update(displayNamePatch = PatchValue.Present(DisplayName.parse("${uniquePrefix}Xhero")), now = now),
-            )
-        }
-
-        // Literal '_' must NOT match 'X', and caller must be excluded
-        val underscoreResults = playerProfileRepository.searchByDisplayName("${uniquePrefix}_", caller, 20)
-        assertEquals(listOf(literalUnderscore), underscoreResults.map { it.playerId })
-
-        // Literal '%' must not match arbitrary players
-        val percentResults = playerProfileRepository.searchByDisplayName("${uniquePrefix}%", caller, 20)
-        assertTrue(percentResults.isEmpty())
-    }
-
-    @Test
     fun `concurrent opposite friend requests and concurrent profile updates serialize cleanly`() {
         val playerA = UUID.randomUUID()
         val playerB = UUID.randomUUID()
         val now = Instant.parse("2026-12-12T10:00:00Z")
+        registerStubIamAccount(playerA, "conc_a_${playerA.toString().take(6)}")
+        registerStubIamAccount(playerB, "conc_b_${playerB.toString().take(6)}")
 
         transactionRunner.inNewTransaction {
             playerProfileRepository.save(PlayerProfile.createNew(playerA, now))
@@ -323,7 +338,6 @@ class PlayerProfilePersistenceTest {
 
         val executor = Executors.newFixedThreadPool(2)
         try {
-            // 1. Simultaneous A->B and B->A friend requests: exactly one succeeds, one gets FRIEND_REQUEST_ALREADY_EXISTS
             val startFriendLatch = CountDownLatch(1)
             val f1 = executor.submit(
                 Callable {
@@ -343,7 +357,6 @@ class PlayerProfilePersistenceTest {
             val failure = friendOutcomes.single { it.isFailure }.exceptionOrNull()
             assertTrue(failure is DomainConflictException && failure.code == "FRIEND_REQUEST_ALREADY_EXISTS")
 
-            // 2. Simultaneous PATCH updates against expectedVersion=0: exactly one wins, one gets PROFILE_VERSION_CONFLICT
             val startPatchLatch = CountDownLatch(1)
             val p1 = executor.submit(
                 Callable {
@@ -381,5 +394,15 @@ class PlayerProfilePersistenceTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    private fun registerStubIamAccount(accountId: UUID, username: String) {
+        val baseUrl = System.getProperty(StubUpstreamServerResource.UPSTREAM_URL_PROPERTY)
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/iam/accounts"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"id":"$accountId","username":"$username"}"""))
+            .build()
+        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(201, response.statusCode())
     }
 }

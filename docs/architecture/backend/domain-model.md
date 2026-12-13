@@ -27,7 +27,7 @@ The following terms have one intended meaning in backend documentation and code.
 | Account | Authentication identity with credentials and account status. Owned by IAM. |
 | Player ID | Stable public identifier copied from the authenticated account identity. It is a reference outside IAM, not a foreign key across service databases. |
 | Player profile | Player-facing display name, avatar, faction and initialization state. Owned by Player Profile. |
-| Friendship | Relationship between two player IDs. Owned by Player Profile; its lifecycle remains subject to US-28 requirements. |
+| Friendship | Relationship between two player IDs (`PENDING` or `ACCEPTED`). Owned by Player Profile per US-28. |
 | Monster species | Global definition of a kind of monster, including base statistics and available abilities. Owned by Monster Catalog. |
 | Ability | Global definition of an action available to one or more species. Owned by Monster Catalog. |
 | Owned monster | Progress-bearing monster instance belonging to a player. Owned by Collection & Team. |
@@ -89,9 +89,9 @@ The profile must not contain a roster, wallet or history collection. Initializat
 
 ### Friendship
 
-`Friendship` is a separate model from `PlayerProfile`, even though both live in Player Profile. It references two player IDs and owns relationship rules and status. Rules for requests, acceptance, removal and blocking must not be implemented until US-28 defines them.
+`Friendship` is a separate model from `PlayerProfile`, even though both live in Player Profile. It references two player IDs (`requesterId` and `addresseeId`) ordered into a `CanonicalPlayerPair` (`player_low_id < player_high_id` using unsigned UUID ordering) and enforces the US-28 lifecycle: `PENDING` requests, idempotent recipient acceptance (`ACCEPTED`), recipient decline / sender cancel (deleting the pending row so future requests remain possible), mutual active-friend removal, and strict participant/role ownership checks.
 
-Database constraints prevent self-friendship and duplicate relationships. The exact canonical ordering or pair constraint depends on the eventual US-28 lifecycle.
+Database constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships regardless of request direction.
 
 ### GameInitialization
 

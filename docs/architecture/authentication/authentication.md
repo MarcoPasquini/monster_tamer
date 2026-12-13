@@ -335,7 +335,15 @@ iam.service-clients.clients.economy-progression.audience=collection-team-interna
 iam.service-clients.clients.economy-progression.scopes=collection:read,collection:write
 ```
 
-No service client is registered by default in `iam-service`'s packaged `application.properties`. In Docker Compose and deployment, active service clients are registered via `infra/iam/service-clients.properties` (loaded through `SMALLRYE_CONFIG_LOCATIONS`)—starting with `collection-team` (`audience=monster-catalog-internal`, `scopes=catalog:read`) for `collection-team-service` -> `monster-catalog-service` species lookups. The raw secret is supplied only to the calling service through deployment secrets; IAM receives only its bcrypt hash. A client that needs tokens for a different internal audience uses a separate registration and named OIDC client configuration.
+No service client is registered by default in `iam-service`'s packaged `application.properties`. In Docker Compose and deployment, active service clients are registered via `infra/iam/service-clients.properties` (loaded through `SMALLRYE_CONFIG_LOCATIONS`):
+
+- `collection-team` (`audience=monster-catalog-internal`, `scopes=catalog:read`) for `collection-team-service` -> `monster-catalog-service` species lookups.
+- `economy-progression` (`audience=collection-team-internal`, `scopes=collection:read,collection:write`) for `economy-progression-service` -> `collection-team-service` purchase and encounter-settlement workflows.
+- `player-profile` (`audience=collection-team-internal`, `scopes=collection:write`) for `player-profile-service` -> `collection-team-service` starter grants.
+- `player-profile-economy` (`audience=economy-progression-internal`, `scopes=economy:write`) for `player-profile-service` -> `economy-progression-service` idempotent wallet initialization.
+- `player-profile-iam` (`audience=iam-internal`, `scopes=iam:read`) for `player-profile-service` -> `iam-service` read-only internal account search/lookup (`/internal/v1/accounts/**`, verified in-process via IAM's `RsaKeyManager` public key).
+
+The raw secret is supplied only to the calling service through deployment secrets; IAM receives only its bcrypt hash. A client that needs tokens for a different internal audience uses a separate registration and named OIDC client configuration.
 
 ### Token grant
 

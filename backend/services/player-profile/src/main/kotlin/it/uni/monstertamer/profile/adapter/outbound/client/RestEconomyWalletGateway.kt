@@ -1,10 +1,10 @@
 package it.uni.monstertamer.profile.adapter.outbound.client
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import it.uni.monstertamer.profile.application.exception.UpstreamScopeInsufficientException
+import it.uni.monstertamer.profile.application.exception.UpstreamPermanentRejectionException
 import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavailableException
 import it.uni.monstertamer.profile.application.port.outbound.EconomyWalletGateway
-import it.uni.monstertamer.profile.application.port.outbound.WalletVerificationReceipt
+import it.uni.monstertamer.profile.application.port.outbound.WalletInitializationReceipt
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.WebApplicationException
@@ -19,13 +19,14 @@ class RestEconomyWalletGateway(
     @RestClient private val client: EconomyWalletRestClient,
     private val objectMapper: ObjectMapper,
 ) : EconomyWalletGateway {
-    override fun verifyWallet(playerId: UUID): WalletVerificationReceipt {
+    override fun initializeWallet(operationId: UUID, playerId: UUID): WalletInitializationReceipt {
         val correlationId = MDC.get("correlationId")?.toString()
+        val request = InitializeWalletClientRequest(playerId = playerId.toString())
         var lastError: UpstreamServiceUnavailableException? = null
         repeat(MAX_ATTEMPTS) { attempt ->
             try {
-                return invokeOnce(correlationId)
-            } catch (exception: UpstreamScopeInsufficientException) {
+                return invokeOnce(operationId.toString(), correlationId, request)
+            } catch (exception: UpstreamPermanentRejectionException) {
                 throw exception
             } catch (exception: UpstreamServiceUnavailableException) {
                 lastError = exception
@@ -33,7 +34,7 @@ class RestEconomyWalletGateway(
                     throw exception
                 }
                 LOGGER.warnf(
-                    "Retrying Economy wallet verification for player %s after transient failure (attempt %d)",
+                    "Retrying Economy wallet initialization for player %s after transient failure (attempt %d)",
                     playerId,
                     attempt + 1,
                 )
@@ -45,13 +46,17 @@ class RestEconomyWalletGateway(
         )
     }
 
-    private fun invokeOnce(correlationId: String?): WalletVerificationReceipt {
+    private fun invokeOnce(
+        idempotencyKey: String,
+        correlationId: String?,
+        request: InitializeWalletClientRequest,
+    ): WalletInitializationReceipt {
         val response = try {
-            client.getWallet(correlationId)
+            client.initializeWallet(idempotencyKey, correlationId, request)
         } catch (exception: WebApplicationException) {
             exception.response ?: throw UpstreamServiceUnavailableException(
                 code = ECONOMY_UNAVAILABLE_CODE,
-                message = "Economy & Progression wallet verification failed without a response",
+                message = "Economy & Progression wallet initialization failed without a response",
                 cause = exception,
             )
         } catch (exception: ProcessingException) {
@@ -69,29 +74,38 @@ class RestEconomyWalletGateway(
         }
     }
 
-    private fun handleResponse(response: Response): WalletVerificationReceipt {
+    private fun handleResponse(response: Response): WalletInitializationReceipt {
         val status = response.status
         val rawBody = readBodySafely(response)
-        if (status != HTTP_OK) {
-            val code = parseCode(rawBody)
-            if (status == HTTP_FORBIDDEN && code == "INSUFFICIENT_SCOPE") {
-                throw UpstreamScopeInsufficientException(REQUIRED_ECONOMY_SCOPE)
-            }
-            throw UpstreamServiceUnavailableException(
-                code = ECONOMY_UNAVAILABLE_CODE,
-                message = "Economy & Progression returned status $status ($code)",
+        if (status == HTTP_CREATED || status == HTTP_OK) {
+            return parseReceipt(rawBody)
+        }
+        val (code, detail) = parseProblem(rawBody)
+        if (status == HTTP_CONFLICT || status == HTTP_UNPROCESSABLE_ENTITY) {
+            throw UpstreamPermanentRejectionException(
+                statusCode = status,
+                code = code,
+                message = detail,
             )
         }
-        return parseWalletBalance(rawBody)
+        throw UpstreamServiceUnavailableException(
+            code = ECONOMY_UNAVAILABLE_CODE,
+            message = "Economy & Progression returned status $status ($code)",
+        )
     }
 
-    private fun parseWalletBalance(rawBody: String): WalletVerificationReceipt = try {
+    private fun parseReceipt(rawBody: String): WalletInitializationReceipt = try {
         val tree = objectMapper.readTree(rawBody)
+        val rawOperationId = tree.get("operationId")?.asText()?.takeIf(String::isNotBlank)
+            ?: throw UpstreamServiceUnavailableException(
+                code = ECONOMY_UNAVAILABLE_CODE,
+                message = "Economy & Progression returned an invalid wallet initialization payload",
+            )
         val balanceNode = tree.get("balanceCoins")
         if (balanceNode == null || !balanceNode.isIntegralNumber) {
             throw UpstreamServiceUnavailableException(
                 code = ECONOMY_UNAVAILABLE_CODE,
-                message = "Economy & Progression returned an invalid wallet payload",
+                message = "Economy & Progression returned an invalid wallet balance",
             )
         }
         val balance = balanceNode.asLong()
@@ -101,13 +115,16 @@ class RestEconomyWalletGateway(
                 message = "Economy & Progression returned a negative wallet balance",
             )
         }
-        WalletVerificationReceipt(balanceCoins = balance)
+        WalletInitializationReceipt(
+            operationId = UUID.fromString(rawOperationId),
+            balanceCoins = balance,
+        )
     } catch (exception: UpstreamServiceUnavailableException) {
         throw exception
     } catch (exception: RuntimeException) {
         throw UpstreamServiceUnavailableException(
             code = ECONOMY_UNAVAILABLE_CODE,
-            message = "Economy & Progression returned malformed wallet JSON",
+            message = "Economy & Progression returned malformed wallet initialization JSON",
             cause = exception,
         )
     }
@@ -119,19 +136,24 @@ class RestEconomyWalletGateway(
         ""
     }
 
-    private fun parseCode(rawBody: String): String = try {
-        objectMapper.readTree(rawBody).get("code")?.asText()?.takeIf(String::isNotBlank) ?: "ECONOMY_ERROR"
+    private fun parseProblem(rawBody: String): Pair<String, String> = try {
+        val tree = objectMapper.readTree(rawBody)
+        val code = tree.get("code")?.asText()?.takeIf(String::isNotBlank) ?: "ECONOMY_ERROR"
+        val detail = tree.get("detail")?.asText()?.takeIf(String::isNotBlank)
+            ?: "Economy & Progression rejected wallet initialization"
+        code to detail
     } catch (exception: RuntimeException) {
         LOGGER.debugf(exception, "Economy & Progression error payload was not JSON")
-        "ECONOMY_ERROR"
+        "ECONOMY_ERROR" to "Economy & Progression rejected wallet initialization"
     }
 
     companion object {
         private const val ECONOMY_UNAVAILABLE_CODE = "ECONOMY_UNAVAILABLE"
-        private const val REQUIRED_ECONOMY_SCOPE = "game:read"
         private const val MAX_ATTEMPTS = 2
         private const val HTTP_OK = 200
-        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_CREATED = 201
+        private const val HTTP_CONFLICT = 409
+        private const val HTTP_UNPROCESSABLE_ENTITY = 422
         private val LOGGER = Logger.getLogger(RestEconomyWalletGateway::class.java)
     }
 }

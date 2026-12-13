@@ -81,6 +81,28 @@ if [[ ! -f "$SECRETS_DIR/player-profile-client-secret-hash" ]]; then
     chmod 0444 "$SECRETS_DIR/player-profile-client-secret-hash"
 fi
 
+if [[ ! -f "$SECRETS_DIR/player-profile-economy-client-secret" ]]; then
+    create_password "$SECRETS_DIR/player-profile-economy-client-secret"
+    rm -f "$SECRETS_DIR/player-profile-economy-client-secret-hash"
+fi
+if [[ ! -f "$SECRETS_DIR/player-profile-economy-client-secret-hash" ]]; then
+    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
+        < "$SECRETS_DIR/player-profile-economy-client-secret" \
+        > "$SECRETS_DIR/player-profile-economy-client-secret-hash"
+    chmod 0444 "$SECRETS_DIR/player-profile-economy-client-secret-hash"
+fi
+
+if [[ ! -f "$SECRETS_DIR/player-profile-iam-client-secret" ]]; then
+    create_password "$SECRETS_DIR/player-profile-iam-client-secret"
+    rm -f "$SECRETS_DIR/player-profile-iam-client-secret-hash"
+fi
+if [[ ! -f "$SECRETS_DIR/player-profile-iam-client-secret-hash" ]]; then
+    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
+        < "$SECRETS_DIR/player-profile-iam-client-secret" \
+        > "$SECRETS_DIR/player-profile-iam-client-secret-hash"
+    chmod 0444 "$SECRETS_DIR/player-profile-iam-client-secret-hash"
+fi
+
 if [[ ! -f "$SECRETS_DIR/iam-signing-key.pem" ]]; then
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$SECRETS_DIR/iam-signing-key.pem" >/dev/null 2>&1
     chmod 0444 "$SECRETS_DIR/iam-signing-key.pem"

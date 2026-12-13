@@ -4,7 +4,7 @@
 
 This directory defines the backend and edge architecture for Monster Tamers. It covers the seven domain services, the Game BFF, Traefik, NGINX, PostgreSQL, RabbitMQ, optional Redis and the contracts connecting them.
 
-The requirements source is `../User_Stories.md`. US-01 through US-27, including US-05b and US-13b, plus US-30 are covered as described in `overview/services.md`. US-28 friend management has a reserved owner but awaits acceptance criteria. US-29 friend challenges remains outside scope.
+The requirements source is `../User_Stories.md`. US-01 through US-28, including US-05b and US-13b, plus US-30 are covered as described in `overview/services.md`. US-29 friend challenges remains outside scope.
 
 ## Folder structure
 

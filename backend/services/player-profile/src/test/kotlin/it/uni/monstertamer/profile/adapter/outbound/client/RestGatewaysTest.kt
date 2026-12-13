@@ -3,12 +3,12 @@ package it.uni.monstertamer.profile.adapter.outbound.client
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.profile.application.exception.UpstreamPermanentRejectionException
-import it.uni.monstertamer.profile.application.exception.UpstreamScopeInsufficientException
 import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavailableException
 import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -46,7 +46,6 @@ class RestGatewaysTest {
         assertEquals(starterOpId, receipt.operationId)
         assertEquals(ownedId, receipt.starters.single().ownedMonsterId)
 
-        // Permanent 422 does not retry
         var permCalls = 0
         val permanentClient = object : CollectionStarterRestClient {
             override fun grantStarters(
@@ -66,7 +65,6 @@ class RestGatewaysTest {
         assertEquals(422, permEx.statusCode)
         assertEquals("UNKNOWN_SPECIES", permEx.code)
 
-        // OIDC failure fails fast without retry
         var oidcCalls = 0
         val oidcFailClient = object : CollectionStarterRestClient {
             override fun grantStarters(
@@ -86,44 +84,116 @@ class RestGatewaysTest {
     }
 
     @Test
-    fun `economy wallet gateway retries once on transport error maps 403 scope and rejects malformed payload`() {
+    fun `economy wallet gateway sends idempotent init command retries transport errors and handles conflicts`() {
         var calls = 0
+        val walletOpId = UUID.randomUUID()
         val retryClient = object : EconomyWalletRestClient {
-            override fun getWallet(correlationId: String?): Response {
+            override fun initializeWallet(
+                idempotencyKey: String,
+                correlationId: String?,
+                request: InitializeWalletClientRequest,
+            ): Response {
+                assertEquals(opId.toString(), idempotencyKey)
+                assertEquals(playerId.toString(), request.playerId)
                 calls++
                 if (calls == 1) {
                     throw ProcessingException("read timed out")
                 }
-                return Response.ok("""{"balanceCoins":250}""", MediaType.APPLICATION_JSON).build()
+                return Response.status(201)
+                    .type(MediaType.APPLICATION_JSON)
+                    .entity("""{"operationId":"$walletOpId","playerId":"$playerId","balanceCoins":0}""")
+                    .build()
             }
         }
-        val receipt = RestEconomyWalletGateway(retryClient, objectMapper).verifyWallet(playerId)
+        val receipt = RestEconomyWalletGateway(retryClient, objectMapper).initializeWallet(opId, playerId)
         assertEquals(2, calls)
-        assertEquals(250L, receipt.balanceCoins)
+        assertEquals(walletOpId, receipt.operationId)
+        assertEquals(0L, receipt.balanceCoins)
 
-        // 403 INSUFFICIENT_SCOPE fails fast with UpstreamScopeInsufficientException
-        var scopeCalls = 0
-        val scopeClient = object : EconomyWalletRestClient {
-            override fun getWallet(correlationId: String?): Response {
-                scopeCalls++
-                return Response.status(403).type(MediaType.APPLICATION_JSON)
-                    .entity("""{"code":"INSUFFICIENT_SCOPE"}""").build()
+        // 409 IDEMPOTENCY_KEY_REUSED fails fast without retrying
+        var conflictCalls = 0
+        val conflictClient = object : EconomyWalletRestClient {
+            override fun initializeWallet(
+                idempotencyKey: String,
+                correlationId: String?,
+                request: InitializeWalletClientRequest,
+            ): Response {
+                conflictCalls++
+                return Response.status(409).type(MediaType.APPLICATION_JSON)
+                    .entity("""{"code":"IDEMPOTENCY_KEY_REUSED","detail":"Key reused"}""").build()
             }
         }
-        val scopeEx = assertThrows(UpstreamScopeInsufficientException::class.java) {
-            RestEconomyWalletGateway(scopeClient, objectMapper).verifyWallet(playerId)
+        val conflictEx = assertThrows(UpstreamPermanentRejectionException::class.java) {
+            RestEconomyWalletGateway(conflictClient, objectMapper).initializeWallet(opId, playerId)
         }
-        assertEquals(1, scopeCalls)
-        assertEquals("game:read", scopeEx.requiredScope)
+        assertEquals(1, conflictCalls)
+        assertEquals("IDEMPOTENCY_KEY_REUSED", conflictEx.code)
 
         // Negative balance rejected as ECONOMY_UNAVAILABLE
         val badBalanceClient = object : EconomyWalletRestClient {
-            override fun getWallet(correlationId: String?): Response =
-                Response.ok("""{"balanceCoins":-5}""", MediaType.APPLICATION_JSON).build()
+            override fun initializeWallet(
+                idempotencyKey: String,
+                correlationId: String?,
+                request: InitializeWalletClientRequest,
+            ): Response = Response.status(201)
+                .type(MediaType.APPLICATION_JSON)
+                .entity("""{"operationId":"$walletOpId","playerId":"$playerId","balanceCoins":-5}""")
+                .build()
         }
         val badEx = assertThrows(UpstreamServiceUnavailableException::class.java) {
-            RestEconomyWalletGateway(badBalanceClient, objectMapper).verifyWallet(playerId)
+            RestEconomyWalletGateway(badBalanceClient, objectMapper).initializeWallet(opId, playerId)
         }
         assertEquals("ECONOMY_UNAVAILABLE", badEx.code)
+    }
+
+    @Test
+    fun `iam account gateway searches parses totalCount maps 404 to null and retries transient failures`() {
+        val targetId = UUID.randomUUID()
+        val callerId = UUID.randomUUID()
+        var searchCalls = 0
+        val client = object : IamAccountRestClient {
+            override fun searchAccounts(
+                query: String,
+                excludeAccountId: String,
+                limit: Int,
+                correlationId: String?,
+            ): Response {
+                searchCalls++
+                return if (searchCalls == 1) {
+                    Response.status(503).type(MediaType.APPLICATION_JSON).entity("""{"code":"INTERNAL_ERROR"}""").build()
+                } else {
+                    Response.ok(
+                        """{"accounts":[{"id":"$targetId","username":"ash_ketchum"}],"totalCount":7}""",
+                        MediaType.APPLICATION_JSON,
+                    ).build()
+                }
+            }
+
+            override fun getAccount(accountId: String, correlationId: String?): Response =
+                if (accountId == targetId.toString()) {
+                    Response.ok("""{"id":"$targetId","username":"ash_ketchum"}""", MediaType.APPLICATION_JSON).build()
+                } else {
+                    Response.status(404).type(MediaType.APPLICATION_JSON)
+                        .entity("""{"code":"ACCOUNT_NOT_FOUND"}""").build()
+                }
+
+            override fun lookupAccounts(
+                correlationId: String?,
+                request: BatchAccountLookupClientRequest,
+            ): Response = Response.ok(
+                """{"accounts":[{"id":"$targetId","username":"ash_ketchum"}]}""",
+                MediaType.APPLICATION_JSON,
+            ).build()
+        }
+
+        val gateway = RestIamAccountGateway(client, objectMapper)
+        val search = gateway.searchAccountsByUsername("ash", callerId, 1)
+        assertEquals(2, searchCalls)
+        assertEquals(7L, search.totalCount)
+        assertEquals("ash_ketchum", search.accounts.single().username)
+
+        assertEquals("ash_ketchum", gateway.findAccountById(targetId)?.username)
+        assertNull(gateway.findAccountById(UUID.randomUUID()))
+        assertEquals("ash_ketchum", gateway.findAccountsByIds(setOf(targetId))[targetId]?.username)
     }
 }

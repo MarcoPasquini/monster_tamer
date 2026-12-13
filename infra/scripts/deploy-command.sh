@@ -52,6 +52,10 @@ case "$action" in
             profile-truststore-password
             player-profile-client-secret
             player-profile-client-secret-hash
+            player-profile-economy-client-secret
+            player-profile-economy-client-secret-hash
+            player-profile-iam-client-secret
+            player-profile-iam-client-secret-hash
             catalog-db-password
             catalog-tls-keystore.p12
             catalog-tls-keystore-password

@@ -33,8 +33,8 @@ Preparation includes collection/team management, immediate healing and level-upg
 
 The detailed backlog divides work into essential/first-delivery, second-iteration/final, and optional features. Priority labels do not authorize implementing unrelated stories in the same change.
 
-- The architecture covers US-01 through US-27, including US-05b and US-13b, plus US-30.
-- US-28 friend management is optional and has acceptance criteria in the detailed backlog. If older architecture prose says those criteria are absent, treat it as stale when working on friendship.
+- The architecture covers US-01 through US-28, including US-05b and US-13b, plus US-30.
+- US-28 friend management is implemented in Player Profile (IAM username discovery with exact `totalCount`, brand-new account invites, idempotent recipient acceptance, decline/cancel/remove, and participant ownership enforcement).
 - US-29 friend challenges remains outside the current architecture. Do not add matchmaking, WebSockets or a friend-challenge service without an explicit requirement and design.
 - Google/Facebook sign-on and account linking are planned IAM work, not available endpoints.
 - No inventory/shop experience is required: purchases apply immediately from the owned-monster context.

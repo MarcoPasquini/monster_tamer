@@ -73,6 +73,7 @@ services:
       IAM_SIGNING_KEY_LOCATION: /run/secrets/iam_signing_key
       IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
+      IAM_INTERNAL_AUDIENCE: iam-internal
       IAM_OAUTH_CLIENT_ID: monster-tamer-web
       IAM_OAUTH_REDIRECT_URIS: ${IAM_OAUTH_REDIRECT_URIS:-http://localhost:3000/auth/callback}
       IAM_OAUTH_SCOPES: game:read,game:write
@@ -89,6 +90,8 @@ services:
       - source: economy_service_client_secret_hash
         target: economy_service_client_secret_hash
       - player_profile_client_secret_hash
+      - player_profile_economy_client_secret_hash
+      - player_profile_iam_client_secret_hash
       - source: iam_tls_keystore
         target: tls_keystore.p12
       - source: iam_tls_keystore_password
@@ -131,6 +134,10 @@ services:
       IAM_JWT_AUDIENCE: monster-tamer-api
       PROFILE_COLLECTION_CLIENT_ID: player-profile
       PROFILE_COLLECTION_CLIENT_SCOPES: collection:write
+      PROFILE_ECONOMY_CLIENT_ID: player-profile-economy
+      PROFILE_ECONOMY_CLIENT_SCOPES: economy:write
+      PROFILE_IAM_CLIENT_ID: player-profile-iam
+      PROFILE_IAM_CLIENT_SCOPES: iam:read
       COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
       ECONOMY_PROGRESSION_URL: ${ECONOMY_PROGRESSION_URL:-https://economy-progression:8443}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
@@ -140,6 +147,8 @@ services:
         target: db_password
       - source: player_profile_client_secret
         target: oidc_client_secret
+      - player_profile_economy_client_secret
+      - player_profile_iam_client_secret
       - source: profile_tls_keystore
         target: tls_keystore.p12
       - source: profile_tls_keystore_password
@@ -341,6 +350,7 @@ services:
       IAM_JWKS_URL: https://iam:8443/.well-known/jwks.json
       IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-https://localhost:8443}
       IAM_JWT_AUDIENCE: monster-tamer-api
+      ECONOMY_INTERNAL_AUDIENCE: economy-progression-internal
       ECONOMY_GAME_TIMEZONE: ${ECONOMY_GAME_TIMEZONE:-UTC}
       ECONOMY_HEALING_RULES_VERSION: ${ECONOMY_HEALING_RULES_VERSION:-1}
       ECONOMY_HEALING_BASE_PRICE_COINS: ${ECONOMY_HEALING_BASE_PRICE_COINS:-100}
@@ -602,6 +612,14 @@ secrets:
     file: .local/secrets/player-profile-client-secret
   player_profile_client_secret_hash:
     file: .local/secrets/player-profile-client-secret-hash
+  player_profile_economy_client_secret:
+    file: .local/secrets/player-profile-economy-client-secret
+  player_profile_economy_client_secret_hash:
+    file: .local/secrets/player-profile-economy-client-secret-hash
+  player_profile_iam_client_secret:
+    file: .local/secrets/player-profile-iam-client-secret
+  player_profile_iam_client_secret_hash:
+    file: .local/secrets/player-profile-iam-client-secret-hash
   catalog_db_password:
     file: .local/secrets/catalog-db-password
   economy_db_password:

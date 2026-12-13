@@ -31,7 +31,7 @@ Test username normalization and local account validation where these are impleme
 
 ### Player Profile
 
-Test valid display-name/avatar/faction changes and initialization state transitions. Friendship lifecycle tests wait for US-28 acceptance criteria rather than encoding assumptions.
+Test valid display-name/avatar/faction changes, deferred initialization profile updates, fencing-token/lease transitions, scheduled recovery backoff, and US-28 friendship lifecycle rules (IAM username search with exact `totalCount`, newly registered account invitations, idempotent recipient acceptance, decline/cancel/remove, and participant ownership rejections).
 
 ### Monster Catalog
 

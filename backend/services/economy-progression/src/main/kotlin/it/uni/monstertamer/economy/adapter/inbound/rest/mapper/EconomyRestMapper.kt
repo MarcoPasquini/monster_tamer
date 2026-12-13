@@ -3,6 +3,7 @@ package it.uni.monstertamer.economy.adapter.inbound.rest.mapper
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.ClaimDailyBonusResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.DailyBonusStatusResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.HealPurchaseResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.InitializeWalletResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.LevelUpgradePurchaseResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.LevelUpgradeQuoteResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.PotionOptionResponse
@@ -13,10 +14,17 @@ import it.uni.monstertamer.economy.application.result.HealPurchaseResult
 import it.uni.monstertamer.economy.application.result.LevelUpgradePurchaseResult
 import it.uni.monstertamer.economy.application.result.LevelUpgradeQuoteResult
 import it.uni.monstertamer.economy.application.result.PotionOptionResult
+import it.uni.monstertamer.economy.application.result.WalletInitializationResult
 import it.uni.monstertamer.economy.application.result.WalletResult
 
 object EconomyRestMapper {
     fun toResponse(result: WalletResult): WalletResponse = WalletResponse(
+        balanceCoins = result.balanceCoins,
+    )
+
+    fun toResponse(result: WalletInitializationResult): InitializeWalletResponse = InitializeWalletResponse(
+        operationId = result.operationId,
+        playerId = result.playerId,
         balanceCoins = result.balanceCoins,
     )
 

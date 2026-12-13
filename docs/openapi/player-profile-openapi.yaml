@@ -152,6 +152,7 @@ components:
       - starterSpeciesIds
       - starterOperationId
       - grantedStarters
+      - walletOperationId
       - walletBalanceCoins
       - attemptCount
       - failureCode
@@ -182,6 +183,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GrantedStarterResponse"
+        walletOperationId:
+          type:
+          - string
+          - "null"
         walletBalanceCoins:
           type:
           - integer
@@ -228,24 +233,28 @@ components:
           - "null"
           maxLength: 32
           minLength: 3
-          description: Optional initial display name (3-32 characters).
+          description: Optional initial display name (3-32 characters). Applied atomically
+            only when initialization completes.
         avatarId:
           type:
           - string
           - "null"
-          description: Optional initial avatar UUID.
+          description: Optional initial avatar UUID. Applied atomically only when
+            initialization completes.
           format: uuid
         factionId:
           type:
           - string
           - "null"
-          description: Optional initial faction UUID.
+          description: Optional initial faction UUID. Applied atomically only when
+            initialization completes.
           format: uuid
         timezone:
           type:
           - string
           - "null"
-          description: Optional IANA timezone preference (defaults to UTC).
+          description: Optional IANA timezone preference (defaults to UTC). Applied
+            atomically only when initialization completes.
     InitializeGameResponse:
       type: object
       required:
@@ -255,6 +264,7 @@ components:
       - profile
       - starterOperationId
       - grantedStarters
+      - walletOperationId
       - walletBalanceCoins
       - completedAt
       properties:
@@ -272,6 +282,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GrantedStarterResponse"
+        walletOperationId:
+          type:
+          - string
+          - "null"
         walletBalanceCoins:
           type: integer
           format: int64
@@ -362,7 +376,7 @@ components:
             $ref: "#/components/schemas/PlayerSearchItemResponse"
         totalCount:
           type: integer
-          format: int32
+          format: int64
     ProblemDetails:
       type: object
       required:
@@ -399,12 +413,17 @@ components:
       type: object
       required:
       - playerId
+      - username
       - displayName
       - avatar
       - faction
       properties:
         playerId:
           type: string
+        username:
+          type:
+          - string
+          - "null"
         displayName:
           type:
           - string
@@ -431,14 +450,6 @@ components:
     UpdateMyProfileRequest:
       type: object
       properties:
-        displayNamePresent:
-          type: boolean
-        avatarIdPresent:
-          type: boolean
-        factionIdPresent:
-          type: boolean
-        timezonePresent:
-          type: boolean
         displayName:
           type: string
           maxLength: 32
@@ -513,8 +524,9 @@ paths:
   /api/v1/friends/requests:
     post:
       summary: Send a friend request
-      description: Creates a pending friend request from the authenticated player
-        to another existing player (US-28 Cases 2 & 7).
+      description: "Creates a pending friend request from the authenticated player\
+        \ to any active registered player account, including newly registered IAM\
+        \ accounts without a customized profile yet (US-28 Cases 2 & 7)."
       tags:
       - Friends
       requestBody:
@@ -563,6 +575,12 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
           description: Player attempted to friend themselves (CANNOT_FRIEND_SELF)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: IAM account verification temporarily unavailable (IAM_UNAVAILABLE)
           content:
             application/problem+json:
               schema:
@@ -668,8 +686,10 @@ paths:
   /api/v1/friends/requests/{friendshipId}/accept:
     post:
       summary: Accept a received friend request
-      description: Transitions a PENDING friend request to ACCEPTED. Only the addressee
-        may accept (US-28 Cases 3 & 8).
+      description: Idempotently transitions a PENDING friend request to ACCEPTED using
+        friendshipId as natural operation key. Only the addressee may accept; repeating
+        the call as the addressee after acceptance returns 200 OK with the existing
+        accepted friendship (US-28 Cases 3 & 8).
       tags:
       - Friends
       parameters:
@@ -680,7 +700,7 @@ paths:
           type: string
       responses:
         "200":
-          description: Friend request accepted
+          description: Friend request accepted (or already accepted by this recipient)
           content:
             application/json:
               schema:
@@ -706,12 +726,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "404":
           description: Friend request not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "409":
-          description: Friend request was already accepted (FRIEND_REQUEST_ALREADY_ACCEPTED)
           content:
             application/problem+json:
               schema:
@@ -965,9 +979,10 @@ paths:
     post:
       summary: Initialize first-time gameplay for the authenticated player
       description: Durably and idempotently orchestrates starter granting via Collection
-        & Team (client_credentials) and wallet verification via Economy & Progression
-        (user token propagation). Supports forward recovery on retries with the same
-        Idempotency-Key.
+        & Team (client_credentials) and wallet initialization via Economy & Progression
+        (client_credentials). Optional profile changes are applied atomically only
+        on completion. Supports both client retries with the same Idempotency-Key
+        and scheduled background recovery.
       tags:
       - Player Profile
       parameters:
@@ -1066,10 +1081,12 @@ paths:
       - bearerAuth: []
   /api/v1/players/search:
     get:
-      summary: Search players by display name
-      description: Searches existing players with configured display names using case-insensitive
-        literal substring matching (US-28 Case 1). Excludes the authenticated player
-        and returns only non-sensitive public profile fields.
+      summary: Search players by IAM username
+      description: "Searches active registered IAM accounts by username using case-insensitive\
+        \ literal substring matching (US-28 Case 1) and enriches results with public\
+        \ profile fields and relationship status. Includes newly registered players\
+        \ without a customized profile, excludes the authenticated player, and reports\
+        \ the full totalCount matching the query."
       tags:
       - Player Profile
       parameters:
@@ -1109,6 +1126,12 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "403":
           description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: IAM account search temporarily unavailable (IAM_UNAVAILABLE)
           content:
             application/problem+json:
               schema:

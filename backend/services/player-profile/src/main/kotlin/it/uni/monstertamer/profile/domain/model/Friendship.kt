@@ -93,10 +93,7 @@ data class Friendship(
             throw DomainOwnershipException("Only the recipient of a friend request can accept it")
         }
         if (status == FriendshipStatus.ACCEPTED) {
-            throw DomainConflictException(
-                code = "FRIEND_REQUEST_ALREADY_ACCEPTED",
-                message = "This friend request has already been accepted",
-            )
+            return this
         }
         return copy(
             status = FriendshipStatus.ACCEPTED,

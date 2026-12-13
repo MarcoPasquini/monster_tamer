@@ -17,8 +17,17 @@ import it.uni.monstertamer.profile.domain.model.GameInitialization
 import it.uni.monstertamer.profile.domain.model.GrantedStarterSnapshot
 import it.uni.monstertamer.profile.domain.model.PlayerProfile
 import it.uni.monstertamer.profile.domain.model.PlayerTimezone
+import it.uni.monstertamer.profile.domain.model.RequestedProfilePatch
 import jakarta.enterprise.context.ApplicationScoped
 import java.util.UUID
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class PersistedRequestedProfileDto(
+    val displayName: String? = null,
+    val avatarId: String? = null,
+    val factionId: String? = null,
+    val timezone: String? = null,
+)
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class PersistedStarterSnapshotDto(
@@ -101,18 +110,31 @@ class ProfilePersistenceMapper(
                 )
             }
         }.orEmpty()
+        val requestedProfile = entity.requestedProfileJson?.let { raw ->
+            val dto = objectMapper.readValue(raw, PersistedRequestedProfileDto::class.java)
+            RequestedProfilePatch(
+                displayName = dto.displayName?.let(DisplayName::reconstitute),
+                avatarId = dto.avatarId?.let(UUID::fromString),
+                factionId = dto.factionId?.let(UUID::fromString),
+                timezone = dto.timezone?.let { PlayerTimezone.parse(it, "timezone") },
+            ).takeIf(RequestedProfilePatch::hasUpdates)
+        }
         return GameInitialization(
             id = entity.id,
             playerId = entity.playerId,
             idempotencyKey = entity.idempotencyKey,
             requestFingerprint = entity.requestFingerprint,
             starterSpeciesIds = starterSpeciesIds,
+            requestedProfile = requestedProfile,
             status = entity.status,
             starterOperationId = entity.starterOperationId,
             grantedStarters = grantedStarters,
+            walletOperationId = entity.walletOperationId,
             walletBalanceCoins = entity.walletBalanceCoins,
             attemptCount = entity.attemptCount,
+            leaseToken = entity.leaseToken,
             leaseUntil = entity.leaseUntil,
+            nextAttemptAt = entity.nextAttemptAt,
             failureCode = entity.failureCode,
             failureReason = entity.failureReason,
             createdAt = entity.createdAt,
@@ -130,6 +152,18 @@ class ProfilePersistenceMapper(
         entity.idempotencyKey = domain.idempotencyKey
         entity.requestFingerprint = domain.requestFingerprint
         entity.starterSpeciesIdsJson = objectMapper.writeValueAsString(domain.starterSpeciesIds.map(UUID::toString))
+        entity.requestedProfileJson = domain.requestedProfile
+            ?.takeIf(RequestedProfilePatch::hasUpdates)
+            ?.let { patch ->
+                objectMapper.writeValueAsString(
+                    PersistedRequestedProfileDto(
+                        displayName = patch.displayName?.value,
+                        avatarId = patch.avatarId?.toString(),
+                        factionId = patch.factionId?.toString(),
+                        timezone = patch.timezone?.zoneId,
+                    ),
+                )
+            }
         entity.status = domain.status
         entity.starterOperationId = domain.starterOperationId
         entity.starterResultJson = if (domain.grantedStarters.isEmpty()) {
@@ -150,9 +184,12 @@ class ProfilePersistenceMapper(
                 },
             )
         }
+        entity.walletOperationId = domain.walletOperationId
         entity.walletBalanceCoins = domain.walletBalanceCoins
         entity.attemptCount = domain.attemptCount
+        entity.leaseToken = domain.leaseToken
         entity.leaseUntil = domain.leaseUntil
+        entity.nextAttemptAt = domain.nextAttemptAt
         entity.failureCode = domain.failureCode
         entity.failureReason = domain.failureReason
         entity.createdAt = domain.createdAt

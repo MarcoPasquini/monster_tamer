@@ -25,6 +25,7 @@ data class PlayerProfileResult(
 
 data class PublicPlayerSummary(
     val playerId: UUID,
+    val username: String?,
     val displayName: String?,
     val avatar: AvatarOption?,
     val faction: FactionOption?,
@@ -39,7 +40,7 @@ data class PlayerSearchItemResult(
 data class PlayerSearchResult(
     val query: String,
     val players: List<PlayerSearchItemResult>,
-    val totalCount: Int,
+    val totalCount: Long,
 )
 
 data class InitializationStatusResult(
@@ -50,6 +51,7 @@ data class InitializationStatusResult(
     val starterSpeciesIds: List<UUID>,
     val starterOperationId: UUID?,
     val grantedStarters: List<GrantedStarterSnapshot>,
+    val walletOperationId: UUID?,
     val walletBalanceCoins: Long?,
     val attemptCount: Int,
     val failureCode: String?,
@@ -66,6 +68,7 @@ data class InitializeGameResult(
     val profile: PlayerProfileResult,
     val starterOperationId: UUID,
     val grantedStarters: List<GrantedStarterSnapshot>,
+    val walletOperationId: UUID?,
     val walletBalanceCoins: Long,
     val completedAt: Instant,
 )

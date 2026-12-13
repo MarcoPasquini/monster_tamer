@@ -21,6 +21,9 @@ import it.uni.monstertamer.profile.domain.model.PlayerProfile
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
+import jakarta.transaction.Transactional
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.UUID
 
 @ApplicationScoped
@@ -109,44 +112,6 @@ class JpaPlayerProfileRepository(
         entityManager.flush()
         return mapper.toDomain(saved)
     }
-
-    override fun searchByDisplayName(
-        normalizedQuery: String,
-        excludePlayerId: UUID,
-        limit: Int,
-    ): List<PlayerProfile> {
-        val escaped = escapeLikePattern(normalizedQuery)
-        return entityManager.createQuery(
-            """
-                SELECT p
-                FROM PlayerProfileJpaEntity p
-                WHERE p.normalizedDisplayName IS NOT NULL
-                  AND p.playerId <> :excludePlayerId
-                  AND p.normalizedDisplayName LIKE :pattern ESCAPE '\'
-                ORDER BY
-                  CASE WHEN p.normalizedDisplayName = :exact THEN 0
-                       WHEN p.normalizedDisplayName LIKE :prefix ESCAPE '\' THEN 1
-                       ELSE 2 END ASC,
-                  p.normalizedDisplayName ASC,
-                  p.playerId ASC
-            """.trimIndent(),
-            PlayerProfileJpaEntity::class.java,
-        )
-            .setParameter("excludePlayerId", excludePlayerId)
-            .setParameter("pattern", "%$escaped%")
-            .setParameter("exact", normalizedQuery)
-            .setParameter("prefix", "$escaped%")
-            .setMaxResults(limit)
-            .resultList
-            .map(mapper::toDomain)
-    }
-
-    companion object {
-        internal fun escapeLikePattern(input: String): String = input
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
-    }
 }
 
 @ApplicationScoped
@@ -204,6 +169,40 @@ class JpaGameInitializationRepository(
             .resultList
             .firstOrNull()
             ?.let(mapper::toDomain)
+
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    override fun claimNextRecoverable(
+        now: Instant,
+        leaseToken: UUID,
+        leaseUntil: Instant,
+        maxAttempts: Int,
+    ): GameInitialization? {
+        val id = entityManager.createNativeQuery(
+            """
+                SELECT id
+                FROM player_profile.game_initializations
+                WHERE status IN ('PENDING', 'STARTER_GRANTED', 'WALLET_INITIALIZED')
+                  AND attempt_count < :maxAttempts
+                  AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
+                  AND (lease_until IS NULL OR lease_until <= :now)
+                ORDER BY COALESCE(next_attempt_at, created_at) ASC, id ASC
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            """.trimIndent(),
+        )
+            .setParameter("maxAttempts", maxAttempts)
+            .setParameter("now", now.atOffset(ZoneOffset.UTC))
+            .resultList
+            .firstOrNull() as? UUID ?: return null
+
+        val entity = entityManager.find(GameInitializationJpaEntity::class.java, id) ?: return null
+        entity.leaseToken = leaseToken
+        entity.leaseUntil = leaseUntil
+        entity.nextAttemptAt = leaseUntil
+        entity.updatedAt = now
+        entityManager.flush()
+        return mapper.toDomain(entity)
+    }
 
     override fun save(initialization: GameInitialization): GameInitialization {
         val existing = entityManager.find(GameInitializationJpaEntity::class.java, initialization.id)

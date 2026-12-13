@@ -1,5 +1,6 @@
 package it.uni.monstertamer.profile.adapter.inbound.rest.dto
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import it.uni.monstertamer.profile.domain.model.PatchValue
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import java.time.Instant
@@ -7,10 +8,9 @@ import java.time.Instant
 // Request DTOs
 
 class UpdateMyProfileRequest {
-    private var displayNamePresent = false
-    private var avatarIdPresent = false
-    private var factionIdPresent = false
-    private var timezonePresent = false
+    @field:JsonIgnore
+    @field:Schema(hidden = true)
+    private val presentFields = mutableSetOf<String>()
 
     @field:Schema(
         description = "Updated player display name (3-32 characters). Omit to leave unchanged; explicit null is rejected with 400.",
@@ -21,7 +21,7 @@ class UpdateMyProfileRequest {
     var displayName: String? = null
         set(value) {
             field = value
-            displayNamePresent = true
+            presentFields.add(FIELD_DISPLAY_NAME)
         }
 
     @field:Schema(
@@ -32,7 +32,7 @@ class UpdateMyProfileRequest {
     var avatarId: String? = null
         set(value) {
             field = value
-            avatarIdPresent = true
+            presentFields.add(FIELD_AVATAR_ID)
         }
 
     @field:Schema(
@@ -43,7 +43,7 @@ class UpdateMyProfileRequest {
     var factionId: String? = null
         set(value) {
             field = value
-            factionIdPresent = true
+            presentFields.add(FIELD_FACTION_ID)
         }
 
     @field:Schema(
@@ -53,7 +53,7 @@ class UpdateMyProfileRequest {
     var timezone: String? = null
         set(value) {
             field = value
-            timezonePresent = true
+            presentFields.add(FIELD_TIMEZONE)
         }
 
     @field:Schema(
@@ -63,16 +63,23 @@ class UpdateMyProfileRequest {
     var expectedVersion: Long? = null
 
     fun displayNamePatch(): PatchValue<String?> =
-        if (displayNamePresent) PatchValue.Present(displayName) else PatchValue.Absent
+        if (FIELD_DISPLAY_NAME in presentFields) PatchValue.Present(displayName) else PatchValue.Absent
 
     fun avatarIdPatch(): PatchValue<String?> =
-        if (avatarIdPresent) PatchValue.Present(avatarId) else PatchValue.Absent
+        if (FIELD_AVATAR_ID in presentFields) PatchValue.Present(avatarId) else PatchValue.Absent
 
     fun factionIdPatch(): PatchValue<String?> =
-        if (factionIdPresent) PatchValue.Present(factionId) else PatchValue.Absent
+        if (FIELD_FACTION_ID in presentFields) PatchValue.Present(factionId) else PatchValue.Absent
 
     fun timezonePatch(): PatchValue<String?> =
-        if (timezonePresent) PatchValue.Present(timezone) else PatchValue.Absent
+        if (FIELD_TIMEZONE in presentFields) PatchValue.Present(timezone) else PatchValue.Absent
+
+    companion object {
+        private const val FIELD_DISPLAY_NAME = "displayName"
+        private const val FIELD_AVATAR_ID = "avatarId"
+        private const val FIELD_FACTION_ID = "factionId"
+        private const val FIELD_TIMEZONE = "timezone"
+    }
 }
 
 class InitializeGameRequest {
@@ -83,26 +90,26 @@ class InitializeGameRequest {
     var starterSpeciesIds: List<String>? = null
 
     @field:Schema(
-        description = "Optional initial display name (3-32 characters).",
+        description = "Optional initial display name (3-32 characters). Applied atomically only when initialization completes.",
         minLength = 3,
         maxLength = 32,
     )
     var displayName: String? = null
 
     @field:Schema(
-        description = "Optional initial avatar UUID.",
+        description = "Optional initial avatar UUID. Applied atomically only when initialization completes.",
         format = "uuid",
     )
     var avatarId: String? = null
 
     @field:Schema(
-        description = "Optional initial faction UUID.",
+        description = "Optional initial faction UUID. Applied atomically only when initialization completes.",
         format = "uuid",
     )
     var factionId: String? = null
 
     @field:Schema(
-        description = "Optional IANA timezone preference (defaults to UTC).",
+        description = "Optional IANA timezone preference (defaults to UTC). Applied atomically only when initialization completes.",
     )
     var timezone: String? = null
 }
@@ -157,6 +164,7 @@ data class PlayerProfileResponse(
 
 data class PublicPlayerSummaryResponse(
     val playerId: String,
+    val username: String?,
     val displayName: String?,
     val avatar: AvatarOptionResponse?,
     val faction: FactionOptionResponse?,
@@ -171,7 +179,7 @@ data class PlayerSearchItemResponse(
 data class PlayerSearchResponse(
     val query: String,
     val players: List<PlayerSearchItemResponse>,
-    val totalCount: Int,
+    val totalCount: Long,
 )
 
 data class GrantedStarterResponse(
@@ -193,6 +201,7 @@ data class InitializationStatusResponse(
     val starterSpeciesIds: List<String>,
     val starterOperationId: String?,
     val grantedStarters: List<GrantedStarterResponse>,
+    val walletOperationId: String?,
     val walletBalanceCoins: Long?,
     val attemptCount: Int,
     val failureCode: String?,
@@ -209,6 +218,7 @@ data class InitializeGameResponse(
     val profile: PlayerProfileResponse,
     val starterOperationId: String,
     val grantedStarters: List<GrantedStarterResponse>,
+    val walletOperationId: String?,
     val walletBalanceCoins: Long,
     val completedAt: Instant,
 )

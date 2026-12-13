@@ -3,7 +3,6 @@ package it.uni.monstertamer.profile.application.usecase
 import it.uni.monstertamer.profile.application.command.InitializeGameCommand
 import it.uni.monstertamer.profile.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.profile.application.exception.UpstreamPermanentRejectionException
-import it.uni.monstertamer.profile.application.exception.UpstreamScopeInsufficientException
 import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavailableException
 import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.ClockPort
@@ -25,9 +24,12 @@ import it.uni.monstertamer.profile.domain.model.InitializationStatus
 import it.uni.monstertamer.profile.domain.model.PatchValue
 import it.uni.monstertamer.profile.domain.model.PlayerProfile
 import it.uni.monstertamer.profile.domain.model.PlayerTimezone
+import it.uni.monstertamer.profile.domain.model.RequestedProfilePatch
 import jakarta.enterprise.context.ApplicationScoped
+import org.jboss.logging.Logger
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.time.Instant
 import java.util.UUID
 
 @ApplicationScoped
@@ -53,17 +55,52 @@ class InitializeGameUseCase(
             return initialStep.result
         }
 
-        var operation = (initialStep as PreparedStep.Active).operation
+        val active = initialStep as PreparedStep.Active
+        return advanceClaimedOperation(active.operation, active.leaseToken)
+    }
 
-        if (operation.status == InitializationStatus.PENDING) {
-            operation = executeStarterGrantStep(operation)
+    fun advanceClaimedOperation(
+        initialOperation: GameInitialization,
+        initialLeaseToken: UUID,
+    ): InitializeGameResult {
+        var operation = initialOperation
+        var leaseToken = initialLeaseToken
+
+        while (operation.status.isInProgress) {
+            when (operation.status) {
+                InitializationStatus.PENDING -> {
+                    when (val outcome = executeStarterGrantStep(operation, leaseToken)) {
+                        is StepOutcome.Completed -> return outcome.result
+                        is StepOutcome.Advanced -> {
+                            operation = outcome.operation
+                            leaseToken = outcome.leaseToken
+                        }
+                    }
+                }
+                InitializationStatus.STARTER_GRANTED -> {
+                    when (val outcome = executeWalletInitializationStep(operation, leaseToken)) {
+                        is StepOutcome.Completed -> return outcome.result
+                        is StepOutcome.Advanced -> {
+                            operation = outcome.operation
+                            leaseToken = outcome.leaseToken
+                        }
+                    }
+                }
+                InitializationStatus.WALLET_INITIALIZED -> {
+                    return completeInitialization(operation, leaseToken)
+                }
+                InitializationStatus.COMPLETED,
+                InitializationStatus.FAILED,
+                -> break
+            }
         }
 
-        if (operation.status == InitializationStatus.STARTER_GRANTED) {
-            operation = executeWalletVerificationStep(operation)
+        if (operation.status == InitializationStatus.COMPLETED) {
+            return transactionRunner.inNewTransaction {
+                buildCompletedReplay(operation)
+            }
         }
-
-        return completeInitialization(operation)
+        throw permanentFailureException(operation)
     }
 
     private fun validateCommand(command: InitializeGameCommand): ValidatedInitCommand {
@@ -119,6 +156,7 @@ class InitializeGameUseCase(
     ): PreparedStep = transactionRunner.inNewTransaction {
         playerLockPort.acquirePlayerLock(command.playerId)
         val now = clockPort.now()
+        val leaseToken = UUID.randomUUID()
         val leaseUntil = now.plus(policySettings.initializationLeaseDuration())
 
         val existingProfile = playerProfileRepository.findByPlayerIdForUpdate(command.playerId)
@@ -133,7 +171,7 @@ class InitializeGameUseCase(
                     "Idempotency-Key '${command.idempotencyKey}' was already used with a different initialization request",
                 )
             }
-            return@inNewTransaction handleExistingByKey(existingByKey, existingProfile, leaseUntil, now)
+            return@inNewTransaction handleExistingByKey(existingByKey, existingProfile, leaseToken, leaseUntil, now)
         }
 
         if (existingProfile?.initialized == true) {
@@ -157,23 +195,25 @@ class InitializeGameUseCase(
                     message = "An initialization operation with different parameters is already in progress",
                 )
             }
-            val claimed = existingActive.claimLease(leaseUntil, now)
-            return@inNewTransaction PreparedStep.Active(gameInitializationRepository.save(claimed))
+            val claimed = existingActive.claimLease(leaseToken, leaseUntil, now)
+            return@inNewTransaction PreparedStep.Active(gameInitializationRepository.save(claimed), leaseToken)
         }
 
-        val baseProfile = existingProfile ?: PlayerProfile.createNew(command.playerId, now)
-        val profileToPersist = if (command.hasProfileUpdates()) {
-            baseProfile.update(
-                displayNamePatch = command.displayName?.let { PatchValue.Present(it) } ?: PatchValue.Absent,
-                avatarIdPatch = command.avatarId?.let { PatchValue.Present(it) } ?: PatchValue.Absent,
-                factionIdPatch = command.factionId?.let { PatchValue.Present(it) } ?: PatchValue.Absent,
-                timezonePatch = command.timezone?.let { PatchValue.Present(it) } ?: PatchValue.Absent,
-                now = now,
+        if (command.factionId != null &&
+            existingProfile?.factionId != null &&
+            existingProfile.factionId != command.factionId
+        ) {
+            throw DomainConflictException(
+                code = "FACTION_ALREADY_SELECTED",
+                message = "Faction has already been selected and cannot be changed",
             )
-        } else {
-            baseProfile
         }
-        playerProfileRepository.save(profileToPersist)
+
+        // Persist only the minimal profile anchor for FK integrity; optional profile fields
+        // are stored on the durable operation and applied atomically only on completion.
+        if (existingProfile == null) {
+            playerProfileRepository.save(PlayerProfile.createNew(command.playerId, now))
+        }
 
         val created = GameInitialization.start(
             id = UUID.randomUUID(),
@@ -181,41 +221,39 @@ class InitializeGameUseCase(
             idempotencyKey = command.idempotencyKey,
             requestFingerprint = fingerprint,
             starterSpeciesIds = command.starterSpeciesIds,
+            requestedProfile = command.toRequestedProfilePatch(),
+            leaseToken = leaseToken,
             leaseUntil = leaseUntil,
             now = now,
         )
-        PreparedStep.Active(gameInitializationRepository.save(created))
+        PreparedStep.Active(gameInitializationRepository.save(created), leaseToken)
     }
 
     private fun handleExistingByKey(
         existing: GameInitialization,
         profile: PlayerProfile?,
-        leaseUntil: java.time.Instant,
-        now: java.time.Instant,
+        leaseToken: UUID,
+        leaseUntil: Instant,
+        now: Instant,
     ): PreparedStep = when (existing.status) {
         InitializationStatus.COMPLETED -> {
             val profileResult = assembler.toProfileResult(existing.playerId, profile, existing)
             PreparedStep.CompletedReplay(toInitializeResult(existing, profileResult, replayed = true))
         }
-        InitializationStatus.FAILED -> {
-            val code = existing.failureCode ?: "INITIALIZATION_FAILED"
-            val reason = existing.failureReason ?: "Game initialization permanently failed"
-            throw UpstreamPermanentRejectionException(
-                statusCode = statusCodeForFailure(code),
-                code = code,
-                message = reason,
-            )
-        }
+        InitializationStatus.FAILED -> throw permanentFailureException(existing)
         InitializationStatus.PENDING,
         InitializationStatus.STARTER_GRANTED,
         InitializationStatus.WALLET_INITIALIZED,
         -> {
-            val claimed = existing.claimLease(leaseUntil, now)
-            PreparedStep.Active(gameInitializationRepository.save(claimed))
+            val claimed = existing.claimLease(leaseToken, leaseUntil, now)
+            PreparedStep.Active(gameInitializationRepository.save(claimed), leaseToken)
         }
     }
 
-    private fun executeStarterGrantStep(operation: GameInitialization): GameInitialization {
+    private fun executeStarterGrantStep(
+        operation: GameInitialization,
+        leaseToken: UUID,
+    ): StepOutcome {
         val receipt = try {
             collectionStarterGateway.grantStarters(
                 operationId = operation.id,
@@ -223,10 +261,28 @@ class InitializeGameUseCase(
                 speciesIds = operation.starterSpeciesIds,
             )
         } catch (exception: UpstreamPermanentRejectionException) {
-            recordPermanentFailure(operation.id, operation.playerId, exception.code, exception.message)
+            val completed = recordPermanentFailureIfOwned(
+                operation.id,
+                operation.playerId,
+                leaseToken,
+                exception.code,
+                exception.message,
+            )
+            if (completed != null) {
+                return StepOutcome.Completed(completed)
+            }
             throw exception
         } catch (exception: UpstreamServiceUnavailableException) {
-            recordTransientFailure(operation.id, operation.playerId, exception.code, exception.message)
+            val completed = recordTransientFailureIfOwned(
+                operation.id,
+                operation.playerId,
+                leaseToken,
+                exception.code,
+                exception.message,
+            )
+            if (completed != null) {
+                return StepOutcome.Completed(completed)
+            }
             throw exception
         }
 
@@ -235,24 +291,63 @@ class InitializeGameUseCase(
             val current = reloadOperation(operation.id)
             val now = clockPort.now()
             val leaseUntil = now.plus(policySettings.initializationLeaseDuration())
-            val advanced = current.recordStarterGranted(
-                starterOperationId = receipt.operationId,
-                starters = receipt.starters,
-                newLeaseUntil = leaseUntil,
-                now = now,
-            )
-            gameInitializationRepository.save(advanced)
+
+            when (current.status) {
+                InitializationStatus.COMPLETED -> StepOutcome.Completed(buildCompletedReplay(current))
+                InitializationStatus.FAILED -> throw permanentFailureException(current)
+                InitializationStatus.PENDING -> {
+                    val (ownedOp, effectiveToken) = ensureOwnedOrReclaim(current, leaseToken, leaseUntil, now)
+                    val advanced = ownedOp.recordStarterGranted(
+                        expectedLeaseToken = effectiveToken,
+                        starterOperationId = receipt.operationId,
+                        starters = receipt.starters,
+                        newLeaseUntil = leaseUntil,
+                        now = now,
+                    )
+                    StepOutcome.Advanced(gameInitializationRepository.save(advanced), effectiveToken)
+                }
+                InitializationStatus.STARTER_GRANTED,
+                InitializationStatus.WALLET_INITIALIZED,
+                -> {
+                    val (ownedOp, effectiveToken) = ensureOwnedOrReclaim(current, leaseToken, leaseUntil, now)
+                    StepOutcome.Advanced(gameInitializationRepository.save(ownedOp), effectiveToken)
+                }
+            }
         }
     }
 
-    private fun executeWalletVerificationStep(operation: GameInitialization): GameInitialization {
+    private fun executeWalletInitializationStep(
+        operation: GameInitialization,
+        leaseToken: UUID,
+    ): StepOutcome {
         val receipt = try {
-            economyWalletGateway.verifyWallet(operation.playerId)
-        } catch (exception: UpstreamScopeInsufficientException) {
-            recordTransientFailure(operation.id, operation.playerId, "INSUFFICIENT_SCOPE", exception.message)
+            economyWalletGateway.initializeWallet(
+                operationId = operation.id,
+                playerId = operation.playerId,
+            )
+        } catch (exception: UpstreamPermanentRejectionException) {
+            val completed = recordPermanentFailureIfOwned(
+                operation.id,
+                operation.playerId,
+                leaseToken,
+                exception.code,
+                exception.message,
+            )
+            if (completed != null) {
+                return StepOutcome.Completed(completed)
+            }
             throw exception
         } catch (exception: UpstreamServiceUnavailableException) {
-            recordTransientFailure(operation.id, operation.playerId, exception.code, exception.message)
+            val completed = recordTransientFailureIfOwned(
+                operation.id,
+                operation.playerId,
+                leaseToken,
+                exception.code,
+                exception.message,
+            )
+            if (completed != null) {
+                return StepOutcome.Completed(completed)
+            }
             throw exception
         }
 
@@ -261,48 +356,201 @@ class InitializeGameUseCase(
             val current = reloadOperation(operation.id)
             val now = clockPort.now()
             val leaseUntil = now.plus(policySettings.initializationLeaseDuration())
-            val advanced = current.recordWalletInitialized(
-                walletBalanceCoins = receipt.balanceCoins,
-                newLeaseUntil = leaseUntil,
-                now = now,
+
+            when (current.status) {
+                InitializationStatus.COMPLETED -> StepOutcome.Completed(buildCompletedReplay(current))
+                InitializationStatus.FAILED -> throw permanentFailureException(current)
+                InitializationStatus.STARTER_GRANTED -> {
+                    val (ownedOp, effectiveToken) = ensureOwnedOrReclaim(current, leaseToken, leaseUntil, now)
+                    val advanced = ownedOp.recordWalletInitialized(
+                        expectedLeaseToken = effectiveToken,
+                        walletOperationId = receipt.operationId,
+                        walletBalanceCoins = receipt.balanceCoins,
+                        newLeaseUntil = leaseUntil,
+                        now = now,
+                    )
+                    StepOutcome.Advanced(gameInitializationRepository.save(advanced), effectiveToken)
+                }
+                InitializationStatus.WALLET_INITIALIZED -> {
+                    val (ownedOp, effectiveToken) = ensureOwnedOrReclaim(current, leaseToken, leaseUntil, now)
+                    StepOutcome.Advanced(gameInitializationRepository.save(ownedOp), effectiveToken)
+                }
+                InitializationStatus.PENDING -> throw DomainConflictException(
+                    code = "INITIALIZATION_IN_PROGRESS",
+                    message = "Initialization state changed unexpectedly while advancing",
+                )
+            }
+        }
+    }
+
+    private fun completeInitialization(
+        operation: GameInitialization,
+        leaseToken: UUID,
+    ): InitializeGameResult = transactionRunner.inNewTransaction {
+        playerLockPort.acquirePlayerLock(operation.playerId)
+        val now = clockPort.now()
+        val leaseUntil = now.plus(policySettings.initializationLeaseDuration())
+        val current = reloadOperation(operation.id)
+
+        if (current.status == InitializationStatus.COMPLETED) {
+            return@inNewTransaction buildCompletedReplay(current)
+        }
+        if (current.status == InitializationStatus.FAILED) {
+            throw permanentFailureException(current)
+        }
+
+        val (ownedOp, effectiveToken) = ensureOwnedOrReclaim(current, leaseToken, leaseUntil, now)
+        val existingProfile = playerProfileRepository.findByPlayerIdForUpdate(operation.playerId)
+            ?: PlayerProfile.createNew(operation.playerId, now)
+        val patchedProfile = applyRequestedProfile(existingProfile, ownedOp.requestedProfile, now)
+        val initializedProfile = patchedProfile.markInitialized(now)
+        val completedOp = ownedOp.markCompleted(effectiveToken, now)
+
+        val savedProfile = playerProfileRepository.save(initializedProfile)
+        val savedOp = gameInitializationRepository.save(completedOp)
+        val profileView = assembler.toProfileResult(operation.playerId, savedProfile, savedOp)
+        toInitializeResult(savedOp, profileView, replayed = false)
+    }
+
+    private fun applyRequestedProfile(
+        profile: PlayerProfile,
+        requested: RequestedProfilePatch?,
+        now: Instant,
+    ): PlayerProfile {
+        if (requested == null || !requested.hasUpdates) {
+            return profile
+        }
+        val displayNamePatch = requested.displayName?.let { PatchValue.Present(it) } ?: PatchValue.Absent
+        val avatarIdPatch = requested.avatarId?.let { PatchValue.Present(it) } ?: PatchValue.Absent
+        val factionIdPatch = if (
+            requested.factionId != null &&
+            (profile.factionId == null || profile.factionId == requested.factionId)
+        ) {
+            PatchValue.Present(requested.factionId)
+        } else {
+            PatchValue.Absent
+        }
+        val timezonePatch = requested.timezone?.let { PatchValue.Present(it) } ?: PatchValue.Absent
+        val hasAnyApplicableUpdate = displayNamePatch is PatchValue.Present ||
+            avatarIdPatch is PatchValue.Present ||
+            factionIdPatch is PatchValue.Present ||
+            timezonePatch is PatchValue.Present
+        if (!hasAnyApplicableUpdate) {
+            return profile
+        }
+        return profile.update(
+            displayNamePatch = displayNamePatch,
+            avatarIdPatch = avatarIdPatch,
+            factionIdPatch = factionIdPatch,
+            timezonePatch = timezonePatch,
+            now = now,
+        )
+    }
+
+    private fun ensureOwnedOrReclaim(
+        current: GameInitialization,
+        expectedLeaseToken: UUID,
+        newLeaseUntil: Instant,
+        now: Instant,
+    ): Pair<GameInitialization, UUID> {
+        if (current.isOwnedBy(expectedLeaseToken)) {
+            return current to expectedLeaseToken
+        }
+        if (current.isLeaseActive(now)) {
+            throw DomainConflictException(
+                code = "INITIALIZATION_IN_PROGRESS",
+                message = "Another initialization attempt has taken over this operation",
             )
-            gameInitializationRepository.save(advanced)
         }
+        val freshToken = UUID.randomUUID()
+        val reclaimed = current.claimLease(freshToken, newLeaseUntil, now)
+        return reclaimed to freshToken
     }
 
-    private fun completeInitialization(operation: GameInitialization): InitializeGameResult =
-        transactionRunner.inNewTransaction {
-            playerLockPort.acquirePlayerLock(operation.playerId)
-            val now = clockPort.now()
-            val current = reloadOperation(operation.id)
-            val profile = playerProfileRepository.findByPlayerIdForUpdate(operation.playerId)
-                ?: throw IllegalStateException("Player profile '${operation.playerId}' disappeared during initialization")
-            val completedOp = current.markCompleted(now)
-            val initializedProfile = profile.markInitialized(now)
-            val savedProfile = playerProfileRepository.save(initializedProfile)
-            val savedOp = gameInitializationRepository.save(completedOp)
-            val profileView = assembler.toProfileResult(operation.playerId, savedProfile, savedOp)
-            toInitializeResult(savedOp, profileView, replayed = false)
+    private fun recordTransientFailureIfOwned(
+        operationId: UUID,
+        playerId: UUID,
+        expectedLeaseToken: UUID,
+        code: String,
+        reason: String,
+    ): InitializeGameResult? = transactionRunner.inNewTransaction {
+        playerLockPort.acquirePlayerLock(playerId)
+        val current = gameInitializationRepository.findById(operationId) ?: return@inNewTransaction null
+        if (current.status == InitializationStatus.COMPLETED) {
+            return@inNewTransaction buildCompletedReplay(current)
         }
-
-    private fun recordTransientFailure(operationId: UUID, playerId: UUID, code: String, reason: String) {
-        transactionRunner.inNewTransaction {
-            playerLockPort.acquirePlayerLock(playerId)
-            val current = gameInitializationRepository.findById(operationId) ?: return@inNewTransaction
-            if (current.status.isInProgress) {
-                gameInitializationRepository.save(current.recordTransientFailure(code, reason, clockPort.now()))
-            }
+        if (!current.status.isInProgress || !current.isOwnedBy(expectedLeaseToken)) {
+            return@inNewTransaction null
         }
+        val now = clockPort.now()
+        val nextAttempts = current.attemptCount + 1
+        val maxAttempts = policySettings.initializationRecoveryMaxAttempts()
+        val exhausted = nextAttempts >= maxAttempts
+        val nextAttemptAt = if (exhausted) {
+            LOGGER.errorf(
+                "Game initialization recovery attempts exhausted without assuming remote outcome: operationId=%s playerId=%s attempts=%d code=%s",
+                operationId,
+                playerId,
+                nextAttempts,
+                code,
+            )
+            null
+        } else {
+            val backoffSeconds = computeBackoffSeconds(nextAttempts, operationId)
+            now.plusSeconds(backoffSeconds)
+        }
+        gameInitializationRepository.save(
+            current.recordTransientFailure(
+                expectedLeaseToken = expectedLeaseToken,
+                code = code,
+                reason = reason,
+                nextAttemptAt = nextAttemptAt,
+                now = now,
+            ),
+        )
+        null
     }
 
-    private fun recordPermanentFailure(operationId: UUID, playerId: UUID, code: String, reason: String) {
-        transactionRunner.inNewTransaction {
-            playerLockPort.acquirePlayerLock(playerId)
-            val current = gameInitializationRepository.findById(operationId) ?: return@inNewTransaction
-            if (current.status.isInProgress) {
-                gameInitializationRepository.save(current.markFailed(code, reason, clockPort.now()))
-            }
+    private fun recordPermanentFailureIfOwned(
+        operationId: UUID,
+        playerId: UUID,
+        expectedLeaseToken: UUID,
+        code: String,
+        reason: String,
+    ): InitializeGameResult? = transactionRunner.inNewTransaction {
+        playerLockPort.acquirePlayerLock(playerId)
+        val current = gameInitializationRepository.findById(operationId) ?: return@inNewTransaction null
+        if (current.status == InitializationStatus.COMPLETED) {
+            return@inNewTransaction buildCompletedReplay(current)
         }
+        if (!current.status.isInProgress || !current.isOwnedBy(expectedLeaseToken)) {
+            return@inNewTransaction null
+        }
+        gameInitializationRepository.save(
+            current.markFailed(
+                expectedLeaseToken = expectedLeaseToken,
+                code = code,
+                reason = reason,
+                now = clockPort.now(),
+            ),
+        )
+        null
+    }
+
+    private fun buildCompletedReplay(operation: GameInitialization): InitializeGameResult {
+        val profile = playerProfileRepository.findByPlayerId(operation.playerId)
+        val profileResult = assembler.toProfileResult(operation.playerId, profile, operation)
+        return toInitializeResult(operation, profileResult, replayed = true)
+    }
+
+    private fun permanentFailureException(operation: GameInitialization): UpstreamPermanentRejectionException {
+        val code = operation.failureCode ?: "INITIALIZATION_FAILED"
+        val reason = operation.failureReason ?: "Game initialization permanently failed"
+        return UpstreamPermanentRejectionException(
+            statusCode = statusCodeForFailure(code),
+            code = code,
+            message = reason,
+        )
     }
 
     private fun reloadOperation(operationId: UUID): GameInitialization =
@@ -322,6 +570,7 @@ class InitializeGameUseCase(
             "Completed initialization '${operation.id}' is missing starterOperationId"
         },
         grantedStarters = operation.grantedStarters,
+        walletOperationId = operation.walletOperationId,
         walletBalanceCoins = requireNotNull(operation.walletBalanceCoins) {
             "Completed initialization '${operation.id}' is missing walletBalanceCoins"
         },
@@ -329,6 +578,10 @@ class InitializeGameUseCase(
             "Completed initialization '${operation.id}' is missing completedAt"
         },
     )
+
+    private fun computeBackoffSeconds(attempts: Int, operationId: UUID): Long =
+        (1L shl attempts.coerceAtMost(MAX_BACKOFF_SHIFT)).coerceAtMost(MAX_BACKOFF_SECONDS) +
+            Math.floorMod(operationId.hashCode(), 2)
 
     private fun computeFingerprint(command: ValidatedInitCommand): String {
         val canonical = buildString {
@@ -358,18 +611,30 @@ class InitializeGameUseCase(
         val factionId: UUID?,
         val timezone: PlayerTimezone?,
     ) {
-        fun hasProfileUpdates(): Boolean =
-            displayName != null || avatarId != null || factionId != null || timezone != null
+        fun toRequestedProfilePatch(): RequestedProfilePatch? = RequestedProfilePatch(
+            displayName = displayName,
+            avatarId = avatarId,
+            factionId = factionId,
+            timezone = timezone,
+        ).takeIf(RequestedProfilePatch::hasUpdates)
     }
 
     private sealed interface PreparedStep {
         data class CompletedReplay(val result: InitializeGameResult) : PreparedStep
-        data class Active(val operation: GameInitialization) : PreparedStep
+        data class Active(val operation: GameInitialization, val leaseToken: UUID) : PreparedStep
+    }
+
+    private sealed interface StepOutcome {
+        data class Completed(val result: InitializeGameResult) : StepOutcome
+        data class Advanced(val operation: GameInitialization, val leaseToken: UUID) : StepOutcome
     }
 
     companion object {
         private const val HTTP_BAD_REQUEST = 400
         private const val HTTP_CONFLICT = 409
         private const val HTTP_UNPROCESSABLE_ENTITY = 422
+        private const val MAX_BACKOFF_SHIFT = 8
+        private const val MAX_BACKOFF_SECONDS = 300L
+        private val LOGGER = Logger.getLogger(InitializeGameUseCase::class.java)
     }
 }

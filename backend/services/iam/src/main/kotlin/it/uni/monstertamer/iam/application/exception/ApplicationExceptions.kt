@@ -2,6 +2,8 @@ package it.uni.monstertamer.iam.application.exception
 
 class UsernameAlreadyExistsException : RuntimeException("Username is already registered")
 
+class AccountNotFoundException : RuntimeException("Account not found")
+
 class InvalidCredentialsException : RuntimeException("Invalid username or password")
 
 class OAuthAuthorizationException(

@@ -1,7 +1,9 @@
 package it.uni.monstertamer.profile.application.usecase
 
+import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavailableException
 import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
+import it.uni.monstertamer.profile.application.port.outbound.IamAccountGateway
 import it.uni.monstertamer.profile.application.result.PlayerProfileResult
 import it.uni.monstertamer.profile.application.result.PublicPlayerSummary
 import it.uni.monstertamer.profile.domain.model.AvatarOption
@@ -11,6 +13,7 @@ import it.uni.monstertamer.profile.domain.model.PlayerProfile
 import it.uni.monstertamer.profile.domain.model.PlayerTimezone
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.transaction.Transactional
+import org.jboss.logging.Logger
 import java.util.UUID
 
 @ApplicationScoped
@@ -23,6 +26,7 @@ class TransactionRunner {
 class ProfileViewAssembler(
     private val avatarRepository: AvatarRepository,
     private val factionRepository: FactionRepository,
+    private val iamAccountGateway: IamAccountGateway,
 ) {
     fun toProfileResult(
         playerId: UUID,
@@ -66,7 +70,10 @@ class ProfileViewAssembler(
         )
     }
 
-    fun toPublicSummaries(profiles: Collection<PlayerProfile>): Map<UUID, PublicPlayerSummary> {
+    fun toPublicSummaries(
+        profiles: Collection<PlayerProfile>,
+        usernamesByPlayerId: Map<UUID, String> = emptyMap(),
+    ): Map<UUID, PublicPlayerSummary> {
         if (profiles.isEmpty()) {
             return emptyMap()
         }
@@ -85,6 +92,7 @@ class ProfileViewAssembler(
         return profiles.associate { profile ->
             profile.playerId to PublicPlayerSummary(
                 playerId = profile.playerId,
+                username = usernamesByPlayerId[profile.playerId],
                 displayName = profile.displayName?.value,
                 avatar = profile.avatarId?.let { avatars[it] },
                 faction = profile.factionId?.let { factions[it] },
@@ -92,15 +100,33 @@ class ProfileViewAssembler(
         }
     }
 
-    fun fallbackPublicSummary(playerId: UUID): PublicPlayerSummary = PublicPlayerSummary(
+    fun fallbackPublicSummary(playerId: UUID, username: String? = null): PublicPlayerSummary = PublicPlayerSummary(
         playerId = playerId,
+        username = username,
         displayName = null,
         avatar = null,
         faction = null,
     )
 
+    fun resolveUsernamesBestEffort(playerIds: Set<UUID>): Map<UUID, String> {
+        if (playerIds.isEmpty()) {
+            return emptyMap()
+        }
+        return try {
+            iamAccountGateway.findAccountsByIds(playerIds).mapValues { (_, summary) -> summary.username }
+        } catch (exception: UpstreamServiceUnavailableException) {
+            LOGGER.warnf(
+                "IAM username enrichment temporarily unavailable for %d players: %s",
+                playerIds.size,
+                exception.message,
+            )
+            emptyMap()
+        }
+    }
+
     companion object {
         const val NOT_STARTED_STATUS = "NOT_STARTED"
         private const val COMPLETED_STATUS = "COMPLETED"
+        private val LOGGER = Logger.getLogger(ProfileViewAssembler::class.java)
     }
 }

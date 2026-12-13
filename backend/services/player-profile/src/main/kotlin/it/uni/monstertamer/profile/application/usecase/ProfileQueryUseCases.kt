@@ -4,6 +4,7 @@ import it.uni.monstertamer.profile.application.port.outbound.AvatarRepository
 import it.uni.monstertamer.profile.application.port.outbound.FactionRepository
 import it.uni.monstertamer.profile.application.port.outbound.FriendshipRepository
 import it.uni.monstertamer.profile.application.port.outbound.GameInitializationRepository
+import it.uni.monstertamer.profile.application.port.outbound.IamAccountGateway
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
 import it.uni.monstertamer.profile.application.port.outbound.ProfilePolicySettings
 import it.uni.monstertamer.profile.application.query.GetInitializationStatusQuery
@@ -69,6 +70,7 @@ class GetInitializationStatusUseCase(
                 starterSpeciesIds = emptyList(),
                 starterOperationId = null,
                 grantedStarters = emptyList(),
+                walletOperationId = null,
                 walletBalanceCoins = null,
                 attemptCount = 0,
                 failureCode = null,
@@ -86,6 +88,7 @@ class GetInitializationStatusUseCase(
             starterSpeciesIds = latest.starterSpeciesIds,
             starterOperationId = latest.starterOperationId,
             grantedStarters = latest.grantedStarters,
+            walletOperationId = latest.walletOperationId,
             walletBalanceCoins = latest.walletBalanceCoins,
             attemptCount = latest.attemptCount,
             failureCode = latest.failureCode,
@@ -99,12 +102,12 @@ class GetInitializationStatusUseCase(
 
 @ApplicationScoped
 class SearchPlayersUseCase(
+    private val iamAccountGateway: IamAccountGateway,
     private val playerProfileRepository: PlayerProfileRepository,
     private val friendshipRepository: FriendshipRepository,
     private val policySettings: ProfilePolicySettings,
     private val assembler: ProfileViewAssembler,
 ) {
-    @Transactional(Transactional.TxType.SUPPORTS)
     fun execute(query: SearchPlayersQuery): PlayerSearchResult {
         val trimmed = query.rawQuery?.trim().orEmpty()
         if (trimmed.length < MIN_QUERY_LENGTH || trimmed.length > MAX_QUERY_LENGTH) {
@@ -120,27 +123,35 @@ class SearchPlayersUseCase(
         }
 
         val normalizedQuery = trimmed.lowercase(Locale.ROOT)
-        val matches = playerProfileRepository.searchByDisplayName(
-            normalizedQuery = normalizedQuery,
-            excludePlayerId = query.authenticatedPlayerId,
+        val searchPage = iamAccountGateway.searchAccountsByUsername(
+            query = normalizedQuery,
+            excludeAccountId = query.authenticatedPlayerId,
             limit = effectiveLimit,
         )
-        if (matches.isEmpty()) {
-            return PlayerSearchResult(query = trimmed, players = emptyList(), totalCount = 0)
+        if (searchPage.accounts.isEmpty()) {
+            return PlayerSearchResult(
+                query = trimmed,
+                players = emptyList(),
+                totalCount = searchPage.totalCount,
+            )
         }
 
-        val summaries = assembler.toPublicSummaries(matches)
+        val matchedIds = searchPage.accounts.map { it.accountId }.toSet()
+        val usernamesById = searchPage.accounts.associate { it.accountId to it.username }
+        val profilesById = playerProfileRepository.findAllByPlayerIds(matchedIds)
+        val summaries = assembler.toPublicSummaries(profilesById.values, usernamesById)
         val relationshipsByOther = friendshipRepository
             .findAllBetweenPlayerAndTargets(
                 playerId = query.authenticatedPlayerId,
-                targetIds = matches.map { it.playerId }.toSet(),
+                targetIds = matchedIds,
             )
             .associateBy { it.otherPlayer(query.authenticatedPlayerId) }
 
-        val items = matches.map { match ->
-            val friendship = relationshipsByOther[match.playerId]
+        val items = searchPage.accounts.map { account ->
+            val friendship = relationshipsByOther[account.accountId]
             PlayerSearchItemResult(
-                player = summaries[match.playerId] ?: assembler.fallbackPublicSummary(match.playerId),
+                player = summaries[account.accountId]
+                    ?: assembler.fallbackPublicSummary(account.accountId, account.username),
                 relationshipStatus = friendship?.relationshipStateFor(query.authenticatedPlayerId)
                     ?: RelationshipState.NONE,
                 friendshipId = friendship?.id,
@@ -149,7 +160,7 @@ class SearchPlayersUseCase(
         return PlayerSearchResult(
             query = trimmed,
             players = items,
-            totalCount = items.size,
+            totalCount = searchPage.totalCount,
         )
     }
 

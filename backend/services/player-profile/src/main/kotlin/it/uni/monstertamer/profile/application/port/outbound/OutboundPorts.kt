@@ -28,7 +28,6 @@ interface PlayerProfileRepository {
     fun findByPlayerIdForUpdate(playerId: UUID): PlayerProfile?
     fun findAllByPlayerIds(playerIds: Set<UUID>): Map<UUID, PlayerProfile>
     fun save(profile: PlayerProfile): PlayerProfile
-    fun searchByDisplayName(normalizedQuery: String, excludePlayerId: UUID, limit: Int): List<PlayerProfile>
 }
 
 interface GameInitializationRepository {
@@ -36,6 +35,12 @@ interface GameInitializationRepository {
     fun findByPlayerIdAndIdempotencyKey(playerId: UUID, idempotencyKey: String): GameInitialization?
     fun findActiveOrCompletedByPlayerId(playerId: UUID): GameInitialization?
     fun findLatestByPlayerId(playerId: UUID): GameInitialization?
+    fun claimNextRecoverable(
+        now: Instant,
+        leaseToken: UUID,
+        leaseUntil: Instant,
+        maxAttempts: Int,
+    ): GameInitialization?
     fun save(initialization: GameInitialization): GameInitialization
 }
 
@@ -66,12 +71,35 @@ interface CollectionStarterGateway {
     ): StarterGrantReceipt
 }
 
-data class WalletVerificationReceipt(
+data class WalletInitializationReceipt(
+    val operationId: UUID,
     val balanceCoins: Long,
 )
 
 interface EconomyWalletGateway {
-    fun verifyWallet(playerId: UUID): WalletVerificationReceipt
+    fun initializeWallet(operationId: UUID, playerId: UUID): WalletInitializationReceipt
+}
+
+data class IamAccountSummary(
+    val accountId: UUID,
+    val username: String,
+)
+
+data class IamAccountSearchPage(
+    val accounts: List<IamAccountSummary>,
+    val totalCount: Long,
+)
+
+interface IamAccountGateway {
+    fun searchAccountsByUsername(
+        query: String,
+        excludeAccountId: UUID,
+        limit: Int,
+    ): IamAccountSearchPage
+
+    fun findAccountById(accountId: UUID): IamAccountSummary?
+
+    fun findAccountsByIds(accountIds: Set<UUID>): Map<UUID, IamAccountSummary>
 }
 
 interface ClockPort {
@@ -81,6 +109,8 @@ interface ClockPort {
 interface ProfilePolicySettings {
     fun maxStarterCount(): Int
     fun initializationLeaseDuration(): Duration
+    fun initializationRecoveryMaxAttempts(): Int
+    fun initializationRecoveryBatchSize(): Int
     fun defaultSearchLimit(): Int
     fun maxSearchLimit(): Int
 }

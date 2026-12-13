@@ -7,6 +7,7 @@ import it.uni.monstertamer.profile.domain.exception.DomainValidationException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -71,7 +72,6 @@ class PlayerProfileDomainTest {
         assertEquals("Europe/Rome", updated.timezone.zoneId)
         assertEquals(1L, updated.version)
 
-        // Absent fields remain unchanged; explicit null clears avatar; repeating same faction is allowed
         val avatarCleared = updated.update(
             avatarIdPatch = PatchValue.Present(null),
             factionIdPatch = PatchValue.Present(factionA),
@@ -82,13 +82,11 @@ class PlayerProfileDomainTest {
         assertEquals(factionA, avatarCleared.factionId)
         assertEquals(2L, avatarCleared.version)
 
-        // Changing faction after initial selection is rejected (US-08)
         val factionConflict = assertThrows(DomainConflictException::class.java) {
             avatarCleared.update(factionIdPatch = PatchValue.Present(factionB), now = later.plusSeconds(20))
         }
         assertEquals("FACTION_ALREADY_SELECTED", factionConflict.code)
 
-        // Mark initialized once; second attempt throws conflict
         val initialized = avatarCleared.markInitialized(later.plusSeconds(30))
         assertTrue(initialized.initialized)
         assertEquals(later.plusSeconds(30), initialized.initializedAt)
@@ -99,11 +97,15 @@ class PlayerProfileDomainTest {
     }
 
     @Test
-    fun `game initialization state machine enforces forward transitions leases and failure recovery`() {
+    fun `game initialization state machine enforces fencing tokens leases and forward transitions`() {
         val opId = UUID.randomUUID()
         val playerId = UUID.randomUUID()
         val speciesId = UUID.randomUUID()
         val starterOpId = UUID.randomUUID()
+        val walletOpId = UUID.randomUUID()
+        val leaseToken1 = UUID.randomUUID()
+        val leaseToken2 = UUID.randomUUID()
+        val staleToken = UUID.randomUUID()
         val fingerprint = "a".repeat(64)
         val leaseEnd = now.plusSeconds(30)
 
@@ -113,35 +115,53 @@ class PlayerProfileDomainTest {
             idempotencyKey = "init-key-1",
             requestFingerprint = fingerprint,
             starterSpeciesIds = listOf(speciesId),
+            requestedProfile = RequestedProfilePatch(displayName = DisplayName.parse("Red")),
+            leaseToken = leaseToken1,
             leaseUntil = leaseEnd,
             now = now,
         )
         assertEquals(InitializationStatus.PENDING, pending.status)
         assertTrue(pending.isLeaseActive(now.plusSeconds(5)))
+        assertTrue(pending.isOwnedBy(leaseToken1))
+        assertFalse(pending.isOwnedBy(staleToken))
         assertFalse(pending.isLeaseActive(leaseEnd))
 
         // Active lease rejects concurrent claim
         val leaseConflict = assertThrows(DomainConflictException::class.java) {
-            pending.claimLease(now.plusSeconds(60), now.plusSeconds(5))
+            pending.claimLease(leaseToken2, now.plusSeconds(60), now.plusSeconds(5))
         }
         assertEquals("INITIALIZATION_IN_PROGRESS", leaseConflict.code)
 
-        // Transient failure clears lease, increments attempts, preserves PENDING
-        val afterTransient = pending.recordTransientFailure("COLLECTION_UNAVAILABLE", "timeout", now.plusSeconds(10))
+        // Wrong fencing token cannot mutate state or record transient failure
+        assertThrows(DomainConflictException::class.java) {
+            pending.recordTransientFailure(staleToken, "COLLECTION_UNAVAILABLE", "timeout", now.plusSeconds(20), now.plusSeconds(10))
+        }
+
+        // Transient failure with matching fencing token clears lease, increments attempts, schedules nextAttemptAt
+        val afterTransient = pending.recordTransientFailure(
+            expectedLeaseToken = leaseToken1,
+            code = "COLLECTION_UNAVAILABLE",
+            reason = "timeout",
+            nextAttemptAt = now.plusSeconds(15),
+            now = now.plusSeconds(10),
+        )
         assertEquals(InitializationStatus.PENDING, afterTransient.status)
         assertEquals(1, afterTransient.attemptCount)
         assertNull(afterTransient.leaseUntil)
+        assertNull(afterTransient.leaseToken)
+        assertEquals(now.plusSeconds(15), afterTransient.nextAttemptAt)
 
-        // Can reclaim lease after transient failure
-        val reclaimed = afterTransient.claimLease(now.plusSeconds(45), now.plusSeconds(15))
+        // Reclaim lease with a new fencing token
+        val reclaimed = afterTransient.claimLease(leaseToken2, now.plusSeconds(45), now.plusSeconds(15))
         assertTrue(reclaimed.isLeaseActive(now.plusSeconds(20)))
+        assertTrue(reclaimed.isOwnedBy(leaseToken2))
 
         // Illegal skipping directly to WALLET_INITIALIZED or COMPLETED fails
         assertThrows(DomainConflictException::class.java) {
-            reclaimed.recordWalletInitialized(0L, now.plusSeconds(50), now.plusSeconds(20))
+            reclaimed.recordWalletInitialized(leaseToken2, walletOpId, 0L, now.plusSeconds(50), now.plusSeconds(20))
         }
         assertThrows(DomainConflictException::class.java) {
-            reclaimed.markCompleted(now.plusSeconds(20))
+            reclaimed.markCompleted(leaseToken2, now.plusSeconds(20))
         }
 
         val starterSnapshot = GrantedStarterSnapshot(
@@ -155,6 +175,7 @@ class PlayerProfileDomainTest {
             maxHp = 95,
         )
         val starterGranted = reclaimed.recordStarterGranted(
+            expectedLeaseToken = leaseToken2,
             starterOperationId = starterOpId,
             starters = listOf(starterSnapshot),
             newLeaseUntil = now.plusSeconds(60),
@@ -165,28 +186,33 @@ class PlayerProfileDomainTest {
         assertEquals(1, starterGranted.grantedStarters.size)
 
         val walletInitialized = starterGranted.recordWalletInitialized(
+            expectedLeaseToken = leaseToken2,
+            walletOperationId = walletOpId,
             walletBalanceCoins = 0L,
             newLeaseUntil = now.plusSeconds(70),
             now = now.plusSeconds(25),
         )
         assertEquals(InitializationStatus.WALLET_INITIALIZED, walletInitialized.status)
+        assertEquals(walletOpId, walletInitialized.walletOperationId)
         assertEquals(0L, walletInitialized.walletBalanceCoins)
 
-        val completed = walletInitialized.markCompleted(now.plusSeconds(30))
+        val completed = walletInitialized.markCompleted(leaseToken2, now.plusSeconds(30))
         assertEquals(InitializationStatus.COMPLETED, completed.status)
         assertEquals(now.plusSeconds(30), completed.completedAt)
         assertNull(completed.leaseUntil)
+        assertNull(completed.leaseToken)
+        assertNull(completed.nextAttemptAt)
 
         // Permanent failure path from PENDING
-        val failed = pending.markFailed("UNKNOWN_SPECIES", "No such species", now.plusSeconds(12))
+        val failed = pending.markFailed(leaseToken1, "UNKNOWN_SPECIES", "No such species", now.plusSeconds(12))
         assertEquals(InitializationStatus.FAILED, failed.status)
         assertEquals("UNKNOWN_SPECIES", failed.failureCode)
         assertNull(failed.completedAt)
+        assertNull(failed.nextAttemptAt)
     }
 
     @Test
-    fun `canonical player pair uses unsigned UUID ordering and friendship enforces participant roles`() {
-        // High-bit UUID ('f...') vs low-bit UUID ('0...') where Java signed UUID.compareTo differs from PostgreSQL unsigned '<'
+    fun `canonical player pair uses unsigned UUID ordering and friendship accept is idempotent for recipient`() {
         val lowUuid = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val highUuid = UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff")
         val thirdParty = UUID.fromString("55555555-5555-4555-8555-555555555555")
@@ -224,7 +250,6 @@ class PlayerProfileDomainTest {
         pending.ensureCanCancel(highUuid)
         pending.ensureCanDecline(lowUuid)
 
-        // Pending request cannot be removed via active-friend removal
         val notActive = assertThrows(DomainConflictException::class.java) {
             pending.ensureCanRemove(highUuid)
         }
@@ -237,11 +262,14 @@ class PlayerProfileDomainTest {
         assertEquals(RelationshipState.FRIENDS, accepted.relationshipStateFor(highUuid))
         assertEquals(RelationshipState.FRIENDS, accepted.relationshipStateFor(lowUuid))
 
-        // Double accept rejected
-        val alreadyAccepted = assertThrows(DomainConflictException::class.java) {
-            accepted.accept(lowUuid, later.plusSeconds(1))
-        }
-        assertEquals("FRIEND_REQUEST_ALREADY_ACCEPTED", alreadyAccepted.code)
+        // Idempotent retry by recipient returns the exact existing accepted friendship unchanged
+        val replayed = accepted.accept(lowUuid, later.plusSeconds(30))
+        assertSame(accepted, replayed)
+        assertEquals(later, replayed.acceptedAt)
+
+        // Sender and third party still receive ownership violations on already-accepted friendship
+        assertThrows(DomainOwnershipException::class.java) { accepted.accept(highUuid, later.plusSeconds(30)) }
+        assertThrows(DomainOwnershipException::class.java) { accepted.accept(thirdParty, later.plusSeconds(30)) }
 
         // Either participant can remove; third party cannot
         accepted.ensureCanRemove(highUuid)

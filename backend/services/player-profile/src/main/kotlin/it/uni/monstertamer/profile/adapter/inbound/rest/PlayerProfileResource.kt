@@ -230,7 +230,7 @@ class PlayerProfileResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Initialize first-time gameplay for the authenticated player",
-        description = "Durably and idempotently orchestrates starter granting via Collection & Team (client_credentials) and wallet verification via Economy & Progression (user token propagation). Supports forward recovery on retries with the same Idempotency-Key.",
+        description = "Durably and idempotently orchestrates starter granting via Collection & Team (client_credentials) and wallet initialization via Economy & Progression (client_credentials). Optional profile changes are applied atomically only on completion. Supports both client retries with the same Idempotency-Key and scheduled background recovery.",
     )
     @APIResponses(
         value = [
@@ -290,8 +290,8 @@ class PlayerProfileResource(
     @GET
     @Path("/search")
     @Operation(
-        summary = "Search players by display name",
-        description = "Searches existing players with configured display names using case-insensitive literal substring matching (US-28 Case 1). Excludes the authenticated player and returns only non-sensitive public profile fields.",
+        summary = "Search players by IAM username",
+        description = "Searches active registered IAM accounts by username using case-insensitive literal substring matching (US-28 Case 1) and enriches results with public profile fields and relationship status. Includes newly registered players without a customized profile, excludes the authenticated player, and reports the full totalCount matching the query.",
     )
     @APIResponses(
         value = [
@@ -313,6 +313,11 @@ class PlayerProfileResource(
             APIResponse(
                 responseCode = "403",
                 description = "Insufficient scope or invalid audience",
+                content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
+            ),
+            APIResponse(
+                responseCode = "503",
+                description = "IAM account search temporarily unavailable (IAM_UNAVAILABLE)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
         ],

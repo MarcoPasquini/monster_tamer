@@ -128,6 +128,10 @@ class GameInitializationJpaEntity {
     @Column(name = "starter_species_ids", nullable = false, columnDefinition = "jsonb")
     lateinit var starterSpeciesIdsJson: String
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "requested_profile_json", columnDefinition = "jsonb")
+    var requestedProfileJson: String? = null
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)
     lateinit var status: InitializationStatus
@@ -139,14 +143,23 @@ class GameInitializationJpaEntity {
     @Column(name = "starter_result_json", columnDefinition = "jsonb")
     var starterResultJson: String? = null
 
+    @Column(name = "wallet_operation_id")
+    var walletOperationId: UUID? = null
+
     @Column(name = "wallet_balance_coins")
     var walletBalanceCoins: Long? = null
 
     @Column(name = "attempt_count", nullable = false)
     var attemptCount: Int = 0
 
+    @Column(name = "lease_token")
+    var leaseToken: UUID? = null
+
     @Column(name = "lease_until")
     var leaseUntil: Instant? = null
+
+    @Column(name = "next_attempt_at")
+    var nextAttemptAt: Instant? = null
 
     @Column(name = "failure_code", length = 64)
     var failureCode: String? = null

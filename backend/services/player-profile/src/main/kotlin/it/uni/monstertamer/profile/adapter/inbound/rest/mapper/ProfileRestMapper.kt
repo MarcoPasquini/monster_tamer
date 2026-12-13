@@ -128,6 +128,7 @@ object ProfileRestMapper {
 
     fun toResponse(summary: PublicPlayerSummary): PublicPlayerSummaryResponse = PublicPlayerSummaryResponse(
         playerId = summary.playerId.toString(),
+        username = summary.username,
         displayName = summary.displayName,
         avatar = summary.avatar?.let(::toResponse),
         faction = summary.faction?.let(::toResponse),
@@ -164,6 +165,7 @@ object ProfileRestMapper {
         starterSpeciesIds = result.starterSpeciesIds.map(UUID::toString),
         starterOperationId = result.starterOperationId?.toString(),
         grantedStarters = result.grantedStarters.map(::toResponse),
+        walletOperationId = result.walletOperationId?.toString(),
         walletBalanceCoins = result.walletBalanceCoins,
         attemptCount = result.attemptCount,
         failureCode = result.failureCode,
@@ -180,6 +182,7 @@ object ProfileRestMapper {
         profile = toResponse(result.profile),
         starterOperationId = result.starterOperationId.toString(),
         grantedStarters = result.grantedStarters.map(::toResponse),
+        walletOperationId = result.walletOperationId?.toString(),
         walletBalanceCoins = result.walletBalanceCoins,
         completedAt = result.completedAt,
     )

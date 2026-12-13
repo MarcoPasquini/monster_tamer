@@ -30,6 +30,19 @@ data class AccountResponse(
     val username: String,
 )
 
+data class AccountSearchResponse(
+    val accounts: List<AccountResponse>,
+    val totalCount: Long,
+)
+
+class BatchAccountLookupRequest {
+    var accountIds: List<String>? = null
+}
+
+data class BatchAccountLookupResponse(
+    val accounts: List<AccountResponse>,
+)
+
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class TokenResponse(
     @JsonProperty("access_token") val accessToken: String,

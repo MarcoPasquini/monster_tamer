@@ -6,13 +6,22 @@ import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import org.hamcrest.CoreMatchers.containsString
 import org.hamcrest.CoreMatchers.equalTo
+import org.hamcrest.CoreMatchers.not
+import org.hamcrest.CoreMatchers.notNullValue
 import org.hamcrest.Matchers.hasSize
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.util.UUID
 
 @QuarkusIntegrationTest
 @TestProfile(PlayerProfileTestProfile::class)
 class PlayerProfilePackagedIT {
+    private val httpClient = HttpClient.newHttpClient()
+
     @Test
     fun `packaged player-profile JAR boots against PostgreSQL and enforces auth initialization ownership and friends`() {
         given().`when`().get("/q/health/ready").then().statusCode(200)
@@ -21,11 +30,14 @@ class PlayerProfilePackagedIT {
 
         val playerA = UUID.randomUUID()
         val playerB = UUID.randomUUID()
+        val suffix = UUID.randomUUID().toString().take(6)
+        registerStubIamAccount(playerA, "pkg_a_$suffix")
+        registerStubIamAccount(playerB, "pkg_b_$suffix")
+
         val tokenA = TestJwtTokens.sign(subject = playerA.toString())
         val tokenB = TestJwtTokens.sign(subject = playerB.toString())
         val readOnlyA = TestJwtTokens.sign(subject = playerA.toString(), scope = "game:read")
 
-        // Scope check
         given()
             .header("Authorization", "Bearer $readOnlyA")
             .contentType(ContentType.JSON)
@@ -35,7 +47,6 @@ class PlayerProfilePackagedIT {
             .statusCode(403)
             .body("code", equalTo("INSUFFICIENT_SCOPE"))
 
-        // Profile reads derive playerId strictly from JWT sub
         given()
             .header("Authorization", "Bearer $tokenA")
             .queryParam("playerId", playerB.toString())
@@ -44,7 +55,6 @@ class PlayerProfilePackagedIT {
             .statusCode(200)
             .body("playerId", equalTo(playerA.toString()))
 
-        // Seeded avatars & factions
         val avatarId = given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/players/avatars")
@@ -61,7 +71,6 @@ class PlayerProfilePackagedIT {
             .body("factions", hasSize<Any>(4))
             .extract().jsonPath().getString("factions[0].id")
 
-        // Customize profiles
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -72,15 +81,7 @@ class PlayerProfilePackagedIT {
             .body("displayName", equalTo("PackagedA"))
             .body("version", equalTo(1))
 
-        given()
-            .header("Authorization", "Bearer $tokenB")
-            .contentType(ContentType.JSON)
-            .body("""{"displayName":"PackagedB"}""")
-            .`when`().patch("/api/v1/players/me")
-            .then()
-            .statusCode(200)
-
-        // End-to-end game initialization (OIDC client_credentials -> Collection + @AccessToken -> Economy)
+        // End-to-end game initialization (OIDC client_credentials -> Collection + Economy)
         val initKey = "packaged-init-${UUID.randomUUID()}"
         val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}"""
         val operationId = given()
@@ -95,10 +96,10 @@ class PlayerProfilePackagedIT {
             .body("replayed", equalTo(false))
             .body("profile.initialized", equalTo(true))
             .body("grantedStarters", hasSize<Any>(1))
+            .body("walletOperationId", notNullValue())
             .body("walletBalanceCoins", equalTo(0))
             .extract().jsonPath().getString("operationId")
 
-        // Idempotent replay
         given()
             .header("Authorization", "Bearer $tokenA")
             .header("Idempotency-Key", initKey)
@@ -110,7 +111,17 @@ class PlayerProfilePackagedIT {
             .body("operationId", equalTo(operationId))
             .body("replayed", equalTo(true))
 
-        // Friend request + ownership enforcement + accept + remove
+        // Search and invite playerB who has NO player_profiles row yet!
+        given()
+            .header("Authorization", "Bearer $tokenA")
+            .queryParam("query", "pkg_b_$suffix")
+            .`when`().get("/api/v1/players/search")
+            .then()
+            .statusCode(200)
+            .body("totalCount", equalTo(1))
+            .body("players[0].player.playerId", equalTo(playerB.toString()))
+            .body("players[0].player.username", equalTo("pkg_b_$suffix"))
+
         val friendshipId = given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
@@ -134,6 +145,14 @@ class PlayerProfilePackagedIT {
             .statusCode(200)
             .body("status", equalTo("ACCEPTED"))
 
+        // Idempotent retry by recipient returns 200 OK
+        given()
+            .header("Authorization", "Bearer $tokenB")
+            .`when`().post("/api/v1/friends/requests/$friendshipId/accept")
+            .then()
+            .statusCode(200)
+            .body("status", equalTo("ACCEPTED"))
+
         given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/friends")
@@ -147,7 +166,7 @@ class PlayerProfilePackagedIT {
             .then()
             .statusCode(204)
 
-        // OpenAPI exposed
+        // OpenAPI exposed cleanly without internal PATCH presence flags
         given()
             .`when`().get("/q/openapi")
             .then()
@@ -155,5 +174,16 @@ class PlayerProfilePackagedIT {
             .body(containsString("/api/v1/players/me"))
             .body(containsString("/api/v1/players/me/initialization"))
             .body(containsString("/api/v1/friends"))
+            .body(not(containsString("displayNamePresent")))
+    }
+
+    private fun registerStubIamAccount(accountId: UUID, username: String) {
+        val baseUrl = System.getProperty(StubUpstreamServerResource.UPSTREAM_URL_PROPERTY)
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/iam/accounts"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"id":"$accountId","username":"$username"}"""))
+            .build()
+        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(201, response.statusCode())
     }
 }

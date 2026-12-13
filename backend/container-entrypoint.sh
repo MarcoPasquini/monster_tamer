@@ -41,6 +41,26 @@ if [ -f /run/secrets/player_profile_client_secret_hash ]; then
     export PLAYER_PROFILE_SERVICE_CLIENT_SECRET_HASH
 fi
 
+if [ -f /run/secrets/player_profile_economy_client_secret ]; then
+    PROFILE_ECONOMY_CLIENT_SECRET="$(cat /run/secrets/player_profile_economy_client_secret)"
+    export PROFILE_ECONOMY_CLIENT_SECRET
+fi
+
+if [ -f /run/secrets/player_profile_economy_client_secret_hash ]; then
+    PLAYER_PROFILE_ECONOMY_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/player_profile_economy_client_secret_hash)"
+    export PLAYER_PROFILE_ECONOMY_SERVICE_CLIENT_SECRET_HASH
+fi
+
+if [ -f /run/secrets/player_profile_iam_client_secret ]; then
+    PROFILE_IAM_CLIENT_SECRET="$(cat /run/secrets/player_profile_iam_client_secret)"
+    export PROFILE_IAM_CLIENT_SECRET
+fi
+
+if [ -f /run/secrets/player_profile_iam_client_secret_hash ]; then
+    PLAYER_PROFILE_IAM_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/player_profile_iam_client_secret_hash)"
+    export PLAYER_PROFILE_IAM_SERVICE_CLIENT_SECRET_HASH
+fi
+
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE=/run/secrets/tls_keystore.p12
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE_TYPE=PKCS12
 export QUARKUS_HTTP_SSL_PORT=8443

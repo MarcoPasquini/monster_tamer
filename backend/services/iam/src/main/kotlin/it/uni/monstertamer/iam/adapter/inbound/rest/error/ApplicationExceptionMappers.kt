@@ -1,10 +1,13 @@
 package it.uni.monstertamer.iam.adapter.inbound.rest.error
 
+import it.uni.monstertamer.iam.application.exception.AccountNotFoundException
 import it.uni.monstertamer.iam.application.exception.InvalidCredentialsException
 import it.uni.monstertamer.iam.application.exception.UsernameAlreadyExistsException
 import it.uni.monstertamer.iam.domain.exception.DomainValidationException
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException
+import jakarta.ws.rs.ForbiddenException
+import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.Response
@@ -57,6 +60,48 @@ class UsernameAlreadyExistsExceptionMapper : ExceptionMapper<UsernameAlreadyExis
         "USERNAME_ALREADY_EXISTS",
         "Username is not available",
         exception.message.orEmpty(),
+        uriInfo.path,
+    )
+}
+
+@Provider
+class AccountNotFoundExceptionMapper : ExceptionMapper<AccountNotFoundException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: AccountNotFoundException): Response = ProblemResponses.response(
+        Response.Status.NOT_FOUND,
+        "ACCOUNT_NOT_FOUND",
+        "Account not found",
+        "The requested account does not exist or is inactive",
+        uriInfo.path,
+    )
+}
+
+@Provider
+class NotAuthorizedExceptionMapper : ExceptionMapper<NotAuthorizedException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: NotAuthorizedException): Response = ProblemResponses.response(
+        Response.Status.UNAUTHORIZED,
+        "UNAUTHORIZED",
+        "Authentication required",
+        "A valid bearer access token is required",
+        uriInfo.path,
+    )
+}
+
+@Provider
+class ForbiddenExceptionMapper : ExceptionMapper<ForbiddenException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: ForbiddenException): Response = ProblemResponses.response(
+        Response.Status.FORBIDDEN,
+        "FORBIDDEN",
+        "Forbidden",
+        "The request is not permitted",
         uriInfo.path,
     )
 }

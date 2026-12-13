@@ -23,11 +23,6 @@ class UpstreamServiceUnavailableException(
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
 
-class UpstreamScopeInsufficientException(
-    val requiredScope: String,
-    override val message: String = "The $requiredScope scope is required",
-) : RuntimeException(message)
-
 class UpstreamPermanentRejectionException(
     val statusCode: Int,
     val code: String,
