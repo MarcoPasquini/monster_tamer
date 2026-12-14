@@ -43,10 +43,9 @@ monster_tamer/
 │   ├── pom.xml                     # Backend parent and shared build configuration
 │   ├── libs/
 │   │   ├── monster-stats/          # Pure Kotlin deterministic stat-scaling policy
-│   │   └── service-auth/           # Internal service JWT authorization policy
+│   │   └── service-auth/           # Centralized Keycloak OIDC config, @RequireGameAccess, @RequireServiceClient, JwtClaims, test-jar
 │   ├── game-bff/
 │   └── services/
-│       ├── iam/
 │       ├── player-profile/
 │       ├── monster-catalog/
 │       ├── collection-team/
@@ -73,7 +72,7 @@ Backend-wide initial choices are:
 - Kotlin and blocking Quarkus REST.
 - Blocking Hibernate ORM with Panache where relational persistence is required.
 - Jackson for REST/JSON, with one consistent serialization approach.
-- SmallRye JWT according to each service's token issuance or verification role.
+- Quarkus OIDC (`quarkus-oidc` / `quarkus-oidc-client`) centralized through `backend/libs/service-auth` for local Keycloak JWT verification, declarative player/service authorization, and service-to-service client credentials.
 - RabbitMQ only in services that publish or consume integration events.
 - No Redis dependency until a measured caching requirement justifies it.
 
@@ -352,7 +351,7 @@ Small, stable technical libraries may be introduced after repeated duplication i
 
 The shared pure-Kotlin library `backend/libs/monster-stats` (`it.uni.monstertamer:monster-stats`) is an explicitly permitted deterministic policy module with zero Quarkus, persistence, or serialization dependencies. It encapsulates the canonical level-scaling formula (`MonsterStatScalingPolicy`) imported by both `collection-team-service` and `encounter-service` so monster max HP, attack, and speed remain identical across roster and battle contexts.
 
-The technical library `backend/libs/service-auth` (`it.uni.monstertamer:service-auth`) centralizes only internal service-token endpoint authorization through `@RequireServiceClient`. It contains no gameplay contracts, persistence, token signing keys or service base classes. Outbound service-token acquisition/caching and user-token propagation use the standard Quarkus `@OidcClientFilter` and `@AccessToken` extensions directly in each service's outbound adapter. Keycloak remains the only token issuer.
+The technical library `backend/libs/service-auth` (`it.uni.monstertamer:service-auth`) centralizes Keycloak OIDC resource-server configuration (`META-INF/microprofile-config.properties`), conditional OIDC client configuration (`KeycloakOidcClientConfigInterceptor`), player-route authorization (`@RequireGameAccess`), internal service-token authorization (`@RequireServiceClient`), verified JWT claim extraction (`JwtClaims` / `AuthenticatedPlayerResolver`), and test-only RS256 JWT helpers (`KeycloakTestTokens` packaged exclusively in its `test-jar`). It contains no gameplay contracts, persistence, token signing keys, or service base classes. Outbound service-token acquisition/caching and user-token propagation use the standard Quarkus `@OidcClientFilter` and `@AccessToken` extensions directly in each service's outbound adapter. Keycloak remains the only token issuer.
 
 OpenAPI documents describe REST contracts and support generated clients. Versioned integration-event schemas describe RabbitMQ payloads. Contract sharing does not imply sharing domain implementations.
 

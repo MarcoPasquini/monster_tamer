@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager
 import io.quarkus.test.junit.QuarkusTestProfile
+import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.util.Base64
@@ -291,18 +292,11 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
 }
 
 open class EncounterTestProfile : QuarkusTestProfile {
-    override fun getConfigOverrides(): Map<String, String> {
-        TestJwtTokens.ensureTestKeys()
-        return mapOf(
-            "quarkus.keycloak.devservices.enabled" to "false",
-            "quarkus.oidc.public-key" to System.getProperty(TestJwtTokens.PUBLIC_KEY_PROPERTY),
-            "quarkus.oidc.token.issuer" to "https://keycloak.test/realms/monster-tamer",
-            "quarkus.oidc.token.audience" to "monster-tamer-api",
-            "encounter.outbox.relay-enabled" to "false",
-            "encounter.catalog.cache-ttl" to "PT0S",
-            "encounter.rabbitmq.password" to "test-only-password",
-        )
-    }
+    override fun getConfigOverrides(): Map<String, String> = KeycloakTestTokens.oidcConfigOverrides() + mapOf(
+        "encounter.outbox.relay-enabled" to "false",
+        "encounter.catalog.cache-ttl" to "PT0S",
+        "encounter.rabbitmq.password" to "test-only-password",
+    )
 
     override fun testResources(): List<QuarkusTestProfile.TestResourceEntry> = listOf(
         QuarkusTestProfile.TestResourceEntry(StubUpstreamServicesResource::class.java),

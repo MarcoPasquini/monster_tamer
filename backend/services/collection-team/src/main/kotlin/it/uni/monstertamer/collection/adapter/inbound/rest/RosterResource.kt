@@ -11,6 +11,7 @@ import it.uni.monstertamer.collection.application.query.ListOwnedMonstersQuery
 import it.uni.monstertamer.collection.application.usecase.GetOwnedMonsterUseCase
 import it.uni.monstertamer.collection.application.usecase.ListOwnedMonstersUseCase
 import it.uni.monstertamer.collection.domain.model.MonsterStatus
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.PathParam
@@ -29,6 +30,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag
 
 @Path("/api/v1/roster")
 @Authenticated
+@RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Roster", description = "Public authenticated player roster query endpoints")
 @SecurityRequirement(name = "bearerAuth")

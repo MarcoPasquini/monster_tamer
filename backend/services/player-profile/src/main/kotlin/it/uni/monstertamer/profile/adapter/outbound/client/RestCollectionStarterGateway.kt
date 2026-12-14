@@ -78,7 +78,7 @@ class RestCollectionStarterGateway(
         } catch (exception: OidcClientException) {
             throw UpstreamServiceUnavailableException(
                 code = COLLECTION_UNAVAILABLE_CODE,
-                message = "Unable to acquire IAM service token for Collection & Team",
+                message = "Unable to acquire Keycloak service token for Collection & Team",
                 cause = exception,
             )
         } catch (exception: ProcessingException) {

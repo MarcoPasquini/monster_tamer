@@ -20,6 +20,7 @@ import it.uni.monstertamer.encounter.domain.exception.DomainRuleException
 import it.uni.monstertamer.encounter.domain.exception.DomainValidationException
 import it.uni.monstertamer.encounter.domain.exception.EncounterNotActiveException
 import it.uni.monstertamer.encounter.domain.exception.EncounterVersionConflictException
+import it.uni.monstertamer.serviceauth.InsufficientScopeException
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
@@ -360,28 +361,36 @@ class NotAuthorizedExceptionMapper : ExceptionMapper<NotAuthorizedException> {
 }
 
 @Provider
-class ForbiddenExceptionMapper : ExceptionMapper<ForbiddenException> {
+class InsufficientScopeExceptionMapper : ExceptionMapper<InsufficientScopeException> {
     @Context
     lateinit var uriInfo: UriInfo
 
-    override fun toResponse(exception: ForbiddenException): Response {
-        val scope = (exception as? InsufficientScopeException)?.requiredScope
-        val detail = if (scope != null) "The $scope scope is required" else "Insufficient permissions"
+    override fun toResponse(exception: InsufficientScopeException): Response {
         val response = ProblemResponses.response(
             Response.Status.FORBIDDEN,
             "INSUFFICIENT_SCOPE",
             "Insufficient token scope",
-            detail,
+            "The ${exception.requiredScope} scope is required",
             uriInfo.path,
         )
-        return if (scope != null) {
-            Response.fromResponse(response)
-                .header("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"$scope\"")
-                .build()
-        } else {
-            response
-        }
+        return Response.fromResponse(response)
+            .header("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"${exception.requiredScope}\"")
+            .build()
     }
+}
+
+@Provider
+class ForbiddenExceptionMapper : ExceptionMapper<ForbiddenException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: ForbiddenException): Response = ProblemResponses.response(
+        Response.Status.FORBIDDEN,
+        "FORBIDDEN",
+        "Access denied",
+        exception.message ?: "Access to the requested resource is forbidden",
+        uriInfo.path,
+    )
 }
 
 @Provider

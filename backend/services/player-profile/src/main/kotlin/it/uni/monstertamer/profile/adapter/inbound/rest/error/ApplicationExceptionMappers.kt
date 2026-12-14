@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.exc.MismatchedInputException
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException
 import it.uni.monstertamer.profile.application.exception.FriendshipNotFoundException
 import it.uni.monstertamer.profile.application.exception.IdempotencyKeyReusedException
-import it.uni.monstertamer.profile.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.profile.application.exception.OwnershipViolationException
 import it.uni.monstertamer.profile.application.exception.PlayerProfileNotFoundException
 import it.uni.monstertamer.profile.application.exception.ProfileVersionConflictException
@@ -14,6 +13,8 @@ import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavaila
 import it.uni.monstertamer.profile.domain.exception.DomainConflictException
 import it.uni.monstertamer.profile.domain.exception.DomainRuleException
 import it.uni.monstertamer.profile.domain.exception.DomainValidationException
+import it.uni.monstertamer.serviceauth.InsufficientScopeException
+import it.uni.monstertamer.serviceauth.InvalidPlayerSubjectException
 import jakarta.annotation.Priority
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException

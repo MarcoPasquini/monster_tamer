@@ -46,6 +46,12 @@ class PlayerProfileJpaEntity {
     @Column(name = "player_id", nullable = false, updatable = false)
     lateinit var playerId: UUID
 
+    @Column(name = "username", length = 128)
+    var username: String? = null
+
+    @Column(name = "normalized_username", length = 128)
+    var normalizedUsername: String? = null
+
     @Column(name = "display_name", length = 32)
     var displayName: String? = null
 

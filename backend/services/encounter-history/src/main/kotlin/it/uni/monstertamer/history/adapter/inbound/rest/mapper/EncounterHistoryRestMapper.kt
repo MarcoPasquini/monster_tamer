@@ -23,22 +23,12 @@ import it.uni.monstertamer.history.domain.model.EncounterOutcome
 import it.uni.monstertamer.history.domain.model.LostMonsterSnapshot
 import it.uni.monstertamer.history.domain.model.RewardSummary
 import it.uni.monstertamer.history.domain.model.SettledMonsterSnapshot
-import jakarta.ws.rs.NotAuthorizedException
+import it.uni.monstertamer.serviceauth.JwtClaims
 import org.eclipse.microprofile.jwt.JsonWebToken
 import java.util.UUID
 
 object EncounterHistoryRestMapper {
-    fun authenticatedPlayerId(jwt: JsonWebToken): UUID {
-        val rawSub = jwt.subject?.trim()
-        if (rawSub.isNullOrEmpty()) {
-            throw NotAuthorizedException("Bearer")
-        }
-        return try {
-            UUID.fromString(rawSub)
-        } catch (exception: IllegalArgumentException) {
-            throw NotAuthorizedException("Bearer", exception)
-        }
-    }
+    fun authenticatedPlayerId(jwt: JsonWebToken): UUID = JwtClaims.requirePlayerId(jwt)
 
     fun parseUuid(raw: String?, field: String): UUID {
         val value = raw?.trim()

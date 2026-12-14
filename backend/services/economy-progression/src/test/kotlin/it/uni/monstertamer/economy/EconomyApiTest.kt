@@ -3,17 +3,12 @@ package it.uni.monstertamer.economy
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
+import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.Matchers.emptyOrNullString
 import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
-import java.security.KeyFactory
-import java.security.PrivateKey
-import java.security.Signature
-import java.security.spec.PKCS8EncodedKeySpec
-import java.time.Instant
-import java.util.Base64
 import java.util.UUID
 
 @QuarkusTest
@@ -253,31 +248,13 @@ class EconomyApiTest {
 
     private fun token(
         subject: UUID = UUID.randomUUID(),
-        issuer: String = "https://iam.test",
-        audience: String = "monster-tamer-api",
+        issuer: String = KeycloakTestTokens.DEFAULT_ISSUER,
+        audience: String = KeycloakTestTokens.DEFAULT_USER_AUDIENCE,
         scope: String = "game:read game:write",
-    ): String {
-        val now = Instant.now()
-        val header = base64("""{"alg":"RS256","typ":"at+jwt"}""")
-        val payload = base64(
-            """{"iss":"$issuer","sub":"$subject","aud":["$audience"],"client_id":"monster-tamer-web","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${now.plusSeconds(300).epochSecond},"jti":"${UUID.randomUUID()}"}""",
-        )
-        val input = "$header.$payload"
-        val signature = Signature.getInstance("SHA256withRSA").apply {
-            initSign(testPrivateKey())
-            update(input.toByteArray(Charsets.US_ASCII))
-        }.sign()
-        return "$input.${Base64.getUrlEncoder().withoutPadding().encodeToString(signature)}"
-    }
-
-    private fun testPrivateKey(): PrivateKey {
-        val encoded = System.getProperty(EconomyTestProfile.PRIVATE_KEY_PROPERTY)
-            .replace("-----BEGIN PRIVATE KEY-----", "")
-            .replace("-----END PRIVATE KEY-----", "")
-            .replace("\\s".toRegex(), "")
-        return KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(encoded)))
-    }
-
-    private fun base64(value: String): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+    ): String = KeycloakTestTokens.userToken(
+        playerId = subject,
+        issuer = issuer,
+        audience = audience,
+        scope = scope,
+    )
 }

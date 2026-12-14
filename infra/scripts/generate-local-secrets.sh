@@ -6,7 +6,7 @@ SECRETS_DIR="$ROOT_DIR/.local/secrets"
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
 
-for command in openssl keytool java; do
+for command in openssl keytool; do
     if ! command -v "$command" >/dev/null 2>&1; then
         echo "Required command not found: $command" >&2
         exit 1
@@ -25,12 +25,14 @@ create_password "$SECRETS_DIR/postgres-admin-password"
 create_password "$SECRETS_DIR/keycloak-db-password"
 create_password "$SECRETS_DIR/keycloak-admin-password"
 create_password "$SECRETS_DIR/keycloak-tls-keystore-password"
+create_password "$SECRETS_DIR/collection-team-client-secret"
 create_password "$SECRETS_DIR/economy-service-client-secret"
+create_password "$SECRETS_DIR/player-profile-client-secret"
+create_password "$SECRETS_DIR/profile-db-password"
+create_password "$SECRETS_DIR/profile-tls-keystore-password"
+create_password "$SECRETS_DIR/profile-truststore-password"
 create_password "$SECRETS_DIR/catalog-db-password"
 create_password "$SECRETS_DIR/catalog-tls-keystore-password"
-create_password "$SECRETS_DIR/economy-db-password"
-create_password "$SECRETS_DIR/economy-tls-keystore-password"
-create_password "$SECRETS_DIR/economy-truststore-password"
 create_password "$SECRETS_DIR/catalog-truststore-password"
 create_password "$SECRETS_DIR/collection-db-password"
 create_password "$SECRETS_DIR/collection-tls-keystore-password"
@@ -38,12 +40,12 @@ create_password "$SECRETS_DIR/collection-truststore-password"
 create_password "$SECRETS_DIR/encounter-db-password"
 create_password "$SECRETS_DIR/encounter-tls-keystore-password"
 create_password "$SECRETS_DIR/encounter-truststore-password"
+create_password "$SECRETS_DIR/economy-db-password"
+create_password "$SECRETS_DIR/economy-tls-keystore-password"
+create_password "$SECRETS_DIR/economy-truststore-password"
 create_password "$SECRETS_DIR/history-db-password"
 create_password "$SECRETS_DIR/history-tls-keystore-password"
 create_password "$SECRETS_DIR/history-truststore-password"
-create_password "$SECRETS_DIR/profile-db-password"
-create_password "$SECRETS_DIR/profile-tls-keystore-password"
-create_password "$SECRETS_DIR/profile-truststore-password"
 create_password "$SECRETS_DIR/rabbitmq-password"
 create_password "$SECRETS_DIR/rabbitmq-tls-keystore-password"
 create_password "$SECRETS_DIR/bff-tls-keystore-password"
@@ -56,63 +58,6 @@ for optional_secret in google-client-secret facebook-client-secret keycloak-smtp
         chmod 0444 "$SECRETS_DIR/$optional_secret"
     fi
 done
-
-if [[ ! -f "$SECRETS_DIR/collection-team-client-secret" ]]; then
-    create_password "$SECRETS_DIR/collection-team-client-secret"
-    rm -f "$SECRETS_DIR/collection-team-client-secret-hash"
-fi
-if [[ ! -f "$SECRETS_DIR/collection-team-client-secret-hash" ]]; then
-    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
-        < "$SECRETS_DIR/collection-team-client-secret" \
-        > "$SECRETS_DIR/collection-team-client-secret-hash"
-    chmod 0444 "$SECRETS_DIR/collection-team-client-secret-hash"
-fi
-
-if [[ ! -f "$SECRETS_DIR/economy-service-client-secret" ]]; then
-    create_password "$SECRETS_DIR/economy-service-client-secret"
-    rm -f "$SECRETS_DIR/economy-service-client-secret-hash"
-fi
-if [[ ! -f "$SECRETS_DIR/economy-service-client-secret-hash" ]]; then
-    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
-        < "$SECRETS_DIR/economy-service-client-secret" \
-        > "$SECRETS_DIR/economy-service-client-secret-hash"
-    chmod 0444 "$SECRETS_DIR/economy-service-client-secret-hash"
-fi
-
-if [[ ! -f "$SECRETS_DIR/player-profile-client-secret" ]]; then
-    create_password "$SECRETS_DIR/player-profile-client-secret"
-    rm -f "$SECRETS_DIR/player-profile-client-secret-hash"
-fi
-if [[ ! -f "$SECRETS_DIR/player-profile-client-secret-hash" ]]; then
-    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
-        < "$SECRETS_DIR/player-profile-client-secret" \
-        > "$SECRETS_DIR/player-profile-client-secret-hash"
-    chmod 0444 "$SECRETS_DIR/player-profile-client-secret-hash"
-fi
-
-if [[ ! -f "$SECRETS_DIR/player-profile-economy-client-secret" ]]; then
-    create_password "$SECRETS_DIR/player-profile-economy-client-secret"
-    rm -f "$SECRETS_DIR/player-profile-economy-client-secret-hash"
-fi
-if [[ ! -f "$SECRETS_DIR/player-profile-economy-client-secret-hash" ]]; then
-    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
-        < "$SECRETS_DIR/player-profile-economy-client-secret" \
-        > "$SECRETS_DIR/player-profile-economy-client-secret-hash"
-    chmod 0444 "$SECRETS_DIR/player-profile-economy-client-secret-hash"
-fi
-
-if [[ ! -f "$SECRETS_DIR/player-profile-iam-client-secret" ]]; then
-    create_password "$SECRETS_DIR/player-profile-iam-client-secret"
-    rm -f "$SECRETS_DIR/player-profile-iam-client-secret-hash"
-fi
-if [[ ! -f "$SECRETS_DIR/player-profile-iam-client-secret-hash" ]]; then
-    java "$ROOT_DIR/infra/scripts/bcrypt-hash.java" \
-        < "$SECRETS_DIR/player-profile-iam-client-secret" \
-        > "$SECRETS_DIR/player-profile-iam-client-secret-hash"
-    chmod 0444 "$SECRETS_DIR/player-profile-iam-client-secret-hash"
-fi
-
-
 
 create_certificate() {
     local name="$1"
@@ -166,9 +111,9 @@ create_certificate player-profile profile
 create_certificate monster-catalog catalog
 create_certificate collection-team collection
 create_certificate encounter encounter
+create_certificate economy-progression economy
 create_certificate encounter-history history
 create_certificate rabbitmq rabbitmq
-create_certificate economy-progression economy
 create_certificate game-bff bff
 create_certificate traefik traefik
 

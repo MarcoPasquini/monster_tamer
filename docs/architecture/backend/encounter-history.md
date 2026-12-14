@@ -8,7 +8,7 @@ It is responsible for:
 
 1. **Consuming `EncounterSettlementCompletedV1` (`encounter.settlement.completed.v1`)** from RabbitMQ over AMQPS/TLS (`5671`), after Economy & Progression has confirmed Collection & Team consequences and committed final wallet rewards.
 2. **Persisting exactly one immutable history entry per `encounterId`**, atomically alongside its `processed_events` deduplication record before acknowledging the broker delivery (effectively-once business effects over at-least-once RabbitMQ delivery).
-3. **Serving reverse-chronological, player-isolated history queries** (`GET /api/v1/history/encounters` and `GET /api/v1/history/encounters/{encounterId}`), enforcing RS256 IAM JWT verification, `monster-tamer-api` audience, `game:read` scope, and `sub`-based ownership checks.
+3. **Serving reverse-chronological, player-isolated history queries** (`GET /api/v1/history/encounters` and `GET /api/v1/history/encounters/{encounterId}`), enforcing RS256 Keycloak JWT verification via `service-auth`, `monster-tamer-api` audience, `game:read` scope (`@RequireGameAccess`), and `sub`-based ownership checks.
 
 `encounter-history-service` is strictly a read-optimized projection of fully settled encounters. It owns no active encounter state, performs no mutations through REST (`POST`/`PUT`/`PATCH`/`DELETE` return `405 METHOD_NOT_ALLOWED`), and makes zero synchronous calls to other domain services.
 
@@ -45,7 +45,6 @@ it.uni.monstertamer.history/
 │   │       ├── error/
 │   │       │   ├── ApplicationExceptionMappers.kt         # Centralized RFC 9457 application/problem+json mappers
 │   │       │   ├── CorrelationIdFilter.kt                 # @PreMatching X-Correlation-ID propagation + Cache-Control: no-store
-│   │       │   ├── HistoryScopeFilter.kt                  # User audience (monster-tamer-api) + game:read scope enforcement
 │   │       │   └── ProblemResponses.kt
 │   │       └── mapper/EncounterHistoryRestMapper.kt
 │   └── outbound/
@@ -144,9 +143,9 @@ Representative envelope shape (emitted by `economy-progression`):
 
 ### 4. Security, Ownership, and RFC 9457 Errors (`US-05`, `US-26`, `US-27`)
 
-- Every route under `/api/v1/history/**` requires `@Authenticated` RS256 IAM JWT verification (`mp.jwt.verify.issuer`, `mp.jwt.verify.audiences=monster-tamer-api`, signature via IAM JWKS over internal TLS).
-- `HistoryScopeFilter` enforces both the `monster-tamer-api` user audience (`403 FORBIDDEN` for non-user tokens) and the `game:read` scope (`403 INSUFFICIENT_SCOPE` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="game:read"`).
-- `playerId` is always derived exclusively from the verified JWT `sub` UUID claim (`401 UNAUTHORIZED` if missing or non-UUID); any client-supplied `playerId` query parameter is ignored.
+- Every route under `/api/v1/history/**` uses `it.uni.monstertamer:service-auth` (`quarkus-oidc` validating RS256 Keycloak JWTs via realm JWKS, exact public issuer, and `quarkus.oidc.token.audience=monster-tamer-api`).
+- `@RequireGameAccess(scope = AuthConstants.SCOPE_GAME_READ)` (`GameAccessAuthorizationFilter` in `service-auth`) enforces both the `monster-tamer-api` user audience (`403 FORBIDDEN` for non-user tokens) and the `game:read` scope (`403 INSUFFICIENT_SCOPE` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="game:read"`).
+- `playerId` is always derived exclusively from the verified JWT `sub` UUID claim via `AuthenticatedPlayerResolver` (`401 UNAUTHORIZED` if missing or non-UUID); any client-supplied `playerId` query parameter is ignored.
 - `GET /api/v1/history/encounters/{encounterId}` returns `403 OWNERSHIP_VIOLATION` when the entry exists for another player (matching `US-05` Case 2 and `workflows.md`) and `404 HISTORY_ENTRY_NOT_FOUND` when no entry exists.
 - `CorrelationIdFilter` runs at `@PreMatching` (`Priorities.AUTHENTICATION - 100`) so `X-Correlation-ID` is preserved in MDC, response headers, and RFC 9457 `ProblemDetails.correlationId` even on early `403` scope rejections, and sets `Cache-Control: no-store` on all `/api/v1/history/**` responses.
 
@@ -208,7 +207,7 @@ Run the complete multi-module backend build and verification suite:
 ./mvnw -B -ntp clean verify
 ```
 
-Verify PostgreSQL upgrade provisioning across all six service roles/schemas (`iam`, `monster_catalog`, `collection_team`, `encounter`, `economy_progression`, `encounter_history`):
+Verify PostgreSQL upgrade provisioning across all seven service roles/schemas (`keycloak`, `player_profile`, `monster_catalog`, `collection_team`, `encounter`, `economy_progression`, `encounter_history`):
 
 ```bash
 ./infra/scripts/test-postgres-upgrade.sh

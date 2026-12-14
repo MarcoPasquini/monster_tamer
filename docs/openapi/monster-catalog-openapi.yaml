@@ -1,135 +1,5 @@
 ---
 openapi: 3.1.0
-components:
-  schemas:
-    AbilityCatalogResponse:
-      type: object
-      required:
-      - abilities
-      properties:
-        abilities:
-          type: array
-          items:
-            $ref: "#/components/schemas/AbilityResponse"
-    AbilityResponse:
-      type: object
-      required:
-      - id
-      - code
-      - name
-      - type
-      - power
-      - accuracy
-      - description
-      properties:
-        id:
-          type: string
-        code:
-          type: string
-        name:
-          type: string
-        type:
-          type: string
-        power:
-          type: integer
-          format: int32
-        accuracy:
-          type: integer
-          format: int32
-        description:
-          type: string
-    SpeciesCatalogResponse:
-      type: object
-      required:
-      - species
-      properties:
-        species:
-          type: array
-          items:
-            $ref: "#/components/schemas/SpeciesResponse"
-    SpeciesResponse:
-      type: object
-      required:
-      - id
-      - code
-      - name
-      - type
-      - description
-      - imageUrl
-      - asciiArtUrl
-      - baseStats
-      - abilities
-      properties:
-        id:
-          type: string
-        code:
-          type: string
-        name:
-          type: string
-        type:
-          type: string
-        description:
-          type: string
-        imageUrl:
-          type: string
-        asciiArtUrl:
-          type: string
-        baseStats:
-          $ref: "#/components/schemas/SpeciesStatsResponse"
-        abilities:
-          type: array
-          items:
-            $ref: "#/components/schemas/AbilityResponse"
-    SpeciesStatsResponse:
-      type: object
-      required:
-      - hp
-      - attack
-      - speed
-      properties:
-        hp:
-          type: integer
-          format: int32
-        attack:
-          type: integer
-          format: int32
-        speed:
-          type: integer
-          format: int32
-    TypeEffectivenessEntryResponse:
-      type: object
-      required:
-      - attackingType
-      - defendingType
-      - multiplier
-      properties:
-        attackingType:
-          type: string
-        defendingType:
-          type: string
-        multiplier:
-          type: number
-          format: double
-    TypeEffectivenessResponse:
-      type: object
-      required:
-      - types
-      - entries
-      properties:
-        types:
-          type: array
-          items:
-            type: string
-        entries:
-          type: array
-          items:
-            $ref: "#/components/schemas/TypeEffectivenessEntryResponse"
-  securitySchemes:
-    SecurityScheme:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: Authentication
 paths:
   /api/v1/catalog/abilities:
     get:
@@ -186,9 +56,9 @@ paths:
     get:
       parameters:
       - description: Static species sprite or versioned ASCII manifest file name
+        required: true
         name: fileName
         in: path
-        required: true
         schema:
           type: string
       responses:
@@ -392,6 +262,7 @@ components:
       - type
       - description
       - imageUrl
+      - asciiArtUrl
       - baseStats
       - abilities
       properties:
@@ -406,6 +277,8 @@ components:
         description:
           type: string
         imageUrl:
+          type: string
+        asciiArtUrl:
           type: string
         baseStats:
           $ref: "#/components/schemas/SpeciesStatsResponse"
@@ -459,9 +332,7 @@ components:
             $ref: "#/components/schemas/TypeEffectivenessEntryResponse"
   securitySchemes:
     SecurityScheme:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+      type: openIdConnect
       description: Authentication
 info:
   title: monster-catalog-service API

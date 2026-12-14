@@ -8,7 +8,6 @@ import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -144,56 +143,5 @@ class RestGatewaysTest {
             RestEconomyWalletGateway(badBalanceClient, objectMapper).initializeWallet(opId, playerId)
         }
         assertEquals("ECONOMY_UNAVAILABLE", badEx.code)
-    }
-
-    @Test
-    fun `iam account gateway searches parses totalCount maps 404 to null and retries transient failures`() {
-        val targetId = UUID.randomUUID()
-        val callerId = UUID.randomUUID()
-        var searchCalls = 0
-        val client = object : IamAccountRestClient {
-            override fun searchAccounts(
-                query: String,
-                excludeAccountId: String,
-                limit: Int,
-                correlationId: String?,
-            ): Response {
-                searchCalls++
-                return if (searchCalls == 1) {
-                    Response.status(503).type(MediaType.APPLICATION_JSON).entity("""{"code":"INTERNAL_ERROR"}""").build()
-                } else {
-                    Response.ok(
-                        """{"accounts":[{"id":"$targetId","username":"ash_ketchum"}],"totalCount":7}""",
-                        MediaType.APPLICATION_JSON,
-                    ).build()
-                }
-            }
-
-            override fun getAccount(accountId: String, correlationId: String?): Response =
-                if (accountId == targetId.toString()) {
-                    Response.ok("""{"id":"$targetId","username":"ash_ketchum"}""", MediaType.APPLICATION_JSON).build()
-                } else {
-                    Response.status(404).type(MediaType.APPLICATION_JSON)
-                        .entity("""{"code":"ACCOUNT_NOT_FOUND"}""").build()
-                }
-
-            override fun lookupAccounts(
-                correlationId: String?,
-                request: BatchAccountLookupClientRequest,
-            ): Response = Response.ok(
-                """{"accounts":[{"id":"$targetId","username":"ash_ketchum"}]}""",
-                MediaType.APPLICATION_JSON,
-            ).build()
-        }
-
-        val gateway = RestIamAccountGateway(client, objectMapper)
-        val search = gateway.searchAccountsByUsername("ash", callerId, 1)
-        assertEquals(2, searchCalls)
-        assertEquals(7L, search.totalCount)
-        assertEquals("ash_ketchum", search.accounts.single().username)
-
-        assertEquals("ash_ketchum", gateway.findAccountById(targetId)?.username)
-        assertNull(gateway.findAccountById(UUID.randomUUID()))
-        assertEquals("ash_ketchum", gateway.findAccountsByIds(setOf(targetId))[targetId]?.username)
     }
 }

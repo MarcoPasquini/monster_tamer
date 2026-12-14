@@ -4,7 +4,6 @@ COPY pom.xml ./
 COPY backend/pom.xml backend/pom.xml
 COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
 COPY backend/libs/service-auth/pom.xml backend/libs/service-auth/pom.xml
-COPY backend/services/iam/pom.xml backend/services/iam/pom.xml
 COPY backend/services/player-profile/pom.xml backend/services/player-profile/pom.xml
 COPY backend/services/monster-catalog/pom.xml backend/services/monster-catalog/pom.xml
 COPY backend/services/collection-team/pom.xml backend/services/collection-team/pom.xml
@@ -15,7 +14,7 @@ COPY backend/game-bff/pom.xml backend/game-bff/pom.xml
 COPY backend/libs/monster-stats/src backend/libs/monster-stats/src
 COPY backend/libs/service-auth/src backend/libs/service-auth/src
 COPY backend/services/collection-team/src backend/services/collection-team/src
-RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/collection-team -am -Dmaven.test.skip=true package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/collection-team -am -DskipTests package
 
 FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
 USER root

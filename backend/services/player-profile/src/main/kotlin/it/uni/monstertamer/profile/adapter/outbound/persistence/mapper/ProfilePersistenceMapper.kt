@@ -53,6 +53,7 @@ class ProfilePersistenceMapper(
 
     fun toDomain(entity: PlayerProfileJpaEntity): PlayerProfile = PlayerProfile(
         playerId = entity.playerId,
+        username = entity.username,
         displayName = entity.displayName?.let(DisplayName::reconstitute),
         avatarId = entity.avatarId,
         timezone = PlayerTimezone.parse(entity.timezone, "timezone"),
@@ -65,6 +66,8 @@ class ProfilePersistenceMapper(
 
     fun copyToEntity(domain: PlayerProfile, entity: PlayerProfileJpaEntity): PlayerProfileJpaEntity {
         entity.playerId = domain.playerId
+        entity.username = domain.username
+        entity.normalizedUsername = domain.normalizedUsername
         entity.displayName = domain.displayName?.value
         entity.normalizedDisplayName = domain.displayName?.normalized
         entity.avatarId = domain.avatarId

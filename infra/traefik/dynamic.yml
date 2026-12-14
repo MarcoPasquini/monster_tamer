@@ -175,8 +175,8 @@ http:
   middlewares:
     auth-rate-limit:
       rateLimit:
-        average: 10
-        burst: 20
+        average: 30
+        burst: 60
         period: 1m
     api-rate-limit:
       rateLimit:

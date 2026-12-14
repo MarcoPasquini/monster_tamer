@@ -1,7 +1,10 @@
 package it.uni.monstertamer.bff.adapter.inbound.rest.error
 
+import it.uni.monstertamer.serviceauth.AuthConstants
+import it.uni.monstertamer.serviceauth.InsufficientScopeException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
+import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.Response
@@ -24,20 +27,53 @@ class NotFoundExceptionMapper : ExceptionMapper<NotFoundException> {
 }
 
 @Provider
-class ForbiddenExceptionMapper : ExceptionMapper<ForbiddenException> {
+class InsufficientScopeExceptionMapper : ExceptionMapper<InsufficientScopeException> {
     @Context
     lateinit var uriInfo: UriInfo
 
-    override fun toResponse(exception: ForbiddenException): Response {
+    override fun toResponse(exception: InsufficientScopeException): Response {
         val response = ProblemResponses.response(
             Response.Status.FORBIDDEN,
             "INSUFFICIENT_SCOPE",
             "Insufficient token scope",
-            "The game:read scope is required",
+            "The ${exception.requiredScope} scope is required",
             uriInfo.path,
         )
         return Response.fromResponse(response)
-            .header("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"game:read\"")
+            .header("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"${exception.requiredScope}\"")
+            .build()
+    }
+}
+
+@Provider
+class ForbiddenExceptionMapper : ExceptionMapper<ForbiddenException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: ForbiddenException): Response = ProblemResponses.response(
+        Response.Status.FORBIDDEN,
+        "FORBIDDEN",
+        "Access denied",
+        exception.message ?: "Access to the requested resource is forbidden",
+        uriInfo.path,
+    )
+}
+
+@Provider
+class NotAuthorizedExceptionMapper : ExceptionMapper<NotAuthorizedException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: NotAuthorizedException): Response {
+        val response = ProblemResponses.response(
+            Response.Status.UNAUTHORIZED,
+            "UNAUTHORIZED",
+            "Authentication required",
+            "A valid bearer access token is required",
+            uriInfo.path,
+        )
+        return Response.fromResponse(response)
+            .header("WWW-Authenticate", AuthConstants.BEARER_REALM_CHALLENGE)
             .build()
     }
 }

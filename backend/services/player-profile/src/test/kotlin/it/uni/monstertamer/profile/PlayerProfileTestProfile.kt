@@ -5,12 +5,11 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager
 import io.quarkus.test.junit.QuarkusTestProfile
+import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import java.security.KeyPairGenerator
 import java.util.Base64
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -29,7 +28,6 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
     private var executor: ExecutorService? = null
 
     override fun start(): Map<String, String> {
-        PlayerProfileTestProfile.ensureTestKeys()
         val objectMapper = ObjectMapper()
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val serverExecutor = Executors.newCachedThreadPool()
@@ -40,22 +38,18 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
         val tokenRequests = AtomicInteger(0)
         val collectionCalls = AtomicInteger(0)
         val economyCalls = AtomicInteger(0)
-        val iamCalls = AtomicInteger(0)
 
         val collectionMode = AtomicReference("NORMAL")
         val collectionTransientFails = AtomicInteger(0)
         val economyMode = AtomicReference("NORMAL")
         val economyTransientFails = AtomicInteger(0)
         val economyBalance = AtomicLong(0L)
-        val iamMode = AtomicReference("NORMAL")
 
         val recordedCollectionHeaders = CopyOnWriteArrayList<String>()
         val recordedEconomyHeaders = CopyOnWriteArrayList<String>()
-        val recordedIamHeaders = CopyOnWriteArrayList<String>()
         val storedStartersByKey = ConcurrentHashMap<String, String>()
         val storedWalletOpsByKey = ConcurrentHashMap<String, Pair<String, String>>()
         val persistedWallets = ConcurrentHashMap<String, Long>()
-        val iamAccounts = ConcurrentHashMap<String, String>()
 
         val holdLock = ReentrantLock()
         val holdCondition = holdLock.newCondition()
@@ -72,33 +66,31 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
             }
         }
 
-        val serviceClients = mapOf(
-            basicHeader(TEST_COLLECTION_CLIENT_ID, TEST_COLLECTION_CLIENT_SECRET) to
-                StubClientConfig(TEST_COLLECTION_CLIENT_ID, "collection-team-internal", "collection:write"),
-            basicHeader(TEST_ECONOMY_CLIENT_ID, TEST_ECONOMY_CLIENT_SECRET) to
-                StubClientConfig(TEST_ECONOMY_CLIENT_ID, "economy-progression-internal", "economy:write"),
-            basicHeader(TEST_IAM_CLIENT_ID, TEST_IAM_CLIENT_SECRET) to
-                StubClientConfig(TEST_IAM_CLIENT_ID, "iam-internal", "iam:read"),
+        val expectedAuthHeader = basicHeader(TEST_SERVICE_CLIENT_ID, TEST_SERVICE_CLIENT_SECRET)
+        val allowedScopesToAudience = mapOf(
+            "collection:write" to "collection-team-internal",
+            "economy:write" to "economy-progression-internal",
         )
 
-        httpServer.createContext("/oauth2/token") { exchange ->
+        httpServer.createContext("/protocol/openid-connect/token") { exchange ->
             if (exchange.requestMethod != "POST") {
                 sendJson(exchange, 405, """{"error":"method_not_allowed"}""")
                 return@createContext
             }
             val auth = exchange.requestHeaders.getFirst("Authorization").orEmpty()
-            val clientConfig = serviceClients[auth]
-            if (clientConfig == null) {
+            val form = parseForm(exchange.requestBody.readAllBytes().toString(StandardCharsets.UTF_8))
+            val clientAuthed = auth == expectedAuthHeader ||
+                (form["client_id"] == TEST_SERVICE_CLIENT_ID && form["client_secret"] == TEST_SERVICE_CLIENT_SECRET)
+            if (!clientAuthed) {
                 sendJson(exchange, 401, """{"error":"invalid_client"}""")
                 return@createContext
             }
-            val form = parseForm(exchange.requestBody.readAllBytes().toString(StandardCharsets.UTF_8))
             if (form["grant_type"] != "client_credentials") {
                 sendJson(exchange, 400, """{"error":"unsupported_grant_type"}""")
                 return@createContext
             }
             val requestedScopes = form["scope"]?.split(' ')?.filter { it.isNotBlank() }?.toSet().orEmpty()
-            if (requestedScopes.isNotEmpty() && requestedScopes != setOf(clientConfig.scope)) {
+            if (requestedScopes.size != 1 || requestedScopes.single() !in allowedScopesToAudience) {
                 sendJson(exchange, 400, """{"error":"invalid_scope"}""")
                 return@createContext
             }
@@ -106,16 +98,18 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
                 sendJson(exchange, 503, """{"error":"temporarily_unavailable"}""")
                 return@createContext
             }
+            val grantedScope = requestedScopes.single()
+            val audience = allowedScopesToAudience.getValue(grantedScope)
             tokenRequests.incrementAndGet()
             val token = TestJwtTokens.signService(
-                clientId = clientConfig.clientId,
-                scope = clientConfig.scope,
-                audience = clientConfig.audience,
+                clientId = TEST_SERVICE_CLIENT_ID,
+                scope = grantedScope,
+                audience = audience,
             )
             sendJson(
                 exchange,
                 200,
-                """{"access_token":"$token","token_type":"Bearer","expires_in":300,"scope":"${clientConfig.scope}"}""",
+                """{"access_token":"$token","token_type":"Bearer","expires_in":300,"scope":"$grantedScope"}""",
             )
         }
 
@@ -131,7 +125,7 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
             val authorized = verifyServiceAuth(
                 auth = auth,
                 objectMapper = objectMapper,
-                expectedClientId = TEST_COLLECTION_CLIENT_ID,
+                expectedClientId = TEST_SERVICE_CLIENT_ID,
                 expectedAudience = "collection-team-internal",
                 expectedScope = "collection:write",
             )
@@ -214,7 +208,7 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
             val authorized = verifyServiceAuth(
                 auth = auth,
                 objectMapper = objectMapper,
-                expectedClientId = TEST_ECONOMY_CLIENT_ID,
+                expectedClientId = TEST_SERVICE_CLIENT_ID,
                 expectedAudience = "economy-progression-internal",
                 expectedScope = "economy:write",
             )
@@ -263,86 +257,6 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
             sendJson(exchange, 201, payload)
         }
 
-        httpServer.createContext("/internal/v1/accounts") { exchange ->
-            iamCalls.incrementAndGet()
-            val auth = exchange.requestHeaders.getFirst("Authorization").orEmpty()
-            val corr = exchange.requestHeaders.getFirst("X-Correlation-ID").orEmpty()
-            val authorized = verifyServiceAuth(
-                auth = auth,
-                objectMapper = objectMapper,
-                expectedClientId = TEST_IAM_CLIENT_ID,
-                expectedAudience = "iam-internal",
-                expectedScope = "iam:read",
-            )
-            recordedIamHeaders.add("auth=$authorized|path=${exchange.requestURI.path}|corr=$corr")
-            if (!auth.startsWith("Bearer ")) {
-                sendJson(exchange, 401, """{"code":"UNAUTHORIZED"}""")
-                return@createContext
-            }
-            if (!authorized) {
-                sendJson(exchange, 403, """{"code":"FORBIDDEN"}""")
-                return@createContext
-            }
-            if (iamMode.get() == "PERSISTENT_FAIL") {
-                sendJson(exchange, 503, """{"code":"IAM_UNAVAILABLE"}""")
-                return@createContext
-            }
-
-            val path = exchange.requestURI.path
-            when {
-                path == "/internal/v1/accounts/search" && exchange.requestMethod == "GET" -> {
-                    val params = parseForm(exchange.requestURI.rawQuery.orEmpty())
-                    val query = params["query"].orEmpty().trim().lowercase(Locale.ROOT)
-                    val excludeId = params["excludeAccountId"]
-                    val limit = params["limit"]?.toIntOrNull() ?: 20
-                    val allMatches = iamAccounts.entries
-                        .filter { (id, username) -> id != excludeId && username.contains(query) }
-                        .sortedWith(
-                            compareBy<Map.Entry<String, String>>(
-                                { if (it.value == query) 0 else if (it.value.startsWith(query)) 1 else 2 },
-                                { it.value },
-                                { it.key },
-                            ),
-                        )
-                    val page = allMatches.take(limit)
-                    val accountsJson = page.joinToString(",") { (id, username) ->
-                        """{"id":"$id","username":"$username"}"""
-                    }
-                    sendJson(exchange, 200, """{"accounts":[$accountsJson],"totalCount":${allMatches.size}}""")
-                }
-                path == "/internal/v1/accounts/lookup" && exchange.requestMethod == "POST" -> {
-                    val body = objectMapper.readTree(exchange.requestBody.readAllBytes())
-                    val ids = body.path("accountIds").map { it.asText() }.distinct()
-                    val accountsJson = ids.mapNotNull { id ->
-                        iamAccounts[id]?.let { username -> """{"id":"$id","username":"$username"}""" }
-                    }.joinToString(",")
-                    sendJson(exchange, 200, """{"accounts":[$accountsJson]}""")
-                }
-                path.startsWith("/internal/v1/accounts/") && exchange.requestMethod == "GET" -> {
-                    val accountId = path.removePrefix("/internal/v1/accounts/")
-                    val username = iamAccounts[accountId]
-                    if (username == null) {
-                        sendJson(exchange, 404, """{"code":"ACCOUNT_NOT_FOUND","detail":"Account not found"}""")
-                    } else {
-                        sendJson(exchange, 200, """{"id":"$accountId","username":"$username"}""")
-                    }
-                }
-                else -> sendJson(exchange, 404, """{"code":"RESOURCE_NOT_FOUND"}""")
-            }
-        }
-
-        httpServer.createContext("/__test/iam/accounts") { exchange ->
-            if (exchange.requestMethod == "POST") {
-                val body = objectMapper.readTree(exchange.requestBody.readAllBytes())
-                val id = body.path("id").asText()
-                val username = body.path("username").asText().trim().lowercase(Locale.ROOT)
-                iamAccounts[id] = username
-                sendJson(exchange, 201, """{"id":"$id","username":"$username"}""")
-            } else {
-                sendJson(exchange, 405, """{"error":"method not allowed"}""")
-            }
-        }
-
         httpServer.createContext("/__test/mode") { exchange ->
             if (exchange.requestMethod == "POST") {
                 val body = exchange.requestBody.readAllBytes().toString(StandardCharsets.UTF_8).trim()
@@ -355,17 +269,13 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
                         economyMode.set("NORMAL")
                         economyTransientFails.set(0)
                         economyBalance.set(0L)
-                        iamMode.set("NORMAL")
                         collectionCalls.set(0)
                         economyCalls.set(0)
-                        iamCalls.set(0)
                         recordedCollectionHeaders.clear()
                         recordedEconomyHeaders.clear()
-                        recordedIamHeaders.clear()
                         storedStartersByKey.clear()
                         storedWalletOpsByKey.clear()
                         persistedWallets.clear()
-                        iamAccounts.clear()
                     }
                     body.startsWith("COLLECTION_TRANSIENT:") -> {
                         collectionMode.set("NORMAL")
@@ -391,8 +301,6 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
                     body.startsWith("ECONOMY_BALANCE:") -> {
                         economyBalance.set(body.substringAfter(':').toLong())
                     }
-                    body == "IAM_PERSISTENT_FAIL" -> iamMode.set("PERSISTENT_FAIL")
-                    body == "IAM_NORMAL" -> iamMode.set("NORMAL")
                     body == "TOKEN_FAIL" -> tokenFailure.set(1)
                     body == "TOKEN_NORMAL" -> tokenFailure.set(0)
                     body == "HOLD_COLLECTION" -> {
@@ -410,12 +318,11 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
             } else if (exchange.requestMethod == "GET") {
                 val collHeaders = recordedCollectionHeaders.joinToString(",") { "\"${it.replace("\"", "\\\"")}\"" }
                 val econHeaders = recordedEconomyHeaders.joinToString(",") { "\"${it.replace("\"", "\\\"")}\"" }
-                val iamHeaders = recordedIamHeaders.joinToString(",") { "\"${it.replace("\"", "\\\"")}\"" }
                 val walletsJson = persistedWallets.keys.joinToString(",") { "\"$it\"" }
                 sendJson(
                     exchange,
                     200,
-                    """{"tokenRequests":${tokenRequests.get()},"collectionCalls":${collectionCalls.get()},"economyCalls":${economyCalls.get()},"iamCalls":${iamCalls.get()},"collectionHeaders":[$collHeaders],"economyHeaders":[$econHeaders],"iamHeaders":[$iamHeaders],"persistedWallets":[$walletsJson]}""",
+                    """{"tokenRequests":${tokenRequests.get()},"collectionCalls":${collectionCalls.get()},"economyCalls":${economyCalls.get()},"collectionHeaders":[$collHeaders],"economyHeaders":[$econHeaders],"persistedWallets":[$walletsJson]}""",
                 )
             } else {
                 sendJson(exchange, 405, """{"error":"method not allowed"}""")
@@ -448,28 +355,14 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
         return mapOf(
             "quarkus.rest-client.collection-team.url" to baseUrl,
             "quarkus.rest-client.economy-progression.url" to baseUrl,
-            "quarkus.rest-client.iam-internal.url" to baseUrl,
             "quarkus.oidc-client.auth-server-url" to baseUrl,
-            "quarkus.oidc-client.discovery-enabled" to "false",
-            "quarkus.oidc-client.token-path" to "/oauth2/token",
-            "quarkus.oidc-client.client-id" to TEST_COLLECTION_CLIENT_ID,
-            "quarkus.oidc-client.credentials.secret" to TEST_COLLECTION_CLIENT_SECRET,
+            "quarkus.oidc-client.client-id" to TEST_SERVICE_CLIENT_ID,
+            "quarkus.oidc-client.credentials.secret" to TEST_SERVICE_CLIENT_SECRET,
             "quarkus.oidc-client.scopes" to "collection:write",
-            "quarkus.oidc-client.early-tokens-acquisition" to "false",
             "quarkus.oidc-client.economy-progression.auth-server-url" to baseUrl,
-            "quarkus.oidc-client.economy-progression.discovery-enabled" to "false",
-            "quarkus.oidc-client.economy-progression.token-path" to "/oauth2/token",
-            "quarkus.oidc-client.economy-progression.client-id" to TEST_ECONOMY_CLIENT_ID,
-            "quarkus.oidc-client.economy-progression.credentials.secret" to TEST_ECONOMY_CLIENT_SECRET,
+            "quarkus.oidc-client.economy-progression.client-id" to TEST_SERVICE_CLIENT_ID,
+            "quarkus.oidc-client.economy-progression.credentials.secret" to TEST_SERVICE_CLIENT_SECRET,
             "quarkus.oidc-client.economy-progression.scopes" to "economy:write",
-            "quarkus.oidc-client.economy-progression.early-tokens-acquisition" to "false",
-            "quarkus.oidc-client.iam-internal.auth-server-url" to baseUrl,
-            "quarkus.oidc-client.iam-internal.discovery-enabled" to "false",
-            "quarkus.oidc-client.iam-internal.token-path" to "/oauth2/token",
-            "quarkus.oidc-client.iam-internal.client-id" to TEST_IAM_CLIENT_ID,
-            "quarkus.oidc-client.iam-internal.credentials.secret" to TEST_IAM_CLIENT_SECRET,
-            "quarkus.oidc-client.iam-internal.scopes" to "iam:read",
-            "quarkus.oidc-client.iam-internal.early-tokens-acquisition" to "false",
             UPSTREAM_URL_PROPERTY to baseUrl,
         )
     }
@@ -507,7 +400,7 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
         return expectedAudience in audiences &&
             expectedScope in scopes &&
             clientId == expectedClientId &&
-            subject == expectedClientId
+            subject.isNotBlank()
     }
 
     private fun parseForm(body: String): Map<String, String> = body
@@ -539,20 +432,10 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
         exchange.responseBody.use { it.write(bytes) }
     }
 
-    private data class StubClientConfig(
-        val clientId: String,
-        val audience: String,
-        val scope: String,
-    )
-
     companion object {
         const val UPSTREAM_URL_PROPERTY = "profile.test.upstream-url"
-        const val TEST_COLLECTION_CLIENT_ID = "player-profile"
-        const val TEST_COLLECTION_CLIENT_SECRET = "test-player-profile-secret"
-        const val TEST_ECONOMY_CLIENT_ID = "player-profile-economy"
-        const val TEST_ECONOMY_CLIENT_SECRET = "test-player-profile-economy-secret"
-        const val TEST_IAM_CLIENT_ID = "player-profile-iam"
-        const val TEST_IAM_CLIENT_SECRET = "test-player-profile-iam-secret"
+        const val TEST_SERVICE_CLIENT_ID = "player-profile"
+        const val TEST_SERVICE_CLIENT_SECRET = "test-player-profile-secret"
         const val PYROKIT_SPECIES_ID = "51111111-1111-4111-8111-000000000001"
         const val AQUAFIN_SPECIES_ID = "51111111-1111-4111-8111-000000000003"
         const val UNKNOWN_SPECIES_ID = "51111111-1111-4111-8111-999999999999"
@@ -560,34 +443,8 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
 }
 
 class PlayerProfileTestProfile : QuarkusTestProfile {
-    override fun getConfigOverrides(): Map<String, String> {
-        ensureTestKeys()
-        return mapOf(
-            "mp.jwt.verify.publickey" to System.getProperty(PUBLIC_KEY_PROPERTY),
-            "mp.jwt.verify.issuer" to "https://iam.test",
-            "mp.jwt.verify.audiences" to "monster-tamer-api",
-        )
-    }
+    override fun getConfigOverrides(): Map<String, String> = KeycloakTestTokens.oidcConfigOverrides()
 
     override fun testResources(): List<QuarkusTestProfile.TestResourceEntry> =
         listOf(QuarkusTestProfile.TestResourceEntry(StubUpstreamServerResource::class.java))
-
-    companion object {
-        const val PUBLIC_KEY_PROPERTY = "profile.test.public-key"
-        const val PRIVATE_KEY_PROPERTY = "profile.test.private-key"
-
-        fun ensureTestKeys() {
-            synchronized(System::class.java) {
-                if (System.getProperty(PUBLIC_KEY_PROPERTY) == null || System.getProperty(PRIVATE_KEY_PROPERTY) == null) {
-                    val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair()
-                    System.setProperty(PUBLIC_KEY_PROPERTY, pem("PUBLIC KEY", keyPair.public.encoded))
-                    System.setProperty(PRIVATE_KEY_PROPERTY, pem("PRIVATE KEY", keyPair.private.encoded))
-                }
-            }
-        }
-
-        private fun pem(type: String, encoded: ByteArray): String = "-----BEGIN $type-----\n" +
-            Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(encoded) +
-            "\n-----END $type-----"
-    }
 }

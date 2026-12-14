@@ -53,7 +53,6 @@ it.uni.monstertamer.encounter/
 │   │       ├── error/
 │   │       │   ├── ApplicationExceptionMappers.kt
 │   │       │   ├── CorrelationIdFilter.kt
-│   │       │   ├── EncounterScopeFilter.kt
 │   │       │   └── ProblemResponses.kt
 │   │       └── mapper/EncounterRestMapper.kt
 │   └── outbound/

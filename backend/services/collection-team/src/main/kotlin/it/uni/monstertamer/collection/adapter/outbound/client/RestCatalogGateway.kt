@@ -108,7 +108,7 @@ class RestCatalogGateway(
                 LOGGER.warnf("Retrying Monster Catalog %s after transient failure (attempt %d)", operation, attempt + 1)
             } catch (exception: OidcClientException) {
                 throw CatalogUnavailableException(
-                    "Unable to acquire IAM service token for Monster Catalog request during $operation",
+                    "Unable to acquire Keycloak service token for Monster Catalog request during $operation",
                     exception,
                 )
             } catch (exception: ProcessingException) {

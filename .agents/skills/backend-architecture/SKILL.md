@@ -96,8 +96,8 @@ The only shared gameplay policy currently sanctioned is the pure-Kotlin `monster
 - Traefik is the only public entry point and forwards `/api/v1` unchanged. NGINX handles SPA fallback; unknown API paths never return HTML.
 - The BFF may parallelize independent queries with explicit timeouts and a total budget. It must distinguish unavailable optional sections from empty data and must not fabricate required state.
 - `GET` is safe. Login, bootstrap and preparation do not initialize gameplay or claim bonuses.
-- Every protected application validates Keycloak JWT signature, issuer, audience, time and scope through Quarkus OIDC, then derives player identity from `sub` and enforces ownership.
-- Internal network location is not authorization. Propagate the user JWT with Quarkus `@AccessToken` for user operations. For defined internal workflows, use Keycloak client-credentials tokens through Quarkus `@OidcClientFilter` and enforce `@RequireServiceClient` from `service-auth`.
+- Every protected application validates Keycloak JWT signature, issuer, audience, time and scope through Quarkus OIDC and the centralized `service-auth` module (`@RequireGameAccess`), then derives player identity from `sub` (`AuthenticatedPlayerResolver`) and enforces ownership.
+- Internal network location is not authorization. Propagate the user JWT with Quarkus `@AccessToken` for user operations. For defined internal workflows, use Keycloak client-credentials tokens through Quarkus `@OidcClientFilter` (configured via `service-auth`'s `KeycloakOidcClientConfigInterceptor`) and enforce `@RequireServiceClient` from `service-auth`.
 - Browser-supplied player IDs never override verified identity. Internal consequence operations are narrowly authorized commands, not generic progress-update APIs.
 - Keep tokens/passwords/sensitive bodies out of logs. Propagate `X-Correlation-ID`; do not confuse correlation with idempotency.
 - Do not expose backend, database or broker ports publicly for convenience. Preserve non-root, read-only container and TLS conventions when changing deployment files.

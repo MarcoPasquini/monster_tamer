@@ -5,10 +5,10 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager
 import io.quarkus.test.junit.QuarkusTestProfile
+import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import java.security.KeyPairGenerator
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -22,7 +22,7 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
     private var executor: ExecutorService? = null
 
     override fun start(): Map<String, String> {
-        CollectionTestProfile.ensureTestKeys()
+        KeycloakTestTokens.ensureTestKeys()
         val objectMapper = ObjectMapper()
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val serverExecutor = Executors.newCachedThreadPool()
@@ -52,7 +52,7 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
         val expectedBasicHeader = "Basic " + Base64.getEncoder()
             .encodeToString("$TEST_OIDC_CLIENT_ID:$TEST_OIDC_CLIENT_SECRET".toByteArray(StandardCharsets.UTF_8))
 
-        httpServer.createContext("/oauth2/token") { exchange ->
+        httpServer.createContext("/protocol/openid-connect/token") { exchange ->
             if (exchange.requestMethod != "POST") {
                 sendJson(exchange, 405, """{"error":"method_not_allowed"}""")
                 return@createContext
@@ -195,7 +195,7 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
             val subject = claims?.path("sub")?.asText()
             val audOk = "monster-catalog-internal" in audiences
             val scopeOk = "catalog:read" in scopes
-            val clientOk = clientId == TEST_OIDC_CLIENT_ID && subject == TEST_OIDC_CLIENT_ID
+            val clientOk = clientId == TEST_OIDC_CLIENT_ID && !subject.isNullOrBlank()
             val authorized = audOk && scopeOk && clientOk
 
             recordedHeaders.add(
@@ -258,12 +258,10 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
         return mapOf(
             "quarkus.rest-client.monster-catalog.url" to baseUrl,
             "quarkus.oidc-client.auth-server-url" to baseUrl,
-            "quarkus.oidc-client.discovery-enabled" to "false",
-            "quarkus.oidc-client.token-path" to "/oauth2/token",
+            "quarkus.oidc-client.token-path" to "/protocol/openid-connect/token",
             "quarkus.oidc-client.client-id" to TEST_OIDC_CLIENT_ID,
             "quarkus.oidc-client.credentials.secret" to TEST_OIDC_CLIENT_SECRET,
             "quarkus.oidc-client.scopes" to "catalog:read",
-            "quarkus.oidc-client.early-tokens-acquisition" to "false",
             CATALOG_URL_PROPERTY to baseUrl,
         )
     }
@@ -374,35 +372,12 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
 }
 
 class CollectionTestProfile : QuarkusTestProfile {
-    override fun getConfigOverrides(): Map<String, String> {
-        ensureTestKeys()
-        return mapOf(
-            "mp.jwt.verify.publickey" to System.getProperty(PUBLIC_KEY_PROPERTY),
-            "mp.jwt.verify.issuer" to "https://iam.test",
-            "mp.jwt.verify.audiences" to "monster-tamer-api,collection-team-internal",
-            "collection.catalog.cache-ttl" to "PT0S",
-        )
-    }
+    override fun getConfigOverrides(): Map<String, String> = KeycloakTestTokens.oidcConfigOverrides(
+        additionalAudiences = listOf("collection-team-internal"),
+    ) + mapOf(
+        "collection.catalog.cache-ttl" to "PT0S",
+    )
 
     override fun testResources(): List<QuarkusTestProfile.TestResourceEntry> =
         listOf(QuarkusTestProfile.TestResourceEntry(StubCatalogServerResource::class.java))
-
-    companion object {
-        const val PUBLIC_KEY_PROPERTY = "collection.test.public-key"
-        const val PRIVATE_KEY_PROPERTY = "collection.test.private-key"
-
-        fun ensureTestKeys() {
-            synchronized(System::class.java) {
-                if (System.getProperty(PUBLIC_KEY_PROPERTY) == null || System.getProperty(PRIVATE_KEY_PROPERTY) == null) {
-                    val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(3072) }.generateKeyPair()
-                    System.setProperty(PUBLIC_KEY_PROPERTY, pem("PUBLIC KEY", keyPair.public.encoded))
-                    System.setProperty(PRIVATE_KEY_PROPERTY, pem("PRIVATE KEY", keyPair.private.encoded))
-                }
-            }
-        }
-
-        private fun pem(type: String, encoded: ByteArray): String = "-----BEGIN $type-----\n" +
-            Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(encoded) +
-            "\n-----END $type-----"
-    }
 }

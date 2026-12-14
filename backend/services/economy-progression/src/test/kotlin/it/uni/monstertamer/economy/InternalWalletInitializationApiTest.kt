@@ -4,18 +4,13 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import jakarta.inject.Inject
 import jakarta.persistence.EntityManager
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import java.security.KeyFactory
-import java.security.PrivateKey
-import java.security.Signature
-import java.security.spec.PKCS8EncodedKeySpec
-import java.time.Instant
-import java.util.Base64
 import java.util.UUID
 
 @QuarkusTest
@@ -206,51 +201,17 @@ class InternalWalletInitializationApiTest {
             ).toLong()
 
     private fun serviceToken(
-        clientId: String = "player-profile-economy",
+        clientId: String = "player-profile",
         audience: String = "economy-progression-internal",
         scope: String = "economy:write",
-    ): String = signJwt(
-        subject = clientId,
+    ): String = KeycloakTestTokens.serviceToken(
         clientId = clientId,
         audience = audience,
         scope = scope,
     )
 
-    private fun userToken(playerId: UUID): String = signJwt(
-        subject = playerId.toString(),
-        clientId = "monster-tamer-web",
-        audience = "monster-tamer-api",
+    private fun userToken(playerId: UUID): String = KeycloakTestTokens.userToken(
+        playerId = playerId,
         scope = "game:read game:write",
     )
-
-    private fun signJwt(
-        subject: String,
-        clientId: String,
-        audience: String,
-        scope: String,
-    ): String {
-        EconomyTestProfile.ensureTestKeys()
-        val now = Instant.now().epochSecond
-        val header = """{"alg":"RS256","typ":"at+jwt"}"""
-        val payload = """{"iss":"https://iam.test","sub":"$subject","aud":"$audience","client_id":"$clientId","scope":"$scope","iat":$now,"nbf":$now,"exp":${now + 300}}"""
-        val encodedHeader = base64Url(header.toByteArray(Charsets.UTF_8))
-        val encodedPayload = base64Url(payload.toByteArray(Charsets.UTF_8))
-        val signingInput = "$encodedHeader.$encodedPayload"
-        val signature = Signature.getInstance("SHA256withRSA").apply {
-            initSign(privateKey())
-            update(signingInput.toByteArray(Charsets.US_ASCII))
-        }.sign()
-        return "$signingInput.${base64Url(signature)}"
-    }
-
-    private fun privateKey(): PrivateKey {
-        val pem = System.getProperty(EconomyTestProfile.PRIVATE_KEY_PROPERTY)
-            .replace("-----BEGIN PRIVATE KEY-----", "")
-            .replace("-----END PRIVATE KEY-----", "")
-            .replace("\\s".toRegex(), "")
-        return KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(pem)))
-    }
-
-    private fun base64Url(bytes: ByteArray): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 }

@@ -527,8 +527,8 @@ components:
   securitySchemes:
     bearerAuth:
       type: http
-      description: IAM-issued RS256 JWT access token with required game:* or collection:*
-        scopes.
+      description: Keycloak-issued RS256 JWT access token with required game:* or
+        collection:* scopes.
       scheme: bearer
       bearerFormat: JWT
 info:

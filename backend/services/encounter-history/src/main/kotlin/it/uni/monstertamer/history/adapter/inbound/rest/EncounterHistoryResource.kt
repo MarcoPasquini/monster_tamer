@@ -8,6 +8,8 @@ import it.uni.monstertamer.history.adapter.inbound.rest.mapper.EncounterHistoryR
 import it.uni.monstertamer.history.application.query.GetEncounterHistoryEntryQuery
 import it.uni.monstertamer.history.application.usecase.GetEncounterHistoryEntryUseCase
 import it.uni.monstertamer.history.application.usecase.ListEncounterHistoryUseCase
+import it.uni.monstertamer.serviceauth.AuthConstants
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.PathParam
@@ -25,6 +27,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag
 
 @Path("/api/v1/history/encounters")
 @Authenticated
+@RequireGameAccess(AuthConstants.SCOPE_GAME_READ)
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Encounter History", description = "Immutable settled encounter history for the authenticated player")
 class EncounterHistoryResource(

@@ -5,6 +5,7 @@ import java.util.UUID
 
 data class UpdateMyProfileCommand(
     val playerId: UUID,
+    val username: String? = null,
     val displayName: PatchValue<String?> = PatchValue.Absent,
     val avatarId: PatchValue<String?> = PatchValue.Absent,
     val timezone: PatchValue<String?> = PatchValue.Absent,
@@ -13,6 +14,7 @@ data class UpdateMyProfileCommand(
 
 data class InitializeGameCommand(
     val playerId: UUID,
+    val username: String? = null,
     val idempotencyKey: String?,
     val starterSpeciesIds: List<UUID>,
     val displayName: String? = null,
@@ -22,11 +24,13 @@ data class InitializeGameCommand(
 
 data class SendFriendRequestCommand(
     val requesterId: UUID,
+    val requesterUsername: String? = null,
     val targetPlayerId: UUID,
 )
 
 data class AcceptFriendRequestCommand(
     val actingPlayerId: UUID,
+    val actingUsername: String? = null,
     val friendshipId: UUID,
 )
 

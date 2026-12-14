@@ -19,6 +19,8 @@ import it.uni.monstertamer.catalog.application.usecase.ListAbilitiesUseCase
 import it.uni.monstertamer.catalog.application.usecase.ListSpeciesUseCase
 import it.uni.monstertamer.catalog.config.CatalogAssetsConfiguration
 import it.uni.monstertamer.catalog.domain.exception.DomainValidationException
+import it.uni.monstertamer.serviceauth.AuthConstants
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.PathParam
@@ -30,6 +32,7 @@ import java.util.UUID
 
 @Path("/api/v1/catalog")
 @Authenticated
+@RequireGameAccess(AuthConstants.SCOPE_GAME_READ)
 @Produces(MediaType.APPLICATION_JSON)
 class CatalogResource(
     private val listSpecies: ListSpeciesUseCase,

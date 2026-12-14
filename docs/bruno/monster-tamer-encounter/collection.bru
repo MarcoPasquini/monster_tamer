@@ -22,6 +22,7 @@ docs {
 
   ## Flow
 
-  Request 01 verifies Keycloak OIDC discovery. Requests 05–09 verify authentication, idle active-encounter lookup, validation, and idempotency-header guards on `/api/v1/encounters`.
+  Request 01 verifies Keycloak OIDC discovery.
+  Requests 05–09 verify authentication, idle active-encounter lookup, validation, and idempotency-header guards on `/api/v1/encounters`.
   Requests 10–18 exercise full encounter preparation and combat (locked 1-opponent preview, anti-reroll guarantee, battle start, active-encounter reconnection, action execution, version conflict handling, action history, and flight termination) when an initialized player team is present in `collection-team`.
 }

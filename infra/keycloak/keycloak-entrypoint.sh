@@ -46,17 +46,26 @@ configure_keycloak() {
         return 1
     fi
 
-    local service_secret
-    service_secret="$(read_secret /run/secrets/economy_service_client_secret)"
-    if [[ -n "$service_secret" ]]; then
+    sync_service_client_secret() {
+        local client_name="$1"
+        local secret_path="$2"
+        local service_secret
+        service_secret="$(read_secret "$secret_path")"
+        if [[ -z "$service_secret" ]]; then
+            return 0
+        fi
         local client_id
-        client_id="$(kcadm get clients -r "$realm" -q clientId=economy-progression --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+        client_id="$(kcadm get clients -r "$realm" -q "clientId=$client_name" --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
         if [[ -z "$client_id" ]]; then
-            echo "Keycloak economy-progression client was not imported" >&2
+            echo "Keycloak $client_name client was not imported" >&2
             return 1
         fi
         kcadm update "clients/$client_id" -r "$realm" -s "secret=$service_secret"
-    fi
+    }
+
+    sync_service_client_secret collection-team /run/secrets/collection_team_client_secret
+    sync_service_client_secret economy-progression /run/secrets/economy_service_client_secret
+    sync_service_client_secret player-profile /run/secrets/player_profile_client_secret
 
     local legacy_group_id legacy_role web_client_id mappers_compact legacy_mapper legacy_mapper_id
     legacy_group_id="$(kcadm get groups -r "$realm" -q exact=true -q search=clans --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"

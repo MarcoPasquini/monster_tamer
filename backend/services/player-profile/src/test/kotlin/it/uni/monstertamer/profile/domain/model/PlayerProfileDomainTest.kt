@@ -83,6 +83,18 @@ class PlayerProfileDomainTest {
             initialized.markInitialized(later.plusSeconds(40))
         }
         assertEquals("GAME_ALREADY_INITIALIZED", initConflict.code)
+
+        // Projecting Keycloak preferred_username trims, normalizes, avoids redundant writes, and does not bump version
+        val projected = initialized.projectUsername("  Misty_Water  ", later.plusSeconds(45))
+        assertEquals("Misty_Water", projected.username)
+        assertEquals("misty_water", projected.normalizedUsername)
+        assertEquals(initialized.version, projected.version)
+        assertSame(projected, projected.projectUsername("Misty_Water", later.plusSeconds(50)))
+        assertSame(projected, projected.projectUsername("   ", later.plusSeconds(55)))
+        assertSame(projected, projected.projectUsername(null, later.plusSeconds(60)))
+
+        val longName = "x".repeat(PlayerProfile.MAX_USERNAME_LENGTH + 20)
+        assertEquals(PlayerProfile.MAX_USERNAME_LENGTH, projected.projectUsername(longName, later.plusSeconds(65)).username?.length)
     }
 
     @Test

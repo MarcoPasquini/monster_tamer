@@ -43,11 +43,11 @@ class InternalEconomyResource(
     @RequireServiceClient(
         audience = ECONOMY_INTERNAL_AUDIENCE,
         scope = "economy:write",
-        clients = ["player-profile-economy"],
+        clients = ["player-profile"],
     )
     @Operation(
         summary = "Initialize a player's wallet",
-        description = "Idempotently persists a player's initial zero-balance wallet row (or preserves an existing wallet) and returns the persisted result. Requires service token for audience economy-progression-internal with economy:write scope from player-profile-economy and an Idempotency-Key header.",
+        description = "Idempotently persists a player's initial zero-balance wallet row (or preserves an existing wallet) and returns the persisted result. Requires service token for audience economy-progression-internal with economy:write scope from player-profile and an Idempotency-Key header.",
     )
     @APIResponses(
         value = [

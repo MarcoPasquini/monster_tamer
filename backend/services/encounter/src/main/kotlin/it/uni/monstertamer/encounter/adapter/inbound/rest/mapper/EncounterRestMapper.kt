@@ -29,22 +29,12 @@ import it.uni.monstertamer.encounter.domain.model.OpponentSnapshot
 import it.uni.monstertamer.encounter.domain.model.PlayerAction
 import it.uni.monstertamer.encounter.domain.model.TurnStepEvent
 import it.uni.monstertamer.encounter.domain.model.TurnSummary
-import jakarta.ws.rs.NotAuthorizedException
+import it.uni.monstertamer.serviceauth.JwtClaims
 import org.eclipse.microprofile.jwt.JsonWebToken
 import java.util.UUID
 
 object EncounterRestMapper {
-    fun authenticatedPlayerId(jwt: JsonWebToken): UUID {
-        val rawSub = jwt.subject?.trim()
-        if (rawSub.isNullOrEmpty()) {
-            throw NotAuthorizedException("Bearer")
-        }
-        return try {
-            UUID.fromString(rawSub)
-        } catch (exception: IllegalArgumentException) {
-            throw NotAuthorizedException("Bearer", exception)
-        }
-    }
+    fun authenticatedPlayerId(jwt: JsonWebToken): UUID = JwtClaims.requirePlayerId(jwt)
 
     fun parseUuid(raw: String?, field: String): UUID {
         val value = raw?.trim()

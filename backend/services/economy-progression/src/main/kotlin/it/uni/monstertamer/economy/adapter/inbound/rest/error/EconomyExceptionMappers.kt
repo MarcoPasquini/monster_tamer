@@ -15,6 +15,7 @@ import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRejected
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRetryableException
 import it.uni.monstertamer.economy.application.exception.UpgradeQuoteConflictException
 import it.uni.monstertamer.economy.application.exception.UpgradeQuoteUnavailableException
+import it.uni.monstertamer.serviceauth.InsufficientScopeException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotAuthorizedException
