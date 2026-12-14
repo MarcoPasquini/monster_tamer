@@ -9,6 +9,7 @@ import it.uni.monstertamer.collection.adapter.inbound.rest.mapper.CollectionRest
 import it.uni.monstertamer.collection.application.query.GetCurrentTeamQuery
 import it.uni.monstertamer.collection.application.usecase.GetCurrentTeamUseCase
 import it.uni.monstertamer.collection.application.usecase.SaveTeamUseCase
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.validation.Valid
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.GET
@@ -27,6 +28,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag
 
 @Path("/api/v1/teams")
 @Authenticated
+@RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Team", description = "Public authenticated active-team management endpoints")
 @SecurityRequirement(name = "bearerAuth")

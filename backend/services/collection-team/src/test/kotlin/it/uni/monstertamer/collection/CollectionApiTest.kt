@@ -112,7 +112,7 @@ class CollectionApiTest {
             .extract().response()
 
         val tokenRequestsAfterInit = stubCatalogTokenRequests()
-        assertTrue(tokenRequestsAfterInit >= 1, "Expected OIDC client_credentials token acquisition against IAM")
+        assertTrue(tokenRequestsAfterInit >= 1, "Expected OIDC client_credentials token acquisition against Keycloak")
 
         val monsterA1 = init1.jsonPath().getString("monsters[0].id")
         val monsterA2 = given()
@@ -135,7 +135,7 @@ class CollectionApiTest {
             .extract().jsonPath().getString("acquiredMonster.id")
 
         // Verify internal catalog call received valid service JWT (aud=monster-catalog-internal, scope=catalog:read, client_id=collection-team),
-        // propagated X-Correlation-ID, and reused the cached OIDC client token without re-fetching from IAM
+        // propagated X-Correlation-ID, and reused the cached OIDC client token without re-fetching from Keycloak
         val catalogHeaders = stubCatalogRequests()
         assertTrue(
             catalogHeaders.any { it.contains("auth=true|aud=true|scope=true|client=true|corr=corr-starter-init") },

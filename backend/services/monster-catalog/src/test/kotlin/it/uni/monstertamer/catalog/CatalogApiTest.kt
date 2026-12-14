@@ -4,6 +4,7 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import it.uni.monstertamer.catalog.adapter.inbound.rest.mapper.CatalogRestMapper
+import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import org.hamcrest.CoreMatchers.containsString
 import org.hamcrest.CoreMatchers.endsWith
 import org.hamcrest.CoreMatchers.equalTo
@@ -12,12 +13,7 @@ import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.security.KeyFactory
-import java.security.PrivateKey
-import java.security.Signature
-import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Instant
-import java.util.Base64
 import java.util.UUID
 
 @QuarkusTest
@@ -290,7 +286,8 @@ class CatalogApiTest {
             token(expiresAt = Instant.now().minusSeconds(60)),
             token(issuer = "https://attacker.test"),
             token(audience = "another-api"),
-            tamper(token()),
+            KeycloakTestTokens.tamperedToken(),
+            KeycloakTestTokens.algNoneToken(),
         )
 
         paths.forEach { path ->
@@ -413,41 +410,20 @@ class CatalogApiTest {
     }
 
     private fun token(
-        issuer: String = "https://keycloak.test/realms/monster-tamer",
+        issuer: String = KeycloakTestTokens.DEFAULT_ISSUER,
         subject: String = UUID.randomUUID().toString(),
-        clientId: String = "monster-tamer-web",
-        audience: String = "monster-tamer-api",
+        clientId: String = KeycloakTestTokens.DEFAULT_USER_CLIENT_ID,
+        audience: String = KeycloakTestTokens.DEFAULT_USER_AUDIENCE,
         expiresAt: Instant = Instant.now().plusSeconds(300),
         scope: String = "game:read game:write",
-    ): String {
-        val now = Instant.now()
-        val header = base64("""{"alg":"RS256","typ":"at+jwt","kid":"test-key"}""")
-        val payload = base64(
-            """{"iss":"$issuer","sub":"$subject","aud":["$audience"],"client_id":"$clientId","scope":"$scope","iat":${now.epochSecond},"nbf":${now.epochSecond},"exp":${expiresAt.epochSecond},"jti":"${UUID.randomUUID()}"}""",
-        )
-        val input = "$header.$payload"
-        val signature = Signature.getInstance("SHA256withRSA").apply {
-            initSign(testPrivateKey())
-            update(input.toByteArray(Charsets.US_ASCII))
-        }.sign()
-        return "$input.${Base64.getUrlEncoder().withoutPadding().encodeToString(signature)}"
-    }
-
-    private fun tamper(token: String): String {
-        val parts = token.split('.')
-        return "${base64("""{"alg":"RS256","typ":"JWT"}""")}.${parts[1]}.${parts[2]}"
-    }
-
-    private fun testPrivateKey(): PrivateKey {
-        val encoded = System.getProperty(CatalogTestProfile.PRIVATE_KEY_PROPERTY)
-            .replace("-----BEGIN PRIVATE KEY-----", "")
-            .replace("-----END PRIVATE KEY-----", "")
-            .replace("\\s".toRegex(), "")
-        return KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(encoded)))
-    }
-
-    private fun base64(value: String): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+    ): String = KeycloakTestTokens.userToken(
+        subject = subject,
+        issuer = issuer,
+        audience = audience,
+        clientId = clientId,
+        scope = scope,
+        expiresAt = expiresAt,
+    )
 
     companion object {
         private val IMAGE_URL_PATTERN = Regex("^https?://[^/]+/api/v1/catalog/assets/species/[a-z0-9-]+\\.svg$")

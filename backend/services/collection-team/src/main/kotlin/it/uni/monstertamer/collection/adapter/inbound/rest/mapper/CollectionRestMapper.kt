@@ -36,22 +36,14 @@ import it.uni.monstertamer.collection.application.result.PurchaseLevelUpgradeRes
 import it.uni.monstertamer.collection.application.result.PurchasePrevalidationResult
 import it.uni.monstertamer.collection.application.result.RosterResult
 import it.uni.monstertamer.collection.application.result.TeamResult
-import it.uni.monstertamer.collection.application.exception.AuthenticationRequiredException
 import it.uni.monstertamer.collection.domain.exception.DomainValidationException
 import it.uni.monstertamer.collection.domain.model.EncounterOutcome
+import it.uni.monstertamer.serviceauth.JwtClaims
 import org.eclipse.microprofile.jwt.JsonWebToken
 import java.util.UUID
 
 object CollectionRestMapper {
-    fun authenticatedPlayerId(jsonWebToken: JsonWebToken): UUID {
-        val subject = jsonWebToken.subject?.trim()
-            ?: throw AuthenticationRequiredException("JWT subject claim is missing")
-        return try {
-            UUID.fromString(subject)
-        } catch (exception: IllegalArgumentException) {
-            throw AuthenticationRequiredException("JWT subject claim is not a valid UUID")
-        }
-    }
+    fun authenticatedPlayerId(jsonWebToken: JsonWebToken): UUID = JwtClaims.requirePlayerId(jsonWebToken)
     fun parseUuid(raw: String?, field: String): UUID {
         val value = raw?.trim()
         if (value.isNullOrEmpty()) {

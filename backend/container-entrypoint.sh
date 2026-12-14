@@ -11,11 +11,6 @@ if [ -f /run/secrets/rabbitmq_password ]; then
     export RABBITMQ_PASSWORD
 fi
 
-if [ -f /run/secrets/economy_service_client_secret_hash ]; then
-    ECONOMY_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/economy_service_client_secret_hash)"
-    export ECONOMY_SERVICE_CLIENT_SECRET_HASH
-fi
-
 if [ -f /run/secrets/tls_keystore_password ]; then
     QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD="$(cat /run/secrets/tls_keystore_password)"
     export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD
@@ -27,38 +22,10 @@ if [ -f /run/secrets/truststore_password ]; then
 fi
 
 if [ -f /run/secrets/oidc_client_secret ]; then
-    QUARKUS_OIDC_CLIENT_CREDENTIALS_SECRET="$(cat /run/secrets/oidc_client_secret)"
+    KEYCLOAK_SERVICE_CLIENT_SECRET="$(cat /run/secrets/oidc_client_secret)"
+    export KEYCLOAK_SERVICE_CLIENT_SECRET
+    QUARKUS_OIDC_CLIENT_CREDENTIALS_SECRET="$KEYCLOAK_SERVICE_CLIENT_SECRET"
     export QUARKUS_OIDC_CLIENT_CREDENTIALS_SECRET
-fi
-
-if [ -f /run/secrets/collection_team_client_secret_hash ]; then
-    COLLECTION_TEAM_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/collection_team_client_secret_hash)"
-    export COLLECTION_TEAM_SERVICE_CLIENT_SECRET_HASH
-fi
-
-if [ -f /run/secrets/player_profile_client_secret_hash ]; then
-    PLAYER_PROFILE_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/player_profile_client_secret_hash)"
-    export PLAYER_PROFILE_SERVICE_CLIENT_SECRET_HASH
-fi
-
-if [ -f /run/secrets/player_profile_economy_client_secret ]; then
-    PROFILE_ECONOMY_CLIENT_SECRET="$(cat /run/secrets/player_profile_economy_client_secret)"
-    export PROFILE_ECONOMY_CLIENT_SECRET
-fi
-
-if [ -f /run/secrets/player_profile_economy_client_secret_hash ]; then
-    PLAYER_PROFILE_ECONOMY_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/player_profile_economy_client_secret_hash)"
-    export PLAYER_PROFILE_ECONOMY_SERVICE_CLIENT_SECRET_HASH
-fi
-
-if [ -f /run/secrets/player_profile_iam_client_secret ]; then
-    PROFILE_IAM_CLIENT_SECRET="$(cat /run/secrets/player_profile_iam_client_secret)"
-    export PROFILE_IAM_CLIENT_SECRET
-fi
-
-if [ -f /run/secrets/player_profile_iam_client_secret_hash ]; then
-    PLAYER_PROFILE_IAM_SERVICE_CLIENT_SECRET_HASH="$(cat /run/secrets/player_profile_iam_client_secret_hash)"
-    export PLAYER_PROFILE_IAM_SERVICE_CLIENT_SECRET_HASH
 fi
 
 export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE=/run/secrets/tls_keystore.p12

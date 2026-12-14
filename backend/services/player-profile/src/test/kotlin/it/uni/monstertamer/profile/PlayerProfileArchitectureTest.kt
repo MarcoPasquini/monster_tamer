@@ -23,6 +23,7 @@ class PlayerProfileArchitectureTest {
             "org.hibernate..",
             "com.fasterxml..",
             "org.eclipse.microprofile..",
+            "it.uni.monstertamer.serviceauth..",
         )
 
     @ArchTest
@@ -37,6 +38,7 @@ class PlayerProfileArchitectureTest {
             "com.fasterxml..",
             "org.eclipse.microprofile..",
             "io.quarkus..",
+            "it.uni.monstertamer.serviceauth..",
         )
 
     @ArchTest
@@ -57,7 +59,6 @@ class PlayerProfileArchitectureTest {
     val serviceDoesNotImportOtherServicePackages: ArchRule = noClasses()
         .that().resideInAPackage("it.uni.monstertamer.profile..")
         .should().dependOnClassesThat().resideInAnyPackage(
-            "it.uni.monstertamer.iam..",
             "it.uni.monstertamer.catalog..",
             "it.uni.monstertamer.collection..",
             "it.uni.monstertamer.encounter..",

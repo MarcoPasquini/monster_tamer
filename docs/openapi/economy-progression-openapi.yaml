@@ -419,7 +419,7 @@ paths:
       description: Idempotently persists a player's initial zero-balance wallet row
         (or preserves an existing wallet) and returns the persisted result. Requires
         service token for audience economy-progression-internal with economy:write
-        scope from player-profile-economy and an Idempotency-Key header.
+        scope from player-profile and an Idempotency-Key header.
       tags:
       - Internal Economy Workflows
       parameters:

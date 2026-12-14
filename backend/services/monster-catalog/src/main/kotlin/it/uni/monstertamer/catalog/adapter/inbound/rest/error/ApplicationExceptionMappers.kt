@@ -3,6 +3,7 @@ package it.uni.monstertamer.catalog.adapter.inbound.rest.error
 import it.uni.monstertamer.catalog.application.exception.AbilityNotFoundException
 import it.uni.monstertamer.catalog.application.exception.SpeciesNotFoundException
 import it.uni.monstertamer.catalog.domain.exception.DomainValidationException
+import it.uni.monstertamer.serviceauth.InsufficientScopeException
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException

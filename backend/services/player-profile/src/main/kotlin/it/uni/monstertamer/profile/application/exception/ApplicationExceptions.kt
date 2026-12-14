@@ -2,9 +2,6 @@ package it.uni.monstertamer.profile.application.exception
 
 import java.util.UUID
 
-class InvalidPlayerSubjectException(cause: Throwable? = null) :
-    RuntimeException("The access token subject must be a valid player UUID", cause)
-
 class OwnershipViolationException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
 class PlayerProfileNotFoundException(playerId: UUID) :

@@ -112,7 +112,7 @@ class RestCollectionPurchaseGatewayTest {
         val playerId = UUID.randomUUID()
         val monsterId = UUID.randomUUID()
 
-        val oidcClient = StubCollectionTeamClient(onPrevalidate = { _, _ -> throw OidcClientException("IAM down") })
+        val oidcClient = StubCollectionTeamClient(onPrevalidate = { _, _ -> throw OidcClientException("Keycloak down") })
         assertThrows(CollectionUnavailableException::class.java) {
             RestCollectionPurchaseGateway(oidcClient).prevalidateUpgrade(playerId, monsterId)
         }

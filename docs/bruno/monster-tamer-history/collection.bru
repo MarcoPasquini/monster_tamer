@@ -18,10 +18,10 @@ docs {
 
   2. Select the **Local Docker** environment (`https://localhost:8443`).
   3. Trust `.local/secrets/traefik-tls-cert.pem` in Bruno Preferences.
-  4. Enable **Developer Mode** (allow-listed `crypto` and `url` modules for PKCE) and automatic cookie storage.
+  4. Configure Bruno OAuth 2.0 Authorization Code with PKCE using authorization endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/auth`, token endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/token`, client `monster-tamer-web`, the environment callback, and scope `openid game:read game:write`. Complete hosted authentication and store the acquired token in the collection `accessToken` variable.
 
   ## Flow
 
-  Requests 01–04 obtain an authenticated IAM JWT with `game:read game:write`.
+  Request 01 verifies Keycloak OIDC discovery.
   Requests 05–10 verify authentication, empty history listing, outcome filtering, malformed parameter rejection, 404 lookup, and immutability enforcement (`405 METHOD_NOT_ALLOWED`) on `/api/v1/history/encounters`.
 }

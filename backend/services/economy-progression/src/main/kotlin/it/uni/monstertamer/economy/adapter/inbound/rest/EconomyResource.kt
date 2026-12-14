@@ -19,6 +19,8 @@ import it.uni.monstertamer.economy.application.usecase.GetWalletUseCase
 import it.uni.monstertamer.economy.application.usecase.HealOwnedMonsterUseCase
 import it.uni.monstertamer.economy.application.usecase.GetLevelUpgradeQuoteUseCase
 import it.uni.monstertamer.economy.application.usecase.PurchaseLevelUpgradeUseCase
+import it.uni.monstertamer.serviceauth.JwtClaims
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.HeaderParam
@@ -37,6 +39,7 @@ import java.util.UUID
 
 @Path("/api/v1/economy")
 @Authenticated
+@RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Economy & Progression")
 @SecurityRequirement(name = "bearerAuth")
@@ -126,13 +129,9 @@ class EconomyResource(
         ),
     )
 
-    private fun playerId(): UUID {
-        val subject = jsonWebToken.subject?.takeUnless(String::isBlank)
-            ?: throw InvalidPlayerSubjectException()
-        return try {
-            UUID.fromString(subject)
-        } catch (exception: IllegalArgumentException) {
-            throw InvalidPlayerSubjectException(exception)
-        }
+    private fun playerId(): UUID = try {
+        JwtClaims.requirePlayerId(jsonWebToken)
+    } catch (exception: it.uni.monstertamer.serviceauth.InvalidPlayerSubjectException) {
+        throw InvalidPlayerSubjectException(exception)
     }
 }

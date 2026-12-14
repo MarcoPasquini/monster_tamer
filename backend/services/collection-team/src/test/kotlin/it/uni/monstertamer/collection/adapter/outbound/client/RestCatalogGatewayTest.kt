@@ -98,7 +98,7 @@ class RestCatalogGatewayTest {
 
     @Test
     fun `oidc client token acquisition failure translates cleanly to CatalogUnavailableException`() {
-        val client = CountingCatalogRestClient(failure = OidcClientException("IAM token endpoint unavailable"))
+        val client = CountingCatalogRestClient(failure = OidcClientException("Keycloak token endpoint unavailable"))
         val gateway = RestCatalogGateway(
             catalogClient = client,
             clockPort = FixedClock,

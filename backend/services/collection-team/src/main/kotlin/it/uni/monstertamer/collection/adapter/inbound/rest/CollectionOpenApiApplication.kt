@@ -28,6 +28,6 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
     type = SecuritySchemeType.HTTP,
     scheme = "bearer",
     bearerFormat = "JWT",
-    description = "IAM-issued RS256 JWT access token with required game:* or collection:* scopes.",
+    description = "Keycloak-issued RS256 JWT access token with required game:* or collection:* scopes.",
 )
 class CollectionOpenApiApplication : Application()

@@ -13,7 +13,7 @@ docs {
      docker compose up --build -d
 
   2. Select the **Local Docker** environment (`https://localhost:8443`).
-  3. Run the existing IAM requests 01–04 from `docs/bruno/monster-tamer-catalog` to obtain a JWT, then set it as `accessToken` in this collection's Local Docker environment.
+  3. Configure Bruno OAuth 2.0 Authorization Code with PKCE using authorization endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/auth`, token endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/token`, client `monster-tamer-web`, callback `https://localhost:8443/auth/callback`, and scope `openid game:read game:write`, then set the acquired token as `accessToken` in this collection's Local Docker environment.
   4. Enable Bruno Developer Mode with the `crypto` module allowed, and trust `.local/secrets/traefik-tls-cert.pem`.
 
   ## Flow

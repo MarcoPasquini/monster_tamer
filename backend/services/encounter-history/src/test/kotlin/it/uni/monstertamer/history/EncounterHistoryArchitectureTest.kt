@@ -60,7 +60,6 @@ class EncounterHistoryArchitectureTest {
     val serviceDoesNotImportOtherServicePackages: ArchRule = noClasses()
         .that().resideInAPackage("it.uni.monstertamer.history..")
         .should().dependOnClassesThat().resideInAnyPackage(
-            "it.uni.monstertamer.iam..",
             "it.uni.monstertamer.profile..",
             "it.uni.monstertamer.catalog..",
             "it.uni.monstertamer.collection..",

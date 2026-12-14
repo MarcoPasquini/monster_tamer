@@ -12,6 +12,7 @@ import it.uni.monstertamer.collection.application.exception.TeamVersionConflictE
 import it.uni.monstertamer.collection.application.exception.UnknownSpeciesException
 import it.uni.monstertamer.collection.domain.exception.DomainRuleException
 import it.uni.monstertamer.collection.domain.exception.DomainValidationException
+import it.uni.monstertamer.serviceauth.InsufficientScopeException
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException

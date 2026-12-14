@@ -30,10 +30,15 @@ import it.uni.monstertamer.profile.domain.model.GrantedStarterSnapshot
 import java.util.UUID
 
 object ProfileRestMapper {
-    fun toUpdateCommand(playerId: UUID, request: UpdateMyProfileRequest?): UpdateMyProfileCommand {
+    fun toUpdateCommand(
+        playerId: UUID,
+        username: String?,
+        request: UpdateMyProfileRequest?,
+    ): UpdateMyProfileCommand {
         val body = request ?: throw DomainValidationException("Request body is required")
         return UpdateMyProfileCommand(
             playerId = playerId,
+            username = username,
             displayName = body.displayNamePatch(),
             avatarId = body.avatarIdPatch(),
             timezone = body.timezonePatch(),
@@ -43,6 +48,7 @@ object ProfileRestMapper {
 
     fun toInitializeCommand(
         playerId: UUID,
+        username: String?,
         idempotencyKey: String?,
         request: InitializeGameRequest?,
     ): InitializeGameCommand {
@@ -53,6 +59,7 @@ object ProfileRestMapper {
         val avatarId = body.avatarId?.let { parseRequiredUuid(it, "avatarId") }
         return InitializeGameCommand(
             playerId = playerId,
+            username = username,
             idempotencyKey = idempotencyKey,
             starterSpeciesIds = speciesIds,
             displayName = body.displayName,
@@ -63,12 +70,14 @@ object ProfileRestMapper {
 
     fun toSendFriendRequestCommand(
         requesterId: UUID,
+        requesterUsername: String?,
         request: SendFriendRequestDto?,
     ): SendFriendRequestCommand {
         val body = request ?: throw DomainValidationException("Request body is required")
         val targetId = parseRequiredUuid(body.targetPlayerId, "targetPlayerId")
         return SendFriendRequestCommand(
             requesterId = requesterId,
+            requesterUsername = requesterUsername,
             targetPlayerId = targetId,
         )
     }

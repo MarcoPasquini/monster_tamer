@@ -19,6 +19,8 @@ import it.uni.monstertamer.encounter.application.usecase.GetActiveEncounterUseCa
 import it.uni.monstertamer.encounter.application.usecase.GetEncounterByIdUseCase
 import it.uni.monstertamer.encounter.application.usecase.ListEncounterActionsUseCase
 import it.uni.monstertamer.encounter.application.usecase.StartEncounterUseCase
+import it.uni.monstertamer.serviceauth.AuthConstants
+import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.validation.Valid
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.GET
@@ -37,6 +39,7 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse
 
 @Path("/api/v1/encounters")
 @Authenticated
+@RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
 class EncounterResource(
     private val jsonWebToken: JsonWebToken,
@@ -49,6 +52,7 @@ class EncounterResource(
 ) {
     @POST
     @Path("/options")
+    @RequireGameAccess(AuthConstants.SCOPE_GAME_WRITE, AuthConstants.SCOPE_GAME_READ)
     fun generateOptions(
         @Parameter(description = "Optional idempotency key for safe retries", required = false)
         @HeaderParam("Idempotency-Key") idempotencyKey: String? = null,
@@ -61,6 +65,7 @@ class EncounterResource(
     }
 
     @POST
+    @RequireGameAccess(AuthConstants.SCOPE_GAME_WRITE, AuthConstants.SCOPE_GAME_READ)
     @Consumes(MediaType.APPLICATION_JSON)
     @APIResponse(
         responseCode = "201",

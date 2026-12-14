@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import it.uni.monstertamer.history.application.exception.HistoryEntryNotFoundException
 import it.uni.monstertamer.history.application.exception.OwnershipViolationException
 import it.uni.monstertamer.history.domain.exception.DomainValidationException
+import it.uni.monstertamer.serviceauth.InsufficientScopeException
 import jakarta.annotation.Priority
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException

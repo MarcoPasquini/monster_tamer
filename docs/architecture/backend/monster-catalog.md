@@ -79,7 +79,6 @@ it.uni.monstertamer.catalog/
     │   ├── dto/CatalogDtos.kt
     │   ├── error/
     │   │   ├── ApplicationExceptionMappers.kt
-    │   │   ├── CatalogScopeFilter.kt
     │   │   ├── CorrelationIdFilter.kt
     │   │   └── ProblemResponses.kt
     │   └── mapper/CatalogRestMapper.kt
@@ -185,7 +184,7 @@ Using `NUMERIC(4, 2)` in PostgreSQL mapped to `BigDecimal` in JPA and validated 
 
 ## REST endpoints & security
 
-All routes are mounted under `/api/v1/catalog` and forwarded unchanged by Traefik. Catalog data endpoints require RS256 JWT validation (via Keycloak's realm JWKS endpoint) plus `CatalogScopeFilter` enforcing the `game:read` scope, while static species sprites and ASCII manifests under `/api/v1/catalog/assets/species/{fileName}` are publicly readable (`GET`) so browser image/text loads and external caches can fetch immutable assets without bearer headers:
+All public routes are mounted under `/api/v1/catalog` and forwarded unchanged by Traefik. Catalog data endpoints require RS256 JWT validation (via Keycloak's realm JWKS endpoint and the centralized `service-auth` library) plus `@RequireGameAccess(scope = AuthConstants.SCOPE_GAME_READ)`, while static species sprites and ASCII manifests under `/api/v1/catalog/assets/species/{fileName}` are publicly readable (`GET`) so browser image/text loads and external caches can fetch immutable assets without bearer headers. Internal species lookup (`GET /internal/v1/catalog/species/{speciesId}`) is not routed through Traefik and requires `@RequireServiceClient(audience = "monster-catalog-internal", scope = "catalog:read", clients = ["collection-team"])`:
 
 | Method & Path | Query / Path Parameters | Auth | Success Response | Error Cases (`application/problem+json`) |
 |---|---|---|---|---|
@@ -256,13 +255,13 @@ Run the unit, architecture, PostgreSQL persistence, REST/JWT integration, packag
 ./mvnw -B -ntp -pl backend/libs/monster-stats,backend/services/monster-catalog verify
 ```
 
-Run the entire backend multi-module suite (`monster-stats`, `service-auth`, `monster-catalog-service`, `encounter-service`, `game-bff`):
+Run the entire backend multi-module suite (`monster-stats`, `service-auth`, `player-profile-service`, `monster-catalog-service`, `collection-team-service`, `encounter-service`, `economy-progression-service`, `encounter-history-service`, `game-bff`):
 
 ```bash
 ./mvnw -B -ntp clean verify
 ```
 
-Verify the full Docker Compose stack (Traefik + Keycloak + Monster Catalog + Encounter + Game BFF + PostgreSQL + RabbitMQ + NGINX):
+Verify the full Docker Compose stack (Traefik + Keycloak + all 6 domain services + Game BFF + PostgreSQL + RabbitMQ + NGINX):
 
 ```bash
 ./infra/scripts/generate-local-secrets.sh
@@ -270,4 +269,4 @@ docker compose up --build --detach --wait
 ./infra/scripts/smoke-test.sh
 ```
 
-> **PostgreSQL provisioning on existing volumes**: `compose.yaml` starts PostgreSQL via `infra/postgres/postgres-entrypoint.sh`, which runs `infra/postgres/provision-roles.sh` before reporting healthy (`iam`, `monster-catalog`, `collection-team`, and `encounter` wait on `postgres: service_healthy`), automatically creating missing roles/schemas and converging passwords, schema ownership, and `search_path` on already-initialized `postgres-data` volumes.
+> **PostgreSQL provisioning on existing volumes**: `compose.yaml` starts PostgreSQL via `infra/postgres/postgres-entrypoint.sh`, which runs `infra/postgres/provision-roles.sh` before reporting healthy (`keycloak`, `player-profile`, `monster-catalog`, `collection-team`, `encounter`, `economy-progression`, and `encounter-history` wait on `postgres: service_healthy`), automatically creating missing roles/schemas and converging passwords, schema ownership, and `search_path` on already-initialized `postgres-data` volumes.

@@ -56,7 +56,6 @@ class CollectionArchitectureTest {
     val doesNotImportOtherServices: ArchRule = noClasses()
         .that().resideInAPackage("it.uni.monstertamer.collection..")
         .should().dependOnClassesThat().resideInAnyPackage(
-            "it.uni.monstertamer.iam..",
             "it.uni.monstertamer.catalog..",
             "it.uni.monstertamer.bff..",
             "it.uni.monstertamer.profile..",

@@ -563,7 +563,7 @@ components:
   securitySchemes:
     bearerAuth:
       type: http
-      description: IAM-issued RS256 JWT access token with audience monster-tamer-api
+      description: Keycloak-issued RS256 JWT access token with audience monster-tamer-api
         and scope game:read.
       scheme: bearer
       bearerFormat: JWT
