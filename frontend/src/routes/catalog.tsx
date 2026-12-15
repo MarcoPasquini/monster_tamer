@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,20 +11,15 @@ import type { Species } from "@/features/catalog/domain/model/species";
 
 export const Route = createFileRoute("/catalog")({
 	beforeLoad: async ({ context }) => {
-		try {
-			const session = await context.auth.getValidSession();
-			if (session) {
-				return;
-			}
-		} catch {
-			throw redirect({ to: "/login", search: { redirect: "/catalog" } });
-		}
-
-		if (context.auth.hasLocalSession()) {
-			await context.auth.beginAuthorization("/catalog", true);
+		const session = await context.auth.getValidSession().catch(() => null);
+		if (session) {
 			return;
 		}
-		throw redirect({ to: "/login", search: { redirect: "/catalog" } });
+
+		await context.auth.beginAuthorization(
+			"/catalog",
+			context.auth.hasLocalSession(),
+		);
 	},
 	component: CatalogPage,
 });

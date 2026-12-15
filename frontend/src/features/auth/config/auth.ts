@@ -26,7 +26,7 @@ export function createAuthUseCases(): AuthUseCases {
 		`${window.location.origin}/auth/callback`;
 	const logoutRedirectUri =
 		import.meta.env.VITE_OAUTH_LOGOUT_REDIRECT_URI ??
-		`${window.location.origin}/login`;
+		`${window.location.origin}/`;
 	const scope =
 		import.meta.env.VITE_OAUTH_SCOPE ?? "openid game:read game:write";
 

@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { getAuthErrorMessage } from "@/features/auth/adapter/inbound/react/auth-error-message";
@@ -18,17 +18,16 @@ function AuthorizationCallbackPage() {
 	const started = useRef(false);
 	const completion = useMutation({
 		mutationFn: useCases.completeAuthorization,
-		onSuccess: (completion) => {
+		onSuccess: async (completion) => {
 			if (completion.status === "authentication-required") {
-				void router.navigate({
-					to: "/login",
-					search: { redirect: completion.returnTo },
-					replace: true,
-				});
+				await useCases.beginAuthorization(completion.returnTo);
 				return;
 			}
 			router.history.replace(completion.returnTo);
 		},
+	});
+	const restart = useMutation({
+		mutationFn: () => useCases.beginAuthorization("/"),
 	});
 	const { mutate } = completion;
 
@@ -81,9 +80,23 @@ function AuthorizationCallbackPage() {
 								Authorization codes are single-use. Start again to establish a
 								fresh session.
 							</p>
-							<Button className="mt-8" render={<Link to="/login" />}>
-								<Link to="/login">Return to sign in →</Link>
+							<Button
+								className="mt-8"
+								disabled={restart.isPending}
+								onClick={() => restart.mutate()}
+							>
+								{restart.isPending
+									? "Opening secure sign in…"
+									: "Restart secure sign in →"}
 							</Button>
+							{restart.isError && (
+								<p
+									className="mt-4 text-xs leading-5 text-destructive"
+									role="alert"
+								>
+									{getAuthErrorMessage(restart.error)}
+								</p>
+							)}
 						</>
 					) : (
 						<>

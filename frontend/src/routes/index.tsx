@@ -1,25 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { getAuthErrorMessage } from "@/features/auth/adapter/inbound/react/auth-error-message";
 import { useAuth } from "@/features/auth/adapter/inbound/react/auth-provider";
 
 export const Route = createFileRoute("/")({
 	beforeLoad: async ({ context }) => {
-		try {
-			const session = await context.auth.getValidSession();
-			if (session) {
-				return;
-			}
-		} catch {
-			throw redirect({ to: "/login", search: { redirect: "/" } });
-		}
-
-		if (context.auth.hasLocalSession()) {
-			await context.auth.beginAuthorization("/", true);
+		const session = await context.auth.getValidSession().catch(() => null);
+		if (session) {
 			return;
 		}
-		throw redirect({ to: "/login", search: { redirect: "/" } });
+
+		await context.auth.beginAuthorization("/", context.auth.hasLocalSession());
 	},
 	component: Home,
 });
