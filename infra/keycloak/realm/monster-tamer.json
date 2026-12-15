@@ -1,501 +1,490 @@
 {
-  "realm": "monster-tamer",
-  "enabled": true,
-  "displayName": "Monster Tamers",
-  "loginTheme": "monster-tamer",
-  "sslRequired": "external",
-  "registrationAllowed": true,
-  "registrationEmailAsUsername": false,
-  "loginWithEmailAllowed": true,
-  "duplicateEmailsAllowed": false,
-  "resetPasswordAllowed": true,
-  "verifyEmail": true,
-  "rememberMe": false,
-  "editUsernameAllowed": false,
-  "bruteForceProtected": true,
-  "permanentLockout": false,
-  "maxFailureWaitSeconds": 900,
-  "failureFactor": 10,
-  "waitIncrementSeconds": 60,
-  "quickLoginCheckMilliSeconds": 1000,
-  "minimumQuickLoginWaitSeconds": 60,
-  "maxDeltaTimeSeconds": 43200,
-  "passwordPolicy": "length(12) and maxLength(72) and notUsername() and notEmail() and passwordHistory(5)",
-  "otpPolicyType": "totp",
-  "otpPolicyAlgorithm": "HmacSHA256",
-  "otpPolicyDigits": 6,
-  "otpPolicyPeriod": 30,
-  "otpPolicyLookAheadWindow": 1,
-  "accessTokenLifespan": 900,
-  "ssoSessionIdleTimeout": 1800,
-  "ssoSessionMaxLifespan": 28800,
-  "clientSessionIdleTimeout": 1800,
-  "clientSessionMaxLifespan": 28800,
-  "revokeRefreshToken": true,
-  "refreshTokenMaxReuse": 0,
-  "smtpServer": {
-    "host": "mailpit",
-    "port": "1025",
-    "from": "noreply@monster-tamer.local",
-    "fromDisplayName": "Monster Tamers",
-    "starttls": "false",
-    "ssl": "false",
-    "auth": "false"
-  },
-  "requiredActions": [
-    {
-      "alias": "CONFIGURE_TOTP",
-      "name": "Configure OTP",
-      "providerId": "CONFIGURE_TOTP",
-      "enabled": true,
-      "defaultAction": true,
-      "priority": 40,
-      "config": {}
-    },
-    {
-      "alias": "VERIFY_EMAIL",
-      "name": "Verify Email",
-      "providerId": "VERIFY_EMAIL",
-      "enabled": true,
-      "defaultAction": true,
-      "priority": 30,
-      "config": {}
-    },
-    {
-      "alias": "UPDATE_PASSWORD",
-      "name": "Update Password",
-      "providerId": "UPDATE_PASSWORD",
-      "enabled": true,
-      "defaultAction": false,
-      "priority": 20,
-      "config": {}
-    },
-    {
-      "alias": "UPDATE_PROFILE",
-      "name": "Update Profile",
-      "providerId": "UPDATE_PROFILE",
-      "enabled": true,
-      "defaultAction": false,
-      "priority": 10,
-      "config": {}
-    }
-  ],
-  "clientScopes": [
-    {
-      "name": "game:read",
-      "description": "Read player game state",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "true",
-        "display.on.consent.screen": "false"
-      }
-    },
-    {
-      "name": "game:write",
-      "description": "Execute player game commands",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "true",
-        "display.on.consent.screen": "false"
-      }
-    },
-    {
-      "name": "catalog:read",
-      "description": "Read internal monster catalog species data",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "true",
-        "display.on.consent.screen": "false"
-      },
-      "protocolMappers": [
-        {
-          "name": "monster-catalog-internal-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "monster-catalog-internal",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "name": "collection:read",
-      "description": "Read internal player roster and team snapshots",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "true",
-        "display.on.consent.screen": "false"
-      },
-      "protocolMappers": [
-        {
-          "name": "collection-team-internal-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "collection-team-internal",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "name": "collection:write",
-      "description": "Mutate internal player roster state (starters, healing, upgrades, encounter consequences)",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "true",
-        "display.on.consent.screen": "false"
-      },
-      "protocolMappers": [
-        {
-          "name": "collection-team-internal-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "collection-team-internal",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "name": "economy:write",
-      "description": "Initialize player wallets through internal Economy and Progression APIs",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "true",
-        "display.on.consent.screen": "false"
-      },
-      "protocolMappers": [
-        {
-          "name": "economy-progression-internal-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "economy-progression-internal",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    }
-  ],
-  "clients": [
-    {
-      "clientId": "monster-tamer-web",
-      "name": "Monster Tamers SPA",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": true,
-      "standardFlowEnabled": true,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
-      "authorizationServicesEnabled": false,
-      "fullScopeAllowed": false,
-      "redirectUris": [
-        "http://localhost:3000/auth/callback",
-        "https://localhost:8443/auth/callback"
-      ],
-      "webOrigins": [
-        "http://localhost:3000",
-        "https://localhost:8443"
-      ],
-      "attributes": {
-        "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:3000/login##https://localhost:8443/login",
-        "oauth2.device.authorization.grant.enabled": "false",
-        "oidc.ciba.grant.enabled": "false"
-      },
-      "defaultClientScopes": [
-        "basic",
-        "web-origins",
-        "acr",
-        "profile",
-        "email",
-        "roles",
-        "game:read"
-      ],
-      "optionalClientScopes": ["game:write"],
-      "protocolMappers": [
-        {
-          "name": "monster-tamer-api-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.custom.audience": "monster-tamer-api",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        },
-        {
-          "name": "subject",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "config": {
-            "user.attribute": "id",
-            "claim.name": "sub",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "client-id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "config": {
-            "claim.name": "client_id",
-            "claim.value": "monster-tamer-web",
-            "jsonType.label": "String",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        },
-        {
-          "name": "username",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "config": {
-            "user.attribute": "username",
-            "claim.name": "preferred_username",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "clientId": "collection-team",
-      "name": "Collection and Team service",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": false,
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "authorizationServicesEnabled": false,
-      "fullScopeAllowed": false,
-      "attributes": {
-        "client_credentials.use_refresh_token": "false",
-        "oauth2.device.authorization.grant.enabled": "false",
-        "oidc.ciba.grant.enabled": "false"
-      },
-      "defaultClientScopes": [],
-      "optionalClientScopes": [
-        "catalog:read"
-      ],
-      "protocolMappers": [
-        {
-          "name": "subject",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "config": {
-            "user.attribute": "id",
-            "claim.name": "sub",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "client-id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "config": {
-            "claim.name": "client_id",
-            "claim.value": "collection-team",
-            "jsonType.label": "String",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "clientId": "economy-progression",
-      "name": "Economy and Progression service",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": false,
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "authorizationServicesEnabled": false,
-      "fullScopeAllowed": false,
-      "attributes": {
-        "client_credentials.use_refresh_token": "false",
-        "oauth2.device.authorization.grant.enabled": "false",
-        "oidc.ciba.grant.enabled": "false"
-      },
-      "defaultClientScopes": [],
-      "optionalClientScopes": [
-        "collection:read",
-        "collection:write"
-      ],
-      "protocolMappers": [
-        {
-          "name": "subject",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "config": {
-            "user.attribute": "id",
-            "claim.name": "sub",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "client-id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "config": {
-            "claim.name": "client_id",
-            "claim.value": "economy-progression",
-            "jsonType.label": "String",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "clientId": "player-profile",
-      "name": "Player Profile service",
-      "enabled": true,
-      "protocol": "openid-connect",
-      "publicClient": false,
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "authorizationServicesEnabled": false,
-      "fullScopeAllowed": false,
-      "attributes": {
-        "client_credentials.use_refresh_token": "false",
-        "oauth2.device.authorization.grant.enabled": "false",
-        "oidc.ciba.grant.enabled": "false"
-      },
-      "defaultClientScopes": [],
-      "optionalClientScopes": [
-        "collection:write",
-        "economy:write"
-      ],
-      "protocolMappers": [
-        {
-          "name": "subject",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-property-mapper",
-          "config": {
-            "user.attribute": "id",
-            "claim.name": "sub",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "client-id",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "config": {
-            "claim.name": "client_id",
-            "claim.value": "player-profile",
-            "jsonType.label": "String",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    }
-  ],
-  "identityProviders": [
-    {
-      "alias": "google",
-      "providerId": "google",
-      "enabled": false,
-      "updateProfileFirstLoginMode": "on",
-      "trustEmail": false,
-      "storeToken": false,
-      "addReadTokenRoleOnCreate": false,
-      "authenticateByDefault": false,
-      "linkOnly": false,
-      "firstBrokerLoginFlowAlias": "first broker login",
-      "config": {
-        "clientId": "unconfigured",
-        "clientSecret": "unconfigured",
-        "defaultScope": "openid profile email",
-        "useJwksUrl": "true",
-        "disableUserInfo": "false"
-      }
-    },
-    {
-      "alias": "facebook",
-      "providerId": "facebook",
-      "enabled": false,
-      "updateProfileFirstLoginMode": "on",
-      "trustEmail": false,
-      "storeToken": false,
-      "addReadTokenRoleOnCreate": false,
-      "authenticateByDefault": false,
-      "linkOnly": false,
-      "firstBrokerLoginFlowAlias": "first broker login",
-      "config": {
-        "clientId": "unconfigured",
-        "clientSecret": "unconfigured",
-        "defaultScope": "openid public_profile email",
-        "useJwksUrl": "true",
-        "disableUserInfo": "false"
-      }
-    }
-  ],
-  "components": {},
-  "browserFlow": "browser",
-  "registrationFlow": "registration",
-  "directGrantFlow": "direct grant",
-  "resetCredentialsFlow": "reset credentials",
-  "clientAuthenticationFlow": "clients",
-  "firstBrokerLoginFlow": "first broker login",
-  "eventsEnabled": true,
-  "enabledEventTypes": [
-    "LOGIN",
-    "LOGIN_ERROR",
-    "LOGOUT",
-    "LOGOUT_ERROR",
-    "REGISTER",
-    "REGISTER_ERROR",
-    "UPDATE_PASSWORD",
-    "UPDATE_PASSWORD_ERROR",
-    "VERIFY_EMAIL",
-    "VERIFY_EMAIL_ERROR"
-  ],
-  "adminEventsEnabled": true,
-  "adminEventsDetailsEnabled": false
+	"realm": "monster-tamer",
+	"enabled": true,
+	"displayName": "Monster Tamers",
+	"loginTheme": "monster-tamer",
+	"sslRequired": "external",
+	"registrationAllowed": true,
+	"registrationEmailAsUsername": false,
+	"loginWithEmailAllowed": true,
+	"duplicateEmailsAllowed": false,
+	"resetPasswordAllowed": true,
+	"verifyEmail": false,
+	"rememberMe": false,
+	"editUsernameAllowed": false,
+	"bruteForceProtected": true,
+	"permanentLockout": false,
+	"maxFailureWaitSeconds": 900,
+	"failureFactor": 10,
+	"waitIncrementSeconds": 60,
+	"quickLoginCheckMilliSeconds": 1000,
+	"minimumQuickLoginWaitSeconds": 60,
+	"maxDeltaTimeSeconds": 43200,
+	"passwordPolicy": "length(12) and maxLength(72) and notUsername() and notEmail() and passwordHistory(5)",
+	"otpPolicyType": "totp",
+	"otpPolicyAlgorithm": "HmacSHA256",
+	"otpPolicyDigits": 6,
+	"otpPolicyPeriod": 30,
+	"otpPolicyLookAheadWindow": 1,
+	"accessTokenLifespan": 900,
+	"ssoSessionIdleTimeout": 1800,
+	"ssoSessionMaxLifespan": 28800,
+	"clientSessionIdleTimeout": 1800,
+	"clientSessionMaxLifespan": 28800,
+	"revokeRefreshToken": true,
+	"refreshTokenMaxReuse": 0,
+	"smtpServer": {
+		"host": "mailpit",
+		"port": "1025",
+		"from": "noreply@monster-tamer.local",
+		"fromDisplayName": "Monster Tamers",
+		"starttls": "false",
+		"ssl": "false",
+		"auth": "false"
+	},
+	"requiredActions": [
+		{
+			"alias": "CONFIGURE_TOTP",
+			"name": "Configure OTP",
+			"providerId": "CONFIGURE_TOTP",
+			"enabled": true,
+			"defaultAction": true,
+			"priority": 40,
+			"config": {}
+		},
+		{
+			"alias": "VERIFY_EMAIL",
+			"name": "Verify Email",
+			"providerId": "VERIFY_EMAIL",
+			"enabled": true,
+			"defaultAction": false,
+			"priority": 30,
+			"config": {}
+		},
+		{
+			"alias": "UPDATE_PASSWORD",
+			"name": "Update Password",
+			"providerId": "UPDATE_PASSWORD",
+			"enabled": true,
+			"defaultAction": false,
+			"priority": 20,
+			"config": {}
+		},
+		{
+			"alias": "UPDATE_PROFILE",
+			"name": "Update Profile",
+			"providerId": "UPDATE_PROFILE",
+			"enabled": true,
+			"defaultAction": false,
+			"priority": 10,
+			"config": {}
+		}
+	],
+	"clientScopes": [
+		{
+			"name": "game:read",
+			"description": "Read player game state",
+			"protocol": "openid-connect",
+			"attributes": {
+				"include.in.token.scope": "true",
+				"display.on.consent.screen": "false"
+			}
+		},
+		{
+			"name": "game:write",
+			"description": "Execute player game commands",
+			"protocol": "openid-connect",
+			"attributes": {
+				"include.in.token.scope": "true",
+				"display.on.consent.screen": "false"
+			}
+		},
+		{
+			"name": "catalog:read",
+			"description": "Read internal monster catalog species data",
+			"protocol": "openid-connect",
+			"attributes": {
+				"include.in.token.scope": "true",
+				"display.on.consent.screen": "false"
+			},
+			"protocolMappers": [
+				{
+					"name": "monster-catalog-internal-audience",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-audience-mapper",
+					"config": {
+						"included.custom.audience": "monster-catalog-internal",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				}
+			]
+		},
+		{
+			"name": "collection:read",
+			"description": "Read internal player roster and team snapshots",
+			"protocol": "openid-connect",
+			"attributes": {
+				"include.in.token.scope": "true",
+				"display.on.consent.screen": "false"
+			},
+			"protocolMappers": [
+				{
+					"name": "collection-team-internal-audience",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-audience-mapper",
+					"config": {
+						"included.custom.audience": "collection-team-internal",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				}
+			]
+		},
+		{
+			"name": "collection:write",
+			"description": "Mutate internal player roster state (starters, healing, upgrades, encounter consequences)",
+			"protocol": "openid-connect",
+			"attributes": {
+				"include.in.token.scope": "true",
+				"display.on.consent.screen": "false"
+			},
+			"protocolMappers": [
+				{
+					"name": "collection-team-internal-audience",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-audience-mapper",
+					"config": {
+						"included.custom.audience": "collection-team-internal",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				}
+			]
+		},
+		{
+			"name": "economy:write",
+			"description": "Initialize player wallets through internal Economy and Progression APIs",
+			"protocol": "openid-connect",
+			"attributes": {
+				"include.in.token.scope": "true",
+				"display.on.consent.screen": "false"
+			},
+			"protocolMappers": [
+				{
+					"name": "economy-progression-internal-audience",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-audience-mapper",
+					"config": {
+						"included.custom.audience": "economy-progression-internal",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				}
+			]
+		}
+	],
+	"clients": [
+		{
+			"clientId": "monster-tamer-web",
+			"name": "Monster Tamers SPA",
+			"enabled": true,
+			"protocol": "openid-connect",
+			"publicClient": true,
+			"standardFlowEnabled": true,
+			"implicitFlowEnabled": false,
+			"directAccessGrantsEnabled": false,
+			"serviceAccountsEnabled": false,
+			"authorizationServicesEnabled": false,
+			"fullScopeAllowed": false,
+			"redirectUris": [
+				"http://localhost:3000/auth/callback",
+				"https://localhost:8443/auth/callback"
+			],
+			"webOrigins": ["http://localhost:3000", "https://localhost:8443"],
+			"attributes": {
+				"pkce.code.challenge.method": "S256",
+				"post.logout.redirect.uris": "http://localhost:3000/##https://localhost:8443/",
+				"oauth2.device.authorization.grant.enabled": "false",
+				"oidc.ciba.grant.enabled": "false"
+			},
+			"defaultClientScopes": [
+				"basic",
+				"web-origins",
+				"acr",
+				"profile",
+				"email",
+				"roles",
+				"game:read"
+			],
+			"optionalClientScopes": ["game:write"],
+			"protocolMappers": [
+				{
+					"name": "monster-tamer-api-audience",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-audience-mapper",
+					"config": {
+						"included.custom.audience": "monster-tamer-api",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				},
+				{
+					"name": "subject",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-usermodel-property-mapper",
+					"config": {
+						"user.attribute": "id",
+						"claim.name": "sub",
+						"jsonType.label": "String",
+						"id.token.claim": "true",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true",
+						"userinfo.token.claim": "true"
+					}
+				},
+				{
+					"name": "client-id",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-hardcoded-claim-mapper",
+					"config": {
+						"claim.name": "client_id",
+						"claim.value": "monster-tamer-web",
+						"jsonType.label": "String",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				},
+				{
+					"name": "username",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-usermodel-property-mapper",
+					"config": {
+						"user.attribute": "username",
+						"claim.name": "preferred_username",
+						"jsonType.label": "String",
+						"id.token.claim": "true",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true",
+						"userinfo.token.claim": "true"
+					}
+				}
+			]
+		},
+		{
+			"clientId": "collection-team",
+			"name": "Collection and Team service",
+			"enabled": true,
+			"protocol": "openid-connect",
+			"publicClient": false,
+			"standardFlowEnabled": false,
+			"implicitFlowEnabled": false,
+			"directAccessGrantsEnabled": false,
+			"serviceAccountsEnabled": true,
+			"authorizationServicesEnabled": false,
+			"fullScopeAllowed": false,
+			"attributes": {
+				"client_credentials.use_refresh_token": "false",
+				"oauth2.device.authorization.grant.enabled": "false",
+				"oidc.ciba.grant.enabled": "false"
+			},
+			"defaultClientScopes": [],
+			"optionalClientScopes": ["catalog:read"],
+			"protocolMappers": [
+				{
+					"name": "subject",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-usermodel-property-mapper",
+					"config": {
+						"user.attribute": "id",
+						"claim.name": "sub",
+						"jsonType.label": "String",
+						"id.token.claim": "true",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true",
+						"userinfo.token.claim": "true"
+					}
+				},
+				{
+					"name": "client-id",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-hardcoded-claim-mapper",
+					"config": {
+						"claim.name": "client_id",
+						"claim.value": "collection-team",
+						"jsonType.label": "String",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				}
+			]
+		},
+		{
+			"clientId": "economy-progression",
+			"name": "Economy and Progression service",
+			"enabled": true,
+			"protocol": "openid-connect",
+			"publicClient": false,
+			"standardFlowEnabled": false,
+			"implicitFlowEnabled": false,
+			"directAccessGrantsEnabled": false,
+			"serviceAccountsEnabled": true,
+			"authorizationServicesEnabled": false,
+			"fullScopeAllowed": false,
+			"attributes": {
+				"client_credentials.use_refresh_token": "false",
+				"oauth2.device.authorization.grant.enabled": "false",
+				"oidc.ciba.grant.enabled": "false"
+			},
+			"defaultClientScopes": [],
+			"optionalClientScopes": ["collection:read", "collection:write"],
+			"protocolMappers": [
+				{
+					"name": "subject",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-usermodel-property-mapper",
+					"config": {
+						"user.attribute": "id",
+						"claim.name": "sub",
+						"jsonType.label": "String",
+						"id.token.claim": "true",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true",
+						"userinfo.token.claim": "true"
+					}
+				},
+				{
+					"name": "client-id",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-hardcoded-claim-mapper",
+					"config": {
+						"claim.name": "client_id",
+						"claim.value": "economy-progression",
+						"jsonType.label": "String",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				}
+			]
+		},
+		{
+			"clientId": "player-profile",
+			"name": "Player Profile service",
+			"enabled": true,
+			"protocol": "openid-connect",
+			"publicClient": false,
+			"standardFlowEnabled": false,
+			"implicitFlowEnabled": false,
+			"directAccessGrantsEnabled": false,
+			"serviceAccountsEnabled": true,
+			"authorizationServicesEnabled": false,
+			"fullScopeAllowed": false,
+			"attributes": {
+				"client_credentials.use_refresh_token": "false",
+				"oauth2.device.authorization.grant.enabled": "false",
+				"oidc.ciba.grant.enabled": "false"
+			},
+			"defaultClientScopes": [],
+			"optionalClientScopes": ["collection:write", "economy:write"],
+			"protocolMappers": [
+				{
+					"name": "subject",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-usermodel-property-mapper",
+					"config": {
+						"user.attribute": "id",
+						"claim.name": "sub",
+						"jsonType.label": "String",
+						"id.token.claim": "true",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true",
+						"userinfo.token.claim": "true"
+					}
+				},
+				{
+					"name": "client-id",
+					"protocol": "openid-connect",
+					"protocolMapper": "oidc-hardcoded-claim-mapper",
+					"config": {
+						"claim.name": "client_id",
+						"claim.value": "player-profile",
+						"jsonType.label": "String",
+						"id.token.claim": "false",
+						"access.token.claim": "true",
+						"introspection.token.claim": "true"
+					}
+				}
+			]
+		}
+	],
+	"identityProviders": [
+		{
+			"alias": "google",
+			"providerId": "google",
+			"enabled": false,
+			"updateProfileFirstLoginMode": "on",
+			"trustEmail": false,
+			"storeToken": false,
+			"addReadTokenRoleOnCreate": false,
+			"authenticateByDefault": false,
+			"linkOnly": false,
+			"firstBrokerLoginFlowAlias": "first broker login",
+			"config": {
+				"clientId": "unconfigured",
+				"clientSecret": "unconfigured",
+				"defaultScope": "openid profile email",
+				"useJwksUrl": "true",
+				"disableUserInfo": "false"
+			}
+		},
+		{
+			"alias": "facebook",
+			"providerId": "facebook",
+			"enabled": false,
+			"updateProfileFirstLoginMode": "on",
+			"trustEmail": false,
+			"storeToken": false,
+			"addReadTokenRoleOnCreate": false,
+			"authenticateByDefault": false,
+			"linkOnly": false,
+			"firstBrokerLoginFlowAlias": "first broker login",
+			"config": {
+				"clientId": "unconfigured",
+				"clientSecret": "unconfigured",
+				"defaultScope": "openid public_profile email",
+				"useJwksUrl": "true",
+				"disableUserInfo": "false"
+			}
+		}
+	],
+	"components": {},
+	"browserFlow": "browser",
+	"registrationFlow": "registration",
+	"directGrantFlow": "direct grant",
+	"resetCredentialsFlow": "reset credentials",
+	"clientAuthenticationFlow": "clients",
+	"firstBrokerLoginFlow": "first broker login",
+	"eventsEnabled": true,
+	"enabledEventTypes": [
+		"LOGIN",
+		"LOGIN_ERROR",
+		"LOGOUT",
+		"LOGOUT_ERROR",
+		"REGISTER",
+		"REGISTER_ERROR",
+		"UPDATE_PASSWORD",
+		"UPDATE_PASSWORD_ERROR",
+		"VERIFY_EMAIL",
+		"VERIFY_EMAIL_ERROR"
+	],
+	"adminEventsEnabled": true,
+	"adminEventsDetailsEnabled": false
 }

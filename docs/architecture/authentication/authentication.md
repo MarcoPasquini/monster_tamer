@@ -24,11 +24,11 @@ The `monster-tamer` realm provides Keycloak-hosted registration and authenticati
 - Registration requires a unique username, unique email address and password.
 - The login identifier accepts either username or email.
 - Passwords require 12–72 characters, must not contain the username/email, and cannot reuse the previous five passwords.
-- Email verification and password recovery use the realm's SMTP configuration. Local Compose uses Mailpit on the private network.
+- Email addresses are collected for account identification and recovery without a confirmation step. Password recovery uses the realm's SMTP configuration; local Compose uses Mailpit on the private network.
 - TOTP configuration is a default required action. The standard browser flow subsequently challenges for the configured OTP.
 - Authentication does not initialize gameplay or claim a daily bonus.
 
-The SPA never receives an account password. Its `/login` and `/register` routes navigate to Keycloak's authorization endpoint; the hosted login page exposes registration and any enabled social providers.
+The SPA never receives an account password and has no intermediate `/login` or `/register` screens. Protected-route guards navigate directly to Keycloak's authorization endpoint; the app-coherent hosted theme provides login, registration, account recovery, MFA and any enabled social providers. After logout, Keycloak returns to `/`, which starts a fresh hosted authorization flow.
 
 ## SPA authorization
 
@@ -56,7 +56,7 @@ GET  /realms/monster-tamer/protocol/openid-connect/logout
 
 Keycloak login resources under `/resources` are also forwarded. The master realm and admin console are not publicly routed.
 
-Access, refresh and ID tokens remain in browser memory. A reload starts a fresh authorization request with `prompt=none`; the Keycloak SSO cookie can complete it without another password challenge. `login_required`, `interaction_required` and `consent_required` clear the stale local indicator and return to the login route.
+Access, refresh and ID tokens remain in browser memory. A reload starts a fresh authorization request with `prompt=none`; the Keycloak SSO cookie can complete it without another password challenge. `login_required`, `interaction_required` and `consent_required` clear the stale local indicator and start a new interactive hosted authorization request.
 
 The realm rotates refresh tokens and rejects reuse. The SPA coordinates concurrent refresh as one request and replaces both tokens after every successful response. Logout clears local memory and uses Keycloak's RP-Initiated Logout endpoint with `id_token_hint` and an exact registered post-logout URI.
 
@@ -140,7 +140,7 @@ Non-secret defaults live in the versioned realm JSON and Compose. Deployment sup
 - SMTP settings and, when authentication is enabled, its password.
 - Google/Facebook client IDs and secrets when those providers are enabled.
 
-Backups must include the `keycloak` schema and every authoritative gameplay schema. Realm JSON import is baseline provisioning, not a replacement for database backups. Client-secret rotation, SMTP credentials and Keycloak signing-key rotation are operational procedures and must not print secret values.
+Backups must include the `keycloak` schema and every authoritative gameplay schema. Realm JSON import is baseline provisioning, not a replacement for database backups. Because imports skip an existing realm, the Keycloak entrypoint reconciles the web client's API-audience, `subject` and `username` protocol mappers on every startup so persistent realms receive the current token contract. Client-secret rotation, SMTP credentials and Keycloak signing-key rotation are operational procedures and must not print secret values.
 
 Resource servers disable `OidcProvider` verification logging because its underlying JOSE errors can include the complete compact JWT. Traefik drops both `RequestPath` and `RequestURI` from access logs so OAuth authorization codes, transaction state and other query values are not retained; method, status, router and timing remain available for diagnosis.
 
@@ -151,7 +151,7 @@ The automated coverage includes:
 - Frontend state, nonce, PKCE, callback, in-memory token, refresh and RP-logout behavior.
 - Resource-server missing/invalid/expired/wrong-issuer/wrong-audience tokens and scope/ownership behavior.
 - `service-auth` audience/scope/caller checks, config-interceptor precedence, service-token caching, user-token propagation, and a live Keycloak Testcontainers integration test (`KeycloakOidcIntegrationIT`) importing `infra/keycloak/realm/monster-tamer.json` to exercise real OIDC discovery, PKCE login, refresh-token rotation/replay rejection, and scoped `client_credentials` audience isolation.
-- Production-like discovery, hosted account onboarding, token exchange, refresh and protected API access through Traefik. The smoke account is marked verified and its required actions are completed by the test harness; interactive email confirmation and TOTP enrollment/challenges require separate verification.
+- Production-like discovery, hosted account onboarding, token exchange, refresh and protected API access through Traefik. The smoke account's required actions are completed by the test harness; interactive TOTP enrollment/challenges require separate verification.
 - Tampered bearer tokens and OAuth callback/query values are absent from resource-server and Traefik logs.
 
 Live Google/Facebook sign-in requires provider test applications and exact public callback registration. Provider-independent tests must not claim those external flows passed without those credentials.

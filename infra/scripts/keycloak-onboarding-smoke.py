@@ -165,6 +165,8 @@ class KeycloakFlow:
         users = json.loads(self.admin("get", "users", {"q username": self.args.username}))
         if len(users) != 1:
             raise RuntimeError("Keycloak did not create exactly one account")
+        if "VERIFY_EMAIL" in users[0].get("requiredActions", []):
+            raise RuntimeError("Keycloak registration unexpectedly requires email verification")
         user_id = users[0]["id"]
         self.current_password = f"{self.args.password}-updated"
         credentials = [
