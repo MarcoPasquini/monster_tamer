@@ -16,6 +16,9 @@ import { Route as AuthenticatedCollectionRouteImport } from './routes/_authentic
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as AuthenticatedEncountersIndexRouteImport } from './routes/_authenticated/encounters/index'
+import { Route as AuthenticatedEncountersEncounterIdIndexRouteImport } from './routes/_authenticated/encounters/$encounterId/index'
+import { Route as AuthenticatedEncountersEncounterIdResultRouteImport } from './routes/_authenticated/encounters/$encounterId/result'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -51,6 +54,24 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedEncountersIndexRoute =
+  AuthenticatedEncountersIndexRouteImport.update({
+    id: '/encounters/',
+    path: '/encounters/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedEncountersEncounterIdIndexRoute =
+  AuthenticatedEncountersEncounterIdIndexRouteImport.update({
+    id: '/encounters/$encounterId/',
+    path: '/encounters/$encounterId/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedEncountersEncounterIdResultRoute =
+  AuthenticatedEncountersEncounterIdResultRouteImport.update({
+    id: '/encounters/$encounterId/result',
+    path: '/encounters/$encounterId/result',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -59,6 +80,9 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/team': typeof AuthenticatedTeamRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/encounters/': typeof AuthenticatedEncountersIndexRoute
+  '/encounters/$encounterId/result': typeof AuthenticatedEncountersEncounterIdResultRoute
+  '/encounters/$encounterId/': typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/catalog': typeof AuthenticatedCatalogRoute
@@ -67,6 +91,9 @@ export interface FileRoutesByTo {
   '/team': typeof AuthenticatedTeamRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/': typeof AuthenticatedIndexRoute
+  '/encounters': typeof AuthenticatedEncountersIndexRoute
+  '/encounters/$encounterId/result': typeof AuthenticatedEncountersEncounterIdResultRoute
+  '/encounters/$encounterId': typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,6 +104,9 @@ export interface FileRoutesById {
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/encounters/': typeof AuthenticatedEncountersIndexRoute
+  '/_authenticated/encounters/$encounterId/result': typeof AuthenticatedEncountersEncounterIdResultRoute
+  '/_authenticated/encounters/$encounterId/': typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -87,6 +117,9 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/team'
     | '/auth/callback'
+    | '/encounters/'
+    | '/encounters/$encounterId/result'
+    | '/encounters/$encounterId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/catalog'
@@ -95,6 +128,9 @@ export interface FileRouteTypes {
     | '/team'
     | '/auth/callback'
     | '/'
+    | '/encounters'
+    | '/encounters/$encounterId/result'
+    | '/encounters/$encounterId'
   id:
     | '__root__'
     | '/_authenticated'
@@ -104,6 +140,9 @@ export interface FileRouteTypes {
     | '/_authenticated/team'
     | '/auth/callback'
     | '/_authenticated/'
+    | '/_authenticated/encounters/'
+    | '/_authenticated/encounters/$encounterId/result'
+    | '/_authenticated/encounters/$encounterId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -162,6 +201,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/encounters/': {
+      id: '/_authenticated/encounters/'
+      path: '/encounters'
+      fullPath: '/encounters/'
+      preLoaderRoute: typeof AuthenticatedEncountersIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/encounters/$encounterId/': {
+      id: '/_authenticated/encounters/$encounterId/'
+      path: '/encounters/$encounterId'
+      fullPath: '/encounters/$encounterId/'
+      preLoaderRoute: typeof AuthenticatedEncountersEncounterIdIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/encounters/$encounterId/result': {
+      id: '/_authenticated/encounters/$encounterId/result'
+      path: '/encounters/$encounterId/result'
+      fullPath: '/encounters/$encounterId/result'
+      preLoaderRoute: typeof AuthenticatedEncountersEncounterIdResultRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -171,6 +231,9 @@ interface AuthenticatedRouteChildren {
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedEncountersIndexRoute: typeof AuthenticatedEncountersIndexRoute
+  AuthenticatedEncountersEncounterIdResultRoute: typeof AuthenticatedEncountersEncounterIdResultRoute
+  AuthenticatedEncountersEncounterIdIndexRoute: typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -179,6 +242,11 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedEncountersIndexRoute: AuthenticatedEncountersIndexRoute,
+  AuthenticatedEncountersEncounterIdResultRoute:
+    AuthenticatedEncountersEncounterIdResultRoute,
+  AuthenticatedEncountersEncounterIdIndexRoute:
+    AuthenticatedEncountersEncounterIdIndexRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

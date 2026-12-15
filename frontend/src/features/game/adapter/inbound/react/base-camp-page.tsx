@@ -13,6 +13,7 @@ import type { CurrentTeam } from "@/features/collection/domain/model/owned-monst
 import { getTeamValidationMessage } from "@/features/collection/domain/model/team-draft";
 import { DailyBonusPanel } from "@/features/economy/adapter/inbound/react/components/daily-bonus-panel";
 import { walletQueryOptions } from "@/features/economy/adapter/inbound/react/economy-queries";
+import { activeEncounterQueryOptions } from "@/features/encounter/adapter/inbound/react/encounter-queries";
 import { playerProfileQueryOptions } from "@/features/player/adapter/inbound/react/player-queries";
 
 export function BaseCampPage() {
@@ -23,6 +24,9 @@ export function BaseCampPage() {
 	const rosterQuery = useQuery(rosterQueryOptions(useCases, initialized));
 	const teamQuery = useQuery(currentTeamQueryOptions(useCases, initialized));
 	const walletQuery = useQuery(walletQueryOptions(useCases, initialized));
+	const activeEncounterQuery = useQuery(
+		activeEncounterQueryOptions(useCases, initialized),
+	);
 
 	if (profileQuery.isPending) {
 		return (
@@ -93,10 +97,32 @@ export function BaseCampPage() {
 						Your collection, current team, and field resources are synchronized
 						with your saved game.
 					</p>
-					<Button className="mt-8 self-start" render={<Link to="/catalog" />}>
-						Explore field catalog
-						<ArrowUpRight aria-hidden="true" />
-					</Button>
+					<div className="mt-8 flex flex-wrap gap-3">
+						{activeEncounterQuery.data?.encounter ? (
+							<Button
+								render={
+									<Link
+										to="/encounters/$encounterId"
+										params={{
+											encounterId:
+												activeEncounterQuery.data.encounter.encounterId,
+										}}
+									/>
+								}
+							>
+								Resume active battle
+								<ArrowUpRight aria-hidden="true" />
+							</Button>
+						) : (
+							<Button render={<Link to="/encounters" />}>
+								Find an encounter
+								<ArrowUpRight aria-hidden="true" />
+							</Button>
+						)}
+						<Button variant="outline" render={<Link to="/catalog" />}>
+							Explore field catalog
+						</Button>
+					</div>
 				</div>
 				<dl className="grid grid-cols-3 border-t lg:border-t-0 lg:border-l">
 					<div className="border-r px-3 py-6 sm:px-5 lg:px-6">

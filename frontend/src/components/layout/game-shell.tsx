@@ -56,7 +56,7 @@ export function GameShell({ children }: GameShellProps) {
 						</span>
 					</Link>
 					<nav
-						className="order-3 flex w-full items-center gap-1 sm:order-none sm:w-auto"
+						className="order-3 flex w-full flex-wrap items-center gap-1 sm:order-none sm:w-auto"
 						aria-label="Game navigation"
 					>
 						<Link
@@ -86,6 +86,15 @@ export function GameShell({ children }: GameShellProps) {
 							}}
 						>
 							Team
+						</Link>
+						<Link
+							to="/encounters"
+							className="px-2 py-2 text-[0.5625rem] tracking-[0.12em] text-muted-foreground uppercase hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring sm:px-3"
+							activeProps={{
+								className: "text-foreground underline underline-offset-8",
+							}}
+						>
+							Encounter
 						</Link>
 						<Link
 							to="/catalog"
