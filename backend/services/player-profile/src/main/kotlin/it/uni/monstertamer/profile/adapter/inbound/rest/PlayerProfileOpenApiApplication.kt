@@ -13,11 +13,12 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server
 @OpenAPIDefinition(
     info = Info(
         title = "player-profile-service API",
-        version = "1.0.0-SNAPSHOT",
+        version = "1.0.0",
         description = "Authoritative player profile, avatar, durable game-initialization orchestration, and friend management service.",
     ),
     servers = [
         Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+        Server(url = "https://player-profile:8443", description = "Direct internal HTTPS service URL (Docker Compose backend network)"),
     ],
     components = Components(
         schemas = [

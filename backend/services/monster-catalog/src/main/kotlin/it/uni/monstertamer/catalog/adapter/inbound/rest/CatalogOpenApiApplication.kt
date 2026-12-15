@@ -13,11 +13,12 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server
 @OpenAPIDefinition(
     info = Info(
         title = "monster-catalog-service API",
-        version = "1.0.0-SNAPSHOT",
-        description = "Authoritative read-only reference catalog of monster species, abilities, elemental type effectiveness, and static sprite/ASCII assets.",
+        version = "1.0.0",
+        description = "Authoritative read-only reference catalog of monster species, abilities, elemental type effectiveness, and static sprite assets.",
     ),
     servers = [
         Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+        Server(url = "https://monster-catalog:8443", description = "Direct internal HTTPS service URL (Docker Compose backend network)"),
     ],
     components = Components(
         schemas = [

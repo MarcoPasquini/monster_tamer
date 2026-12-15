@@ -266,21 +266,15 @@ components:
       - type
       properties:
         commandId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
           maxLength: 64
         expectedVersion:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int64
           minimum: 1
         type:
-          type:
-          - string
-          - "null"
+          type: string
           description: Turn action type
           enum:
           - ATTACK
@@ -523,9 +517,7 @@ components:
       - optionGenerationId
       properties:
         optionGenerationId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
           maxLength: 64
         selectedSpeciesId:
@@ -677,10 +669,12 @@ info:
     \ machine, forced switches, flight consequences, and transactional settlement\
     \ outbox service."
   title: encounter-service API
-  version: 1.0.0-SNAPSHOT
+  version: 1.0.0
 servers:
 - url: https://localhost:8443
   description: Traefik HTTPS API Gateway
+- url: https://encounter:8443
+  description: Direct internal HTTPS service URL (Docker Compose backend network)
 security:
 - bearerAuth: []
 tags:
@@ -700,9 +694,7 @@ paths:
         name: Idempotency-Key
         required: true
         schema:
-          type:
-          - string
-          - "null"
+          type: string
         in: header
       requestBody:
         content:

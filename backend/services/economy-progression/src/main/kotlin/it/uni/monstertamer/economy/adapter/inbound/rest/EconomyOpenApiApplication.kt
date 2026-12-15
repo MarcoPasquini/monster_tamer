@@ -14,11 +14,12 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server
 @OpenAPIDefinition(
     info = Info(
         title = "economy-progression-service API",
-        version = "1.0.0-SNAPSHOT",
+        version = "1.0.0",
         description = "Authoritative player wallet, coin ledger, daily bonus claims, potion healing purchases, level-up pricing/upgrades, and encounter settlement service.",
     ),
     servers = [
         Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+        Server(url = "https://economy-progression:8443", description = "Direct internal HTTPS service URL (Docker Compose backend network)"),
     ],
     security = [SecurityRequirement(name = "bearerAuth")],
     components = Components(

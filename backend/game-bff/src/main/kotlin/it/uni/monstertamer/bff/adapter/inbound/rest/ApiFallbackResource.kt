@@ -13,17 +13,16 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponses
-import org.eclipse.microprofile.openapi.annotations.tags.Tag
 
 @Path("/api")
 @Produces(PROBLEM_JSON)
-@Tag(name = "API Fallback", description = "Problem Details fallback handler for unmapped /api paths")
 class ApiFallbackResource {
     @GET
     @Path("/{resource:.*}")
     @Operation(
         summary = "Fallback handler for unknown API paths",
         description = "Returns RFC 9457 Problem Details (404 RESOURCE_NOT_FOUND for GET, 405 METHOD_NOT_ALLOWED for other HTTP methods).",
+        hidden = true,
     )
     @APIResponses(
         value = [

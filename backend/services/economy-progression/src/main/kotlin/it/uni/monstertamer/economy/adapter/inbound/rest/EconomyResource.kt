@@ -165,7 +165,7 @@ class EconomyResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for claiming today's bonus",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
     ): ClaimDailyBonusResponse = EconomyRestMapper.toResponse(
@@ -261,7 +261,7 @@ class EconomyResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for healing potion purchase",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         request: HealPurchaseRequest?,
@@ -323,7 +323,7 @@ class EconomyResource(
         @Parameter(
             description = "UUID of the owned monster to quote",
             required = true,
-            schema = Schema(format = "uuid"),
+            schema = Schema(type = SchemaType.STRING, format = "uuid", nullable = false),
         )
         @QueryParam("ownedMonsterId") ownedMonsterId: String?,
     ): LevelUpgradeQuoteResponse = EconomyRestMapper.toResponse(
@@ -386,7 +386,7 @@ class EconomyResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for level-up purchase",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         request: LevelUpgradePurchaseRequest?,
@@ -439,7 +439,7 @@ class EconomyResource(
         @Parameter(
             description = "Completed encounter UUID",
             required = true,
-            schema = Schema(format = "uuid"),
+            schema = Schema(type = SchemaType.STRING, format = "uuid", nullable = false),
         )
         @PathParam("encounterId") encounterId: String?,
     ): EncounterSettlementStatusResponse = EconomyRestMapper.toResponse(

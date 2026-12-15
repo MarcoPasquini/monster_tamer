@@ -13,6 +13,7 @@ import java.time.Instant
 class StartEncounterRequest {
     @NotBlank
     @Size(max = 64)
+    @field:Schema(required = true, nullable = false)
     var optionGenerationId: String? = null
 
     @Size(max = 64)
@@ -22,15 +23,22 @@ class StartEncounterRequest {
 class ExecuteActionRequest {
     @NotBlank
     @Size(max = 64)
+    @field:Schema(required = true, nullable = false)
     var commandId: String? = null
 
     @NotNull
     @Min(1)
+    @field:Schema(required = true, nullable = false)
     var expectedVersion: Long? = null
 
     @NotBlank
     @Size(max = 32)
-    @field:Schema(description = "Turn action type", enumeration = ["ATTACK", "SWITCH", "FLIGHT"])
+    @field:Schema(
+        description = "Turn action type",
+        required = true,
+        nullable = false,
+        enumeration = ["ATTACK", "SWITCH", "FLIGHT"],
+    )
     var type: String? = null
 
     @Size(max = 64)

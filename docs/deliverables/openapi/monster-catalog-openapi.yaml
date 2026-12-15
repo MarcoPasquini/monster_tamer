@@ -198,15 +198,17 @@ components:
       bearerFormat: JWT
 info:
   description: "Authoritative read-only reference catalog of monster species, abilities,\
-    \ elemental type effectiveness, and static sprite/ASCII assets."
+    \ elemental type effectiveness, and static sprite assets."
   title: monster-catalog-service API
-  version: 1.0.0-SNAPSHOT
+  version: 1.0.0
 servers:
 - url: https://localhost:8443
   description: Traefik HTTPS API Gateway
+- url: https://monster-catalog:8443
+  description: Direct internal HTTPS service URL (Docker Compose backend network)
 tags:
 - name: Catalog Assets
-  description: Public static species sprites and ASCII art manifest assets
+  description: Public static species sprite assets
 - name: Internal Catalog
   description: Service-to-service catalog endpoints (never routed publicly via Traefik)
 - name: Monster Catalog

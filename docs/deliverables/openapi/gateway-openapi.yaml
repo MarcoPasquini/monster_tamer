@@ -1,0 +1,6141 @@
+---
+openapi: 3.1.0
+info:
+  title: Monster Tamers API Gateway
+  version: 1.0.0
+  description: 'Aggregated public REST API exposed through the Traefik HTTPS API Gateway (https://localhost:8443).
+    Includes only public /api/v1/* routes across Player Profile, Monster Catalog, Collection & Team, Encounter,
+    Economy & Progression, Encounter History, and Game BFF. Internal service-to-service (/internal/v1/*)
+    and fallback routes are excluded and blocked at the gateway.
+
+
+    Authentication uses Keycloak OAuth 2.0 / OIDC Authorization Code + PKCE (S256) on public client `monster-tamer-web`
+    (Direct Access Grants are disabled):
+
+    - OIDC Discovery: GET /realms/monster-tamer/.well-known/openid-configuration
+
+    - Login / Hosted Registration: GET /realms/monster-tamer/protocol/openid-connect/auth (or /realms/monster-tamer/protocol/openid-connect/registrations)
+
+    - Token Exchange & Refresh: POST /realms/monster-tamer/protocol/openid-connect/token
+
+    - Logout: GET /realms/monster-tamer/protocol/openid-connect/logout
+
+    - Required scopes: `openid game:read game:write` (audience `monster-tamer-api`).'
+servers:
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
+tags:
+- name: Catalog Assets
+  description: Public static species sprite assets
+- name: Economy & Progression
+  description: Player coin wallet, daily bonus claims, potion healing purchases, paid level upgrades,
+    and encounter settlement polling
+- name: Encounter History
+  description: Immutable settled encounter history for the authenticated player
+- name: Encounters
+  description: Locked opponent preview, active battle state, and authoritative combat actions
+- name: Friends
+  description: Friend requests and active friend list management (US-33, US-34)
+- name: Game BFF
+  description: Read-only screen aggregation endpoints for game bootstrap and preparation
+- name: Monster Catalog
+  description: Authenticated public catalog queries for species, abilities, and elemental type effectiveness
+- name: Player Assets
+  description: Public static avatar image assets served by Player Profile
+- name: Player Profile
+  description: Player profile, avatars, player search, and game initialization
+- name: Roster
+  description: Public authenticated player roster query endpoints
+- name: Team
+  description: Public authenticated active-team management endpoints
+paths:
+  /api/v1/catalog/abilities:
+    get:
+      summary: List monster abilities
+      description: Returns monster abilities ordered deterministically, optionally filtered by elemental
+        type.
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Optional elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: type
+        in: query
+      responses:
+        '200':
+          description: Filtered list of abilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbilityCatalogResponse'
+        '400':
+          description: Invalid elemental type filter (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/abilities/{abilityId}:
+    get:
+      summary: Get ability by ID
+      description: Returns detailed reference data for one monster ability.
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Ability UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: abilityId
+        in: path
+      responses:
+        '200':
+          description: Ability details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbilityResponse'
+        '400':
+          description: Malformed abilityId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Ability not found (ABILITY_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/assets/species/{fileName}:
+    get:
+      summary: Download a static monster species asset
+      description: Serves a service-owned species sprite (PNG, WebP, SVG) with immutable caching headers.
+      tags:
+      - Catalog Assets
+      parameters:
+      - description: Static species sprite file name
+        required: true
+        name: fileName
+        in: path
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Static species sprite image bytes
+          content:
+            image/png: {}
+            image/webp: {}
+            image/svg+xml: {}
+        '400':
+          description: Invalid asset file name (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Catalog asset not found (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /api/v1/catalog/species:
+    get:
+      summary: List monster species
+      description: Returns monster species ordered deterministically, optionally filtered by elemental
+        type or name/code substring.
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Optional case-insensitive name or code filter
+        required: false
+        name: name
+        in: query
+        schema:
+          type:
+          - string
+          - 'null'
+      - description: Optional elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: type
+        in: query
+      responses:
+        '200':
+          description: Filtered list of monster species
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeciesCatalogResponse'
+        '400':
+          description: Invalid elemental type filter (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/species/{speciesId}:
+    get:
+      summary: Get monster species by ID
+      description: Returns full reference details, base stats, abilities, and asset URLs for one monster
+        species.
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Monster species UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: speciesId
+        in: path
+      responses:
+        '200':
+          description: Monster species details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeciesResponse'
+        '400':
+          description: Malformed speciesId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Species not found (SPECIES_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/type-effectiveness:
+    get:
+      summary: Get elemental type effectiveness matrix
+      description: Returns elemental effectiveness multipliers, optionally filtered by attackingType and/or
+        defendingType.
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Optional attacking elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: attackingType
+        in: query
+      - description: Optional defending elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: defendingType
+        in: query
+      responses:
+        '200':
+          description: Elemental type effectiveness multipliers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TypeEffectivenessResponse'
+        '400':
+          description: Invalid attackingType or defendingType filter (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/daily-bonus:
+    get:
+      summary: Get today's claim state and daily-bonus calendar data
+      description: Returns whether today's bonus has been claimed in the configured game timezone, streak
+        reward preview, and monthly claimed dates (US-06).
+      tags:
+      - Economy & Progression
+      responses:
+        '200':
+          description: Daily bonus status and monthly calendar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyBonusStatusResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/daily-bonus/claim:
+    post:
+      summary: Claim today's daily coin bonus
+      description: Explicitly claims today's daily coin bonus (US-06). Same-day retries with the same
+        Idempotency-Key replay identically; a new same-day key when already claimed returns alreadyClaimed=true
+        without extra coins; cross-day key reuse returns 409 IDEMPOTENCY_KEY_REUSED.
+      tags:
+      - Economy & Progression
+      parameters:
+      - description: Required idempotency key for claiming today's bonus
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+        in: header
+      responses:
+        '200':
+          description: Daily bonus claimed (or idempotently replayed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimDailyBonusResponse'
+        '400':
+          description: Missing or invalid Idempotency-Key (INVALID_IDEMPOTENCY_KEY)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Idempotency-Key reused from a different game date (IDEMPOTENCY_KEY_REUSED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/potions:
+    get:
+      summary: Get configured potion prices and healing amounts
+      description: Returns the available healing potion tiers (BASE, PRO, ULTRA), coin prices, and HP
+        restored.
+      tags:
+      - Economy & Progression
+      responses:
+        '200':
+          description: Configured healing potion catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PotionOptionResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/purchases/heal:
+    post:
+      summary: Purchase a potion and apply its healing to an owned monster
+      description: Purchases a potion (US-14) to restore HP or revive a knocked-down monster, debiting
+        coins and orchestrating Collection & Team with durable forward recovery.
+      tags:
+      - Economy & Progression
+      parameters:
+      - description: Required idempotency key for healing potion purchase
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealPurchaseRequest'
+        required: true
+      responses:
+        '200':
+          description: Potion purchased and healing applied (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealPurchaseResponse'
+        '400':
+          description: Invalid request body, Idempotency-Key, ownedMonsterId, or potionTier
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Owned monster not found (MONSTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Idempotency-Key reused with different request parameters (IDEMPOTENCY_KEY_REUSED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Business rule rejection (INSUFFICIENT_FUNDS, MONSTER_ALREADY_FULL_HP, HEAL_PURCHASE_REJECTED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Team/Collection service unavailable or purchase outcome still pending recovery
+            (TEAM_SERVICE_UNAVAILABLE, PURCHASE_OUTCOME_PENDING)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/purchases/upgrade:
+    post:
+      summary: Purchase one level-up for an owned monster
+      description: Purchases a paid level-up (US-15) using the progressive quote, debiting coins and orchestrating
+        Collection & Team with durable forward recovery.
+      tags:
+      - Economy & Progression
+      parameters:
+      - description: Required idempotency key for level-up purchase
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LevelUpgradePurchaseRequest'
+        required: true
+      responses:
+        '200':
+          description: Level-up purchased and applied (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LevelUpgradePurchaseResponse'
+        '400':
+          description: Invalid request body, Idempotency-Key, or upgrade parameters
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Owned monster not found (MONSTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Stale quote, concurrent upgrade in progress, monster level conflict, or Idempotency-Key
+            reused
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Business rule rejection (INSUFFICIENT_FUNDS, MONSTER_KNOCKED_DOWN, MAX_LEVEL_REACHED,
+            MONSTER_MAX_LEVEL, MONSTER_NOT_ELIGIBLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Collection unavailable or upgrade outcome still pending recovery (TEAM_SERVICE_UNAVAILABLE,
+            UPGRADE_PURCHASE_OUTCOME_PENDING)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/settlements/{encounterId}:
+    get:
+      summary: Get the settlement status, rewards, and Collection consequences for a completed encounter
+      description: Polls authoritative encounter settlement state, coin rewards, walletTransactionId,
+        and applied Collection consequences (US-24).
+      tags:
+      - Economy & Progression
+      parameters:
+      - description: Completed encounter UUID
+        required: true
+        schema:
+          format: uuid
+          type: string
+        name: encounterId
+        in: path
+      responses:
+        '200':
+          description: Authoritative encounter settlement status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterSettlementStatusResponse'
+        '400':
+          description: Malformed encounterId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Encounter settlement not found (SETTLEMENT_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/upgrades/quote:
+    get:
+      summary: Get the authenticated player's next level-up price for an owned monster
+      description: Calculates the coin cost of the next paid level-up from the player's cumulative successful
+        paid upgrade count (US-15).
+      tags:
+      - Economy & Progression
+      parameters:
+      - description: UUID of the owned monster to quote
+        required: true
+        schema:
+          format: uuid
+          type: string
+        name: ownedMonsterId
+        in: query
+      responses:
+        '200':
+          description: Current level-up price quote
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LevelUpgradeQuoteResponse'
+        '400':
+          description: Missing or malformed ownedMonsterId (INVALID_UPGRADE_PURCHASE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Owned monster not found (MONSTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Monster ineligible for upgrade (MONSTER_KNOCKED_DOWN, MAX_LEVEL_REACHED, MONSTER_MAX_LEVEL,
+            MONSTER_NOT_ELIGIBLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Collection & Team quote lookup unavailable (UPGRADE_QUOTE_UNAVAILABLE, TEAM_SERVICE_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/economy/wallet:
+    get:
+      summary: Get the authenticated player's coin balance
+      description: Returns the current authoritative coin balance of the authenticated player's wallet.
+      tags:
+      - Economy & Progression
+      responses:
+        '200':
+          description: Current wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/encounters:
+    post:
+      summary: Start an encounter from a locked opponent preview
+      description: Starts an authoritative 1v1 battle against the previewed wild opponent after verifying
+        the active team has not changed.
+      tags:
+      - Encounters
+      parameters:
+      - description: Required idempotency key preventing duplicate encounter starts
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartEncounterRequest'
+        required: true
+      responses:
+        '201':
+          description: Encounter created and active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterResponse'
+        '400':
+          description: Missing Idempotency-Key, malformed request, or validation error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Option set not found (OPTION_SET_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Active encounter exists, team changed since preview, option set already used, preview
+            species unavailable, previous encounter settlement still pending (ENCOUNTER_SETTLEMENT_PENDING),
+            or Idempotency-Key reused
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Active team invalid or species mismatch
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Monster Catalog or Collection & Team service unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/encounters/active:
+    get:
+      summary: Get active encounter for reconnect
+      description: Returns the authenticated player's currently active encounter (active=true) or active=false
+        if none is in progress.
+      tags:
+      - Encounters
+      responses:
+        '200':
+          description: Active encounter check result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveEncounterResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/encounters/options:
+    post:
+      summary: Generate locked wild encounter opponent preview
+      description: Validates the caller's active team via Collection & Team and returns one locked wild
+        opponent preview bound to the current team version and levels.
+      tags:
+      - Encounters
+      parameters:
+      - description: Optional idempotency key for safe retries
+        name: Idempotency-Key
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+        in: header
+      responses:
+        '200':
+          description: Locked opponent preview generated (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterOptionsResponse'
+        '400':
+          description: Invalid Idempotency-Key (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Active encounter already exists, preview species unavailable, previous encounter
+            settlement still pending (ENCOUNTER_SETTLEMENT_PENDING), or Idempotency-Key reused
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Active team invalid, empty, or all monsters knocked down
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Monster Catalog or Collection & Team service unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/encounters/{encounterId}:
+    get:
+      summary: Get encounter state by ID
+      description: Returns full encounter state, HP values, active monster, and immediate completion summary
+        when finished.
+      tags:
+      - Encounters
+      parameters:
+      - description: Encounter UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: encounterId
+        in: path
+      responses:
+        '200':
+          description: Encounter state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterResponse'
+        '400':
+          description: Malformed encounterId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Encounter not found (ENCOUNTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/encounters/{encounterId}/actions:
+    get:
+      summary: List recorded actions for an encounter
+      description: Returns the chronological action log for the encounter owned by the authenticated player.
+      tags:
+      - Encounters
+      parameters:
+      - description: Encounter UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: encounterId
+        in: path
+      responses:
+        '200':
+          description: Ordered action log for the encounter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterActionLogResponse'
+        '400':
+          description: Malformed encounterId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Encounter not found (ENCOUNTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+    post:
+      summary: Execute an authoritative encounter turn action
+      description: Applies ATTACK, SWITCH, or FLIGHT using optimistic locking (expectedVersion) and commandId
+        idempotency.
+      tags:
+      - Encounters
+      parameters:
+      - description: Encounter UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: encounterId
+        in: path
+      - description: Optional idempotency key paired with commandId
+        name: Idempotency-Key
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecuteActionRequest'
+        required: true
+      responses:
+        '200':
+          description: Action executed (or replayed idempotently by commandId)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterActionResponse'
+        '400':
+          description: Malformed request or validation error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Encounter not found (ENCOUNTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: ENCOUNTER_VERSION_CONFLICT, ENCOUNTER_NOT_ACTIVE, COMMAND_ID_REUSED, or IDEMPOTENCY_KEY_REUSED
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Action invalid for current encounter phase or monster state
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/friends:
+    get:
+      summary: List friends and pending friend requests
+      description: Returns the authenticated player's active friends, received pending requests, and sent
+        pending requests separately, excluding unrelated relationships (US-34 Cases 1 & 3).
+      tags:
+      - Friends
+      responses:
+        '200':
+          description: Friends overview for the authenticated player
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendsOverviewResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests:
+    post:
+      summary: Send a friend request
+      description: Creates a pending friend request from the authenticated player to an initialized player
+        (initialized=true) (US-33 Cases 2 & 3). Uninitialized or unknown target players return 404 PLAYER_NOT_FOUND.
+      tags:
+      - Friends
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendFriendRequestDto'
+        required: true
+      responses:
+        '201':
+          description: Friend request created in PENDING status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipItemResponse'
+        '400':
+          description: Malformed request or invalid targetPlayerId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:write scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Target player does not exist or has not completed initialization (PLAYER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Players are already friends (ALREADY_FRIENDS) or a pending request already exists
+            (FRIEND_REQUEST_ALREADY_EXISTS)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Sender has not completed game initialization (PLAYER_NOT_INITIALIZED) or attempted
+            to friend themselves (CANNOT_FRIEND_SELF)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests/{friendshipId}:
+    get:
+      summary: Inspect a friend request or friendship
+      description: Returns details only if the authenticated player is one of the two participants; rejects
+        unrelated callers with 403 OWNERSHIP_VIOLATION (US-33 Case 6, US-34 Case 3).
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Friendship or pending request details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipItemResponse'
+        '400':
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Caller is not a participant (OWNERSHIP_VIOLATION) or insufficient scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Friendship not found (FRIENDSHIP_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Cancel a sent friend request
+      description: Deletes a PENDING friend request sent by the authenticated player, allowing future
+        requests. Only the sender may cancel (US-33 Cases 5 & 6).
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Friend request cancelled
+        '400':
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Caller is not the sender (OWNERSHIP_VIOLATION) or missing game:write scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Friend request not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Relationship is no longer pending (FRIEND_REQUEST_NOT_PENDING)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests/{friendshipId}/accept:
+    post:
+      summary: Accept a received friend request
+      description: Idempotently transitions a PENDING friend request to ACCEPTED using friendshipId as
+        natural operation key. Only the addressee may accept; repeating the call as the addressee after
+        acceptance returns 200 OK with the existing accepted friendship (US-33 Cases 4 & 6).
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Friend request accepted (or already accepted by this recipient)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipItemResponse'
+        '400':
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Caller is not the recipient (OWNERSHIP_VIOLATION) or missing game:write scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Friend request not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/friends/requests/{friendshipId}/decline:
+    post:
+      summary: Decline a received friend request
+      description: Deletes a PENDING friend request without creating a friendship, allowing future requests.
+        Only the addressee may decline (US-33 Cases 5 & 6).
+      tags:
+      - Friends
+      parameters:
+      - name: friendshipId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Friend request declined
+        '400':
+          description: Malformed friendshipId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Caller is not the recipient (OWNERSHIP_VIOLATION) or missing game:write scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Friend request not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Relationship is no longer pending (FRIEND_REQUEST_NOT_PENDING)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/friends/{friendPlayerId}:
+    delete:
+      summary: Remove an active friend
+      description: Deletes an ACCEPTED friendship between the authenticated player and friendPlayerId
+        for both players (US-34 Cases 2 & 3).
+      tags:
+      - Friends
+      parameters:
+      - name: friendPlayerId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Friend removed
+        '400':
+          description: Malformed friendPlayerId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:write scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No friendship found with that player (FRIENDSHIP_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Relationship is pending, not an active friendship (FRIENDSHIP_NOT_ACTIVE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Player attempted to remove themselves (CANNOT_FRIEND_SELF)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/game/bootstrap:
+    get:
+      summary: Get aggregated initial game bootstrap state
+      description: Read-only parallel aggregation of player profile, friends summary, economy wallet/daily-bonus/potions,
+        collection/team, active encounter, pending settlement status, and recent history (US-03).
+      tags:
+      - Game BFF
+      parameters:
+      - description: Optional encounter UUID awaiting asynchronous settlement or history projection
+        name: pendingEncounterId
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        in: query
+      responses:
+        '200':
+          description: Aggregated game bootstrap state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameBootstrapResponse'
+        '400':
+          description: Invalid pendingEncounterId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or upstream ownership violation
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '405':
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '502':
+          description: Required upstream service returned an invalid or failed response (UPSTREAM_BAD_GATEWAY)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Required upstream service is temporarily unavailable (UPSTREAM_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '504':
+          description: Required upstream service or screen budget timed out (UPSTREAM_TIMEOUT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/game/preparation:
+    get:
+      summary: Get aggregated pre-battle preparation state
+      description: Read-only parallel aggregation of collection monsters with upgrade quotes and applicable
+        potions, current active team and validity, active encounter status, locked wild opponent preview,
+        and current coin balance (US-14..US-20).
+      tags:
+      - Game BFF
+      responses:
+        '200':
+          description: Aggregated pre-battle preparation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GamePreparationResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope, disallowed audience, or upstream ownership violation
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '405':
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '502':
+          description: Required upstream service returned an invalid or failed response (UPSTREAM_BAD_GATEWAY)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Required upstream service is temporarily unavailable (UPSTREAM_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '504':
+          description: Required upstream service or screen budget timed out (UPSTREAM_TIMEOUT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/history/encounters:
+    get:
+      summary: List settled encounters for the authenticated player
+      description: Returns the authenticated player's immutable settled encounters ordered from most recent
+        to oldest.
+      tags:
+      - Encounter History
+      parameters:
+      - description: Maximum number of entries to return (1..100, default 20)
+        required: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type:
+          - integer
+          - 'null'
+          default: 20
+        name: limit
+        in: query
+      - description: Zero-based offset for pagination (>= 0, default 0)
+        required: false
+        schema:
+          minimum: 0
+          type:
+          - integer
+          - 'null'
+          default: 0
+        name: offset
+        in: query
+      - description: Optional encounter outcome filter (VICTORY, DEFEAT, FLIGHT)
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        name: outcome
+        in: query
+      responses:
+        '200':
+          description: Paginated list of settled encounter history entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterHistoryListResponse'
+        '400':
+          description: Invalid pagination or outcome filter parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT access token
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:read scope or disallowed token audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/history/encounters/{encounterId}:
+    get:
+      summary: Get settled encounter history details by encounter ID
+      description: Returns immutable snapshots, final rewards, and actual monster consequences for one
+        encounter owned by the authenticated player.
+      tags:
+      - Encounter History
+      parameters:
+      - description: UUID of the settled encounter
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: encounterId
+        in: path
+      responses:
+        '200':
+          description: Detailed immutable encounter history entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncounterHistoryDetailResponse'
+        '400':
+          description: Malformed encounterId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT access token
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Entry belongs to another player or token lacks required scope/audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Settled encounter history entry does not exist
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/players/assets/avatars/{fileName}:
+    get:
+      summary: Download a static player avatar image asset
+      description: Serves a service-owned avatar image (PNG, SVG, or WebP) with immutable caching headers.
+      tags:
+      - Player Assets
+      parameters:
+      - description: Static avatar image file name
+        required: true
+        name: fileName
+        in: path
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Avatar image bytes
+          content:
+            image/png: {}
+            image/svg+xml: {}
+            image/webp: {}
+        '400':
+          description: Invalid avatar asset file name (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Avatar asset not found (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /api/v1/players/avatars:
+    get:
+      summary: List available player avatars
+      description: Returns all active seeded avatars that players can select for their profile (US-04).
+      tags:
+      - Player Profile
+      responses:
+        '200':
+          description: Active avatar catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvatarsListResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/players/me:
+    patch:
+      summary: Partially update the authenticated player's profile
+      description: Updates displayName, avatarId, and/or timezone, and keeps the locally projected Keycloak
+        preferred_username claim synchronized. Absent fields remain unchanged; explicit null clears avatarId
+        and is rejected for displayName and timezone. Accounts become discoverable in US-33 player search
+        once first-time initialization completes (US-04).
+      tags:
+      - Player Profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMyProfileRequest'
+        required: true
+      responses:
+        '200':
+          description: Updated player profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerProfileResponse'
+        '400':
+          description: Malformed JSON, empty PATCH, invalid display name, malformed UUID, or invalid timezone
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:write scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Optimistic version mismatch (PROFILE_VERSION_CONFLICT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Selected avatar does not exist or is inactive (INVALID_AVATAR)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+    get:
+      summary: Get the authenticated player's profile
+      description: Read-only query deriving player identity strictly from the verified JWT subject claim.
+        Never mutates state or initializes gameplay.
+      tags:
+      - Player Profile
+      responses:
+        '200':
+          description: Current player profile or uninitialized default view
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerProfileResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/players/me/initialization:
+    post:
+      summary: Initialize first-time gameplay for the authenticated player
+      description: Durably and idempotently orchestrates starter granting via Collection & Team (Keycloak
+        client_credentials) and wallet initialization via Economy & Progression (Keycloak client_credentials).
+        Projects preferred_username locally on the profile anchor; optional profile changes and initialized=true
+        (making the player discoverable in US-33 search) are applied atomically only on completion (US-08,
+        US-09). Supports both client retries with the same Idempotency-Key and scheduled background recovery.
+      tags:
+      - Player Profile
+      parameters:
+      - description: Required idempotency key for game initialization
+        name: Idempotency-Key
+        required: true
+        schema:
+          maxLength: 128
+          minLength: 1
+          type: string
+        in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitializeGameRequest'
+        required: true
+      responses:
+        '201':
+          description: Game initialized (or replayed idempotently with identical Idempotency-Key and payload)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InitializeGameResponse'
+        '400':
+          description: Missing Idempotency-Key or invalid request payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing required scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Already initialized (GAME_ALREADY_INITIALIZED), in progress (INITIALIZATION_IN_PROGRESS),
+            or Idempotency-Key reused with different payload (IDEMPOTENCY_KEY_REUSED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Unknown starter species (UNKNOWN_SPECIES) or invalid avatar (INVALID_AVATAR)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Collection & Team or Economy & Progression temporarily unavailable (safe to retry
+            with the same Idempotency-Key)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+    get:
+      summary: Get the authenticated player's game initialization status
+      description: Read-only query returning durable initialization progress, starter summary, and wallet
+        balance.
+      tags:
+      - Player Profile
+      responses:
+        '200':
+          description: Current initialization status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InitializationStatusResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/players/search:
+    get:
+      summary: Search initialized players by projected username
+      description: Searches locally projected Keycloak usernames of initialized players (initialized=true)
+        in player-profile using case-insensitive literal substring matching (US-33 Case 1) and returns
+        public profile fields and relationship status. Uninitialized accounts are intentionally omitted
+        because first-time profile/game initialization is the player's first required action, avoiding
+        any coupling with Keycloak or auth services. Excludes the authenticated player and reports the
+        exact totalCount matching the query.
+      tags:
+      - Player Profile
+      parameters:
+      - description: Maximum number of matching players to return (1..50, default 20)
+        required: false
+        schema:
+          maximum: 50
+          minimum: 1
+          type:
+          - integer
+          - 'null'
+          default: 20
+        name: limit
+        in: query
+      - description: Case-insensitive username substring query (2..32 characters after trim)
+        required: true
+        schema:
+          maxLength: 32
+          minLength: 2
+          type: string
+        name: query
+        in: query
+      responses:
+        '200':
+          description: Matching players and their relationship status with the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerSearchResponse'
+        '400':
+          description: Invalid search query or limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Insufficient scope or invalid audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/roster/monsters:
+    get:
+      summary: List owned monsters
+      description: Lists monsters owned by the authenticated player with optional status and team-membership
+        filters. Requires game:read scope.
+      tags:
+      - Roster
+      parameters:
+      - description: Optional filter for team membership
+        required: false
+        name: inTeam
+        in: query
+        schema:
+          type:
+          - boolean
+          - 'null'
+      - description: Optional status filter (AVAILABLE or KNOCKED_DOWN)
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - AVAILABLE
+          - KNOCKED_DOWN
+        name: status
+        in: query
+      responses:
+        '200':
+          description: Authenticated player's monster roster
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RosterResponse'
+        '400':
+          description: Invalid filter parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:read scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/roster/monsters/{ownedMonsterId}:
+    get:
+      summary: Get owned monster details
+      description: Returns a single monster owned by the authenticated player with scaled stats and abilities.
+        Requires game:read scope.
+      tags:
+      - Roster
+      parameters:
+      - description: Owned monster UUID
+        required: true
+        name: ownedMonsterId
+        in: path
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Owned monster details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnedMonsterResponse'
+        '400':
+          description: Invalid ownedMonsterId UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:read scope or monster owned by another player
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Owned monster not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+  /api/v1/teams/current:
+    put:
+      summary: Replace current active team
+      description: Replaces the authenticated player's active team with 1-3 distinct, living, owned monsters.
+        Requires game:write scope.
+      tags:
+      - Team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveTeamRequest'
+        required: true
+      responses:
+        '200':
+          description: Updated active team state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamResponse'
+        '400':
+          description: Malformed request body or invalid UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:write scope or monster owned by another player
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Optimistic team version mismatch (TEAM_VERSION_CONFLICT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Team composition violates domain rules (TEAM_EMPTY, TEAM_TOO_LARGE, TEAM_DUPLICATE_MONSTER,
+            TEAM_MONSTER_NOT_FOUND, TEAM_MONSTER_INELIGIBLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+    get:
+      summary: Get current active team
+      description: Returns the authenticated player's current team, slot order, optimistic version, and
+        encounter validity. Requires game:read scope.
+      tags:
+      - Team
+      responses:
+        '200':
+          description: Current active team state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamResponse'
+        '401':
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Missing game:read scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Monster Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      security:
+      - bearerAuth: []
+components:
+  schemas:
+    AbilityCatalogResponse:
+      type: object
+      required:
+      - abilities
+      properties:
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbilityResponse'
+    AbilityResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    AbilitySnapshotResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    ActiveEncounterResponse:
+      type: object
+      required:
+      - active
+      - encounter
+      properties:
+        active:
+          type: boolean
+        encounter:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterResponse'
+          - type: 'null'
+    ApplicablePotionDto:
+      description: Healing potion option annotated with affordability for a monster
+      type: object
+      required:
+      - tier
+      - priceCoins
+      - healAmountHp
+      - affordable
+      properties:
+        tier:
+          type: string
+        priceCoins:
+          type: integer
+          format: int64
+        healAmountHp:
+          type: integer
+          format: int32
+        affordable:
+          type: boolean
+    AvatarDto:
+      description: Avatar summary
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - imageKey
+      - imageUrl
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        imageKey:
+          type: string
+        imageUrl:
+          type: string
+    AvatarOptionResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - imageKey
+      - imageUrl
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        imageKey:
+          type: string
+        imageUrl:
+          type: string
+    AvatarsListResponse:
+      type: object
+      required:
+      - avatars
+      properties:
+        avatars:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvatarOptionResponse'
+    BattleMonsterDto:
+      description: Active battle monster snapshot
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - active
+      - abilities
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        active:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterAbilityDto'
+    BattleMonsterResponse:
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - active
+      - abilities
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        active:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbilitySnapshotResponse'
+    BootstrapCollectionSectionDto:
+      description: Collection roster and next upgrade quotes section
+      type: object
+      required:
+      - status
+      - upgradeQuotesStatus
+      - totalCount
+      - availableCount
+      - knockedDownCount
+      - monsters
+      properties:
+        status:
+          $ref: '#/components/schemas/SectionStatus'
+        upgradeQuotesStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        totalCount:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        availableCount:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        knockedDownCount:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        monsters:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/OwnedMonsterSummaryDto'
+    BootstrapEconomySectionDto:
+      description: Economy wallet, daily bonus, and potion catalog section
+      type: object
+      required:
+      - walletStatus
+      - coins
+      - dailyBonusStatus
+      - dailyBonus
+      - potionsStatus
+      - potions
+      properties:
+        walletStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        coins:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        dailyBonusStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        dailyBonus:
+          anyOf:
+          - $ref: '#/components/schemas/DailyBonusStatusDto'
+          - type: 'null'
+        potionsStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        potions:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/PotionOptionDto'
+    BootstrapEncounterSectionDto:
+      description: Active encounter, pending settlement, and recent history section
+      type: object
+      required:
+      - state
+      - activeEncounterStatus
+      - activeEncounter
+      - pendingSettlementStatus
+      - pendingSettlement
+      - historyStatus
+      - recentHistory
+      - latestCompletedEncounter
+      properties:
+        state:
+          $ref: '#/components/schemas/EncounterContextState'
+        activeEncounterStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        activeEncounter:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterDto'
+          - type: 'null'
+        pendingSettlementStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        pendingSettlement:
+          anyOf:
+          - $ref: '#/components/schemas/SettlementStatusDto'
+          - type: 'null'
+        historyStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        recentHistory:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterHistoryListDto'
+          - type: 'null'
+        latestCompletedEncounter:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterHistorySummaryDto'
+          - type: 'null'
+    BootstrapFriendsSectionDto:
+      description: Friends and pending requests section
+      type: object
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: '#/components/schemas/SectionStatus'
+        data:
+          anyOf:
+          - $ref: '#/components/schemas/FriendsOverviewDto'
+          - type: 'null'
+    BootstrapOnboardingSectionDto:
+      description: Onboarding guidance and starter catalog section
+      type: object
+      required:
+      - nextStep
+      - starterCatalogStatus
+      - availableStarters
+      properties:
+        nextStep:
+          $ref: '#/components/schemas/OnboardingNextStep'
+        starterCatalogStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        availableStarters:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/StarterSpeciesDto'
+    BootstrapProfileSectionDto:
+      description: Player profile section
+      type: object
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: '#/components/schemas/SectionStatus'
+        data:
+          $ref: '#/components/schemas/PlayerProfileDto'
+    BootstrapState:
+      type: string
+      enum:
+      - READY
+      - ACTIVE_ENCOUNTER
+      - SETTLEMENT_PENDING
+      - ONBOARDING_REQUIRED
+      - INITIALIZATION_IN_PROGRESS
+      - INITIALIZATION_FAILED
+    BootstrapTeamSectionDto:
+      description: Current active team section
+      type: object
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: '#/components/schemas/SectionStatus'
+        data:
+          anyOf:
+          - $ref: '#/components/schemas/TeamDto'
+          - type: 'null'
+    ClaimDailyBonusResponse:
+      type: object
+      required:
+      - gameDate
+      - streakDays
+      - coinsGranted
+      - walletBalanceCoins
+      - nextGameDate
+      - nextDayRewardCoins
+      - alreadyClaimed
+      properties:
+        gameDate:
+          $ref: '#/components/schemas/LocalDate'
+        streakDays:
+          type: integer
+          format: int32
+        coinsGranted:
+          type: integer
+          format: int64
+        walletBalanceCoins:
+          type: integer
+          format: int64
+        nextGameDate:
+          $ref: '#/components/schemas/LocalDate'
+        nextDayRewardCoins:
+          type: integer
+          format: int64
+        alreadyClaimed:
+          type: boolean
+    ConsequenceDetailResponse:
+      type: object
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+          enum:
+          - NONE
+          - ACQUIRED
+          - UPGRADED
+          - DUPLICATE_BONUS_ELIGIBLE
+        acquiredMonster:
+          anyOf:
+          - $ref: '#/components/schemas/SettledMonsterResponse'
+          - type: 'null'
+        upgradedMonster:
+          anyOf:
+          - $ref: '#/components/schemas/SettledMonsterResponse'
+          - type: 'null'
+        duplicateSpeciesId:
+          type:
+          - string
+          - 'null'
+        lostMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/LostMonsterResponse'
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettledMonsterResponse'
+    ConsequenceListSummaryResponse:
+      type: object
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+          enum:
+          - NONE
+          - ACQUIRED
+          - UPGRADED
+          - DUPLICATE_BONUS_ELIGIBLE
+        acquiredMonster:
+          anyOf:
+          - $ref: '#/components/schemas/MonsterHeadlineResponse'
+          - type: 'null'
+        upgradedMonster:
+          anyOf:
+          - $ref: '#/components/schemas/MonsterHeadlineResponse'
+          - type: 'null'
+        duplicateSpeciesId:
+          type:
+          - string
+          - 'null'
+        lostMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterHeadlineResponse'
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterHeadlineResponse'
+    DailyBonusStatusDto:
+      type: object
+      description: Daily bonus status and monthly calendar
+      required:
+      - gameDate
+      - walletBalanceCoins
+      - claimedToday
+      - streakDaysIfClaimedToday
+      - todayRewardCoins
+      - nextGameDate
+      - nextDayRewardCoins
+      - claimedDatesThisMonth
+      properties:
+        gameDate:
+          $ref: '#/components/schemas/LocalDate'
+        walletBalanceCoins:
+          type: integer
+          format: int64
+        claimedToday:
+          type: boolean
+        streakDaysIfClaimedToday:
+          type: integer
+          format: int32
+        todayRewardCoins:
+          type: integer
+          format: int64
+        nextGameDate:
+          $ref: '#/components/schemas/LocalDate'
+        nextDayRewardCoins:
+          type: integer
+          format: int64
+        claimedDatesThisMonth:
+          type: array
+          items:
+            type: string
+            format: date
+            examples:
+            - 2022-03-10
+    DailyBonusStatusResponse:
+      type: object
+      required:
+      - gameDate
+      - walletBalanceCoins
+      - claimedToday
+      - streakDaysIfClaimedToday
+      - todayRewardCoins
+      - nextGameDate
+      - nextDayRewardCoins
+      - claimedDatesThisMonth
+      properties:
+        gameDate:
+          $ref: '#/components/schemas/LocalDate'
+        walletBalanceCoins:
+          type: integer
+          format: int64
+        claimedToday:
+          type: boolean
+        streakDaysIfClaimedToday:
+          type: integer
+          format: int32
+        todayRewardCoins:
+          type: integer
+          format: int64
+        nextGameDate:
+          $ref: '#/components/schemas/LocalDate'
+        nextDayRewardCoins:
+          type: integer
+          format: int64
+        claimedDatesThisMonth:
+          type: array
+          items:
+            type: string
+            format: date
+            examples:
+            - 2022-03-10
+    DegradedServiceDto:
+      description: Degraded optional downstream service notice
+      type: object
+      required:
+      - service
+      - section
+      - status
+      - code
+      - message
+      properties:
+        service:
+          type: string
+        section:
+          type: string
+        status:
+          $ref: '#/components/schemas/SectionStatus'
+        code:
+          type: string
+        message:
+          type: string
+    EncounterActionLogResponse:
+      type: object
+      required:
+      - encounterId
+      - actions
+      properties:
+        encounterId:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordedActionItemResponse'
+    EncounterActionResponse:
+      type: object
+      required:
+      - commandId
+      - sequenceNumber
+      - actionAppliedAt
+      - turnSummary
+      - encounter
+      properties:
+        commandId:
+          type: string
+        sequenceNumber:
+          type: integer
+          format: int32
+        actionAppliedAt:
+          $ref: '#/components/schemas/Instant'
+        turnSummary:
+          $ref: '#/components/schemas/TurnSummaryResponse'
+        encounter:
+          $ref: '#/components/schemas/EncounterResponse'
+    EncounterContextState:
+      type: string
+      enum:
+      - ACTIVE
+      - SETTLEMENT_PENDING
+      - SETTLEMENT_FAILED
+      - IDLE
+      - NOT_INITIALIZED
+    EncounterDto:
+      type: object
+      description: Active or resumable encounter state
+      required:
+      - encounterId
+      - playerId
+      - optionGenerationId
+      - status
+      - phase
+      - version
+      - turnNumber
+      - threshold
+      - activeMonsterId
+      - flightPenaltyMonsterId
+      - teamMonsters
+      - opponent
+      - immediateResult
+      - startedAt
+      - updatedAt
+      - completedAt
+      properties:
+        encounterId:
+          type: string
+        playerId:
+          type: string
+        optionGenerationId:
+          type: string
+        status:
+          type: string
+        phase:
+          type: string
+        version:
+          type: integer
+          format: int64
+        turnNumber:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        activeMonsterId:
+          type: string
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - 'null'
+        teamMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/BattleMonsterDto'
+        opponent:
+          $ref: '#/components/schemas/OpponentBattleDto'
+        immediateResult:
+          anyOf:
+          - $ref: '#/components/schemas/ImmediateOutcomeDto'
+          - type: 'null'
+        startedAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+        completedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    EncounterHistoryDetailResponse:
+      type: object
+      required:
+      - historyId
+      - encounterId
+      - settlementId
+      - playerId
+      - outcome
+      - completedAt
+      - settledAt
+      - recordedAt
+      - totalTurns
+      - threshold
+      - opponent
+      - team
+      - rewards
+      - consequences
+      properties:
+        historyId:
+          type: string
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        settledAt:
+          $ref: '#/components/schemas/Instant'
+        recordedAt:
+          $ref: '#/components/schemas/Instant'
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        opponent:
+          $ref: '#/components/schemas/OpponentDetailResponse'
+        team:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMemberDetailResponse'
+          maxItems: 3
+          minItems: 1
+        rewards:
+          $ref: '#/components/schemas/RewardSummaryResponse'
+        consequences:
+          $ref: '#/components/schemas/ConsequenceDetailResponse'
+    EncounterHistoryListDto:
+      type: object
+      description: Recent encounter history list
+      required:
+      - entries
+      - totalCount
+      - limit
+      - offset
+      - hasMore
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/EncounterHistorySummaryDto'
+        totalCount:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+          format: int32
+        offset:
+          type: integer
+          format: int32
+        hasMore:
+          type: boolean
+    EncounterHistoryListResponse:
+      type: object
+      required:
+      - entries
+      - totalCount
+      - limit
+      - offset
+      - hasMore
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/EncounterHistorySummaryResponse'
+        totalCount:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+          format: int32
+        offset:
+          type: integer
+          format: int32
+        hasMore:
+          type: boolean
+    EncounterHistorySummaryDto:
+      type: object
+      description: Settled encounter history entry summary
+      required:
+      - historyId
+      - encounterId
+      - settlementId
+      - playerId
+      - outcome
+      - completedAt
+      - settledAt
+      - recordedAt
+      - totalTurns
+      - threshold
+      - opponent
+      - team
+      - rewards
+      - consequences
+      properties:
+        historyId:
+          type: string
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        settledAt:
+          $ref: '#/components/schemas/Instant'
+        recordedAt:
+          $ref: '#/components/schemas/Instant'
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        opponent:
+          $ref: '#/components/schemas/HistoryOpponentSummaryDto'
+        team:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryTeamMemberSummaryDto'
+        rewards:
+          $ref: '#/components/schemas/HistoryRewardSummaryDto'
+        consequences:
+          $ref: '#/components/schemas/HistoryConsequenceSummaryDto'
+    EncounterHistorySummaryResponse:
+      type: object
+      required:
+      - historyId
+      - encounterId
+      - settlementId
+      - playerId
+      - outcome
+      - completedAt
+      - settledAt
+      - recordedAt
+      - totalTurns
+      - threshold
+      - opponent
+      - team
+      - rewards
+      - consequences
+      properties:
+        historyId:
+          type: string
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        settledAt:
+          $ref: '#/components/schemas/Instant'
+        recordedAt:
+          $ref: '#/components/schemas/Instant'
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        opponent:
+          $ref: '#/components/schemas/OpponentSummaryResponse'
+        team:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMemberSummaryResponse'
+          maxItems: 3
+          minItems: 1
+        rewards:
+          $ref: '#/components/schemas/RewardSummaryResponse'
+        consequences:
+          $ref: '#/components/schemas/ConsequenceListSummaryResponse'
+    EncounterOptionsDto:
+      description: Locked encounter opponent preview bound to current team
+      type: object
+      required:
+      - optionGenerationId
+      - playerId
+      - teamVersion
+      - teamHarmonicLevel
+      - options
+      - createdAt
+      - updatedAt
+      properties:
+        optionGenerationId:
+          type: string
+        playerId:
+          type: string
+        teamVersion:
+          type: integer
+          format: int64
+        teamHarmonicLevel:
+          type: integer
+          format: int32
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpponentOptionDto'
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+    EncounterOptionsResponse:
+      type: object
+      required:
+      - optionGenerationId
+      - playerId
+      - teamVersion
+      - teamHarmonicLevel
+      - options
+      - createdAt
+      - updatedAt
+      properties:
+        optionGenerationId:
+          type: string
+        playerId:
+          type: string
+        teamVersion:
+          type: integer
+          format: int64
+        teamHarmonicLevel:
+          type: integer
+          format: int32
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpponentOptionResponse'
+          description: Locked opponent preview (exactly 1 wild opponent)
+          maxItems: 1
+          minItems: 1
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+    EncounterResponse:
+      type: object
+      required:
+      - encounterId
+      - playerId
+      - optionGenerationId
+      - status
+      - phase
+      - version
+      - turnNumber
+      - threshold
+      - activeMonsterId
+      - flightPenaltyMonsterId
+      - teamMonsters
+      - opponent
+      - lastTurnSummary
+      - immediateResult
+      - startedAt
+      - updatedAt
+      - completedAt
+      properties:
+        encounterId:
+          type: string
+        playerId:
+          type: string
+        optionGenerationId:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        phase:
+          type: string
+          enum:
+          - AWAITING_ACTION
+          - AWAITING_FORCED_SWITCH
+          - COMPLETED
+        version:
+          type: integer
+          format: int64
+        turnNumber:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        activeMonsterId:
+          type: string
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - 'null'
+        teamMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/BattleMonsterResponse'
+          description: Ordered active team monsters snapshot (1..3)
+          maxItems: 3
+          minItems: 1
+        opponent:
+          $ref: '#/components/schemas/OpponentBattleResponse'
+        lastTurnSummary:
+          anyOf:
+          - $ref: '#/components/schemas/TurnSummaryResponse'
+          - type: 'null'
+        immediateResult:
+          anyOf:
+          - $ref: '#/components/schemas/ImmediateOutcomeResponse'
+          - type: 'null'
+        startedAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+        completedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    EncounterSettlementConsequencesResponse:
+      type: object
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsterIds
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+          enum:
+          - NONE
+          - ACQUIRED
+          - UPGRADED
+          - DUPLICATE_BONUS_ELIGIBLE
+        acquiredMonster:
+          anyOf:
+          - $ref: '#/components/schemas/SettlementMonsterResponse'
+          - type: 'null'
+        upgradedMonster:
+          anyOf:
+          - $ref: '#/components/schemas/SettlementMonsterResponse'
+          - type: 'null'
+        duplicateSpeciesId:
+          anyOf:
+          - $ref: '#/components/schemas/UUID'
+          - type: 'null'
+        lostMonsterIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: '[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}'
+        lostMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettlementLostMonsterResponse'
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettlementMonsterResponse'
+    EncounterSettlementRewardResponse:
+      type: object
+      required:
+      - baseCoins
+      - duplicateBonusCoins
+      - totalCoins
+      - walletTransactionId
+      properties:
+        baseCoins:
+          type: integer
+          format: int64
+        duplicateBonusCoins:
+          type: integer
+          format: int64
+        totalCoins:
+          type: integer
+          format: int64
+        walletTransactionId:
+          anyOf:
+          - $ref: '#/components/schemas/UUID'
+          - type: 'null'
+    EncounterSettlementStatusResponse:
+      type: object
+      required:
+      - encounterId
+      - settlementId
+      - status
+      - outcome
+      - completedAt
+      - settledAt
+      - rewards
+      - consequences
+      properties:
+        encounterId:
+          $ref: '#/components/schemas/UUID'
+        settlementId:
+          $ref: '#/components/schemas/UUID'
+        status:
+          type: string
+          enum:
+          - PENDING
+          - COLLECTION_APPLIED
+          - COMPLETED
+          - FAILED
+        outcome:
+          type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        settledAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        rewards:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterSettlementRewardResponse'
+          - type: 'null'
+        consequences:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterSettlementConsequencesResponse'
+          - type: 'null'
+    ExecuteActionRequest:
+      type: object
+      required:
+      - commandId
+      - expectedVersion
+      - type
+      properties:
+        commandId:
+          type: string
+          pattern: \S
+          maxLength: 64
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        type:
+          type: string
+          description: Turn action type
+          enum:
+          - ATTACK
+          - SWITCH
+          - FLIGHT
+          pattern: \S
+          maxLength: 32
+        abilityId:
+          type:
+          - string
+          - 'null'
+          maxLength: 64
+        targetOwnedMonsterId:
+          type:
+          - string
+          - 'null'
+          maxLength: 64
+    FriendRequestPreviewDto:
+      type: object
+      description: Pending received friend request preview
+      required:
+      - friendshipId
+      - requesterId
+      - addresseeId
+      - otherPlayer
+      - createdAt
+      properties:
+        friendshipId:
+          type: string
+        requesterId:
+          type: string
+        addresseeId:
+          type: string
+        otherPlayer:
+          $ref: '#/components/schemas/PublicPlayerSummaryDto'
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+    FriendsOverviewDto:
+      type: object
+      description: Friends count and pending requests preview
+      required:
+      - friendsCount
+      - pendingReceivedCount
+      - pendingSentCount
+      - pendingReceivedPreview
+      properties:
+        friendsCount:
+          type: integer
+          format: int32
+        pendingReceivedCount:
+          type: integer
+          format: int32
+        pendingSentCount:
+          type: integer
+          format: int32
+        pendingReceivedPreview:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendRequestPreviewDto'
+    FriendsOverviewResponse:
+      type: object
+      required:
+      - friends
+      - receivedRequests
+      - sentRequests
+      properties:
+        friends:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendshipItemResponse'
+        receivedRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendshipItemResponse'
+        sentRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendshipItemResponse'
+    FriendshipItemResponse:
+      type: object
+      required:
+      - friendshipId
+      - status
+      - requesterId
+      - addresseeId
+      - otherPlayer
+      - createdAt
+      - updatedAt
+      - acceptedAt
+      properties:
+        friendshipId:
+          type: string
+        status:
+          type: string
+          description: Friendship lifecycle state
+          enum:
+          - PENDING
+          - ACCEPTED
+        requesterId:
+          type: string
+        addresseeId:
+          type: string
+        otherPlayer:
+          $ref: '#/components/schemas/PublicPlayerSummaryResponse'
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+        acceptedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    GameBootstrapResponse:
+      description: Aggregated initial game bootstrap response
+      type: object
+      required:
+      - bootstrapState
+      - onboardingRequired
+      - profile
+      - friends
+      - onboarding
+      - economy
+      - collection
+      - team
+      - encounter
+      - warnings
+      - degradedServices
+      properties:
+        bootstrapState:
+          $ref: '#/components/schemas/BootstrapState'
+        onboardingRequired:
+          type: boolean
+        profile:
+          $ref: '#/components/schemas/BootstrapProfileSectionDto'
+        friends:
+          $ref: '#/components/schemas/BootstrapFriendsSectionDto'
+        onboarding:
+          $ref: '#/components/schemas/BootstrapOnboardingSectionDto'
+        economy:
+          $ref: '#/components/schemas/BootstrapEconomySectionDto'
+        collection:
+          $ref: '#/components/schemas/BootstrapCollectionSectionDto'
+        team:
+          $ref: '#/components/schemas/BootstrapTeamSectionDto'
+        encounter:
+          $ref: '#/components/schemas/BootstrapEncounterSectionDto'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScreenWarningDto'
+        degradedServices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DegradedServiceDto'
+    GamePreparationResponse:
+      description: Aggregated pre-battle preparation screen response
+      type: object
+      required:
+      - readiness
+      - economy
+      - collection
+      - team
+      - activeEncounter
+      - encounterPreview
+      - warnings
+      - degradedServices
+      properties:
+        readiness:
+          $ref: '#/components/schemas/PreparationReadiness'
+        economy:
+          $ref: '#/components/schemas/PreparationEconomySectionDto'
+        collection:
+          $ref: '#/components/schemas/PreparationCollectionSectionDto'
+        team:
+          $ref: '#/components/schemas/PreparationTeamSectionDto'
+        activeEncounter:
+          $ref: '#/components/schemas/PreparationActiveEncounterSectionDto'
+        encounterPreview:
+          $ref: '#/components/schemas/PreparationEncounterPreviewSectionDto'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScreenWarningDto'
+        degradedServices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DegradedServiceDto'
+    GrantedStarterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - level
+      - currentHp
+      - maxHp
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          description: Monster element type
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+    HealPurchaseRequest:
+      type: object
+      required:
+      - ownedMonsterId
+      - potionTier
+      properties:
+        ownedMonsterId:
+          type: string
+          description: UUID of the owned monster to heal
+          format: uuid
+        potionTier:
+          type: string
+          description: Potion tier to purchase
+          enum:
+          - BASE
+          - PRO
+          - ULTRA
+    HealPurchaseResponse:
+      type: object
+      required:
+      - operationId
+      - ownedMonsterId
+      - potionTier
+      - coinsSpent
+      - healedAmountHp
+      - currentHp
+      - maxHp
+      - walletBalanceCoins
+      properties:
+        operationId:
+          $ref: '#/components/schemas/UUID'
+        ownedMonsterId:
+          $ref: '#/components/schemas/UUID'
+        potionTier:
+          type: string
+          enum:
+          - BASE
+          - PRO
+          - ULTRA
+        coinsSpent:
+          type: integer
+          format: int64
+        healedAmountHp:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        walletBalanceCoins:
+          type: integer
+          format: int64
+    HistoryConsequenceSummaryDto:
+      type: object
+      description: Settled encounter history consequence summary
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: '#/components/schemas/HistoryMonsterHeadlineDto'
+          - type: 'null'
+        upgradedMonster:
+          anyOf:
+          - $ref: '#/components/schemas/HistoryMonsterHeadlineDto'
+          - type: 'null'
+        duplicateSpeciesId:
+          type:
+          - string
+          - 'null'
+        lostMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryMonsterHeadlineDto'
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryMonsterHeadlineDto'
+    HistoryMonsterHeadlineDto:
+      type: object
+      description: Settled encounter history monster headline
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - previousLevel
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    HistoryOpponentSummaryDto:
+      type: object
+      description: Settled encounter history opponent summary
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - threshold
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+    HistoryRewardSummaryDto:
+      type: object
+      description: Settled encounter history reward summary
+      required:
+      - totalCoins
+      - baseCoins
+      - duplicateBonusCoins
+      - walletTransactionId
+      properties:
+        totalCoins:
+          type: integer
+          format: int64
+        baseCoins:
+          type: integer
+          format: int64
+        duplicateBonusCoins:
+          type: integer
+          format: int64
+        walletTransactionId:
+          type:
+          - string
+          - 'null'
+    HistoryTeamMemberSummaryDto:
+      type: object
+      description: Settled encounter history team member summary
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - initialHp
+      - remainingHp
+      - maxHp
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        initialHp:
+          type: integer
+          format: int32
+        remainingHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+    ImmediateOutcomeDto:
+      type: object
+      description: Immediate battle outcome when encounter finished
+      required:
+      - outcome
+      - completedAt
+      - totalTurns
+      - threshold
+      - flightPenaltyMonsterId
+      - settlementQueued
+      properties:
+        outcome:
+          type: string
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - 'null'
+        settlementQueued:
+          type: boolean
+    ImmediateOutcomeResponse:
+      type: object
+      required:
+      - outcome
+      - completedAt
+      - totalTurns
+      - threshold
+      - flightPenaltyMonsterId
+      - settlementQueued
+      properties:
+        outcome:
+          type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - 'null'
+        settlementQueued:
+          type: boolean
+    InitializationStatusResponse:
+      type: object
+      required:
+      - operationId
+      - playerId
+      - status
+      - initialized
+      - starterSpeciesIds
+      - starterOperationId
+      - grantedStarters
+      - walletOperationId
+      - walletBalanceCoins
+      - attemptCount
+      - failureCode
+      - failureReason
+      - createdAt
+      - updatedAt
+      - completedAt
+      properties:
+        operationId:
+          type:
+          - string
+          - 'null'
+        playerId:
+          type: string
+        status:
+          type: string
+          description: Current initialization workflow state
+          enum:
+          - NOT_STARTED
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
+        initialized:
+          type: boolean
+        starterSpeciesIds:
+          type: array
+          items:
+            type: string
+        starterOperationId:
+          type:
+          - string
+          - 'null'
+        grantedStarters:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrantedStarterResponse'
+        walletOperationId:
+          type:
+          - string
+          - 'null'
+        walletBalanceCoins:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        attemptCount:
+          type: integer
+          format: int32
+        failureCode:
+          type:
+          - string
+          - 'null'
+        failureReason:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        updatedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        completedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    InitializeGameRequest:
+      type: object
+      required:
+      - starterSpeciesIds
+      properties:
+        starterSpeciesIds:
+          type: array
+          items:
+            type: string
+          description: Selected starter species UUID(s) from Monster Catalog.
+          minItems: 1
+        displayName:
+          type:
+          - string
+          - 'null'
+          maxLength: 32
+          minLength: 3
+          description: Optional initial display name (3-32 characters). Applied atomically only when initialization
+            completes.
+        avatarId:
+          type:
+          - string
+          - 'null'
+          description: Optional initial avatar UUID. Applied atomically only when initialization completes.
+          format: uuid
+        timezone:
+          type:
+          - string
+          - 'null'
+          description: Optional IANA timezone preference (defaults to UTC). Applied atomically only when
+            initialization completes.
+    InitializeGameResponse:
+      type: object
+      required:
+      - operationId
+      - status
+      - replayed
+      - profile
+      - starterOperationId
+      - grantedStarters
+      - walletOperationId
+      - walletBalanceCoins
+      - completedAt
+      properties:
+        operationId:
+          type: string
+        status:
+          type: string
+          description: Completed initialization workflow state
+          enum:
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
+        replayed:
+          type: boolean
+        profile:
+          $ref: '#/components/schemas/PlayerProfileResponse'
+        starterOperationId:
+          type: string
+        grantedStarters:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrantedStarterResponse'
+        walletOperationId:
+          type:
+          - string
+          - 'null'
+        walletBalanceCoins:
+          type: integer
+          format: int64
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10 16:15:50+00:00
+    LevelUpgradePurchaseRequest:
+      type: object
+      required:
+      - ownedMonsterId
+      properties:
+        ownedMonsterId:
+          type: string
+          description: UUID of the owned monster to upgrade
+          format: uuid
+        expectedSuccessfulUpgradeCount:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+          description: Expected current count of prior paid upgrades quoted to the player
+    LevelUpgradePurchaseResponse:
+      type: object
+      required:
+      - operationId
+      - ownedMonsterId
+      - coinsSpent
+      - newLevel
+      - successfulUpgradeCount
+      - walletBalanceCoins
+      properties:
+        operationId:
+          $ref: '#/components/schemas/UUID'
+        ownedMonsterId:
+          $ref: '#/components/schemas/UUID'
+        coinsSpent:
+          type: integer
+          format: int64
+        newLevel:
+          type: integer
+          format: int32
+        successfulUpgradeCount:
+          type: integer
+          format: int32
+        walletBalanceCoins:
+          type: integer
+          format: int64
+    LevelUpgradeQuoteResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - currentLevel
+      - priceCoins
+      - successfulUpgradeCount
+      - pricingRuleVersion
+      properties:
+        ownedMonsterId:
+          $ref: '#/components/schemas/UUID'
+        currentLevel:
+          type: integer
+          format: int32
+        priceCoins:
+          type: integer
+          format: int64
+        successfulUpgradeCount:
+          type: integer
+          format: int32
+        pricingRuleVersion:
+          type: string
+    LocalDate:
+      type: string
+      format: date
+      examples:
+      - 2022-03-10
+    LostMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+    MonsterAbilityDto:
+      type: object
+      description: Monster ability view
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    MonsterAbilityResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    MonsterHeadlineResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    OnboardingNextStep:
+      type: string
+      enum:
+      - SELECT_STARTER
+      - WAIT_FOR_COMPLETION
+      - RETRY_INITIALIZATION
+      - NONE
+    OpponentBattleDto:
+      type: object
+      description: Active encounter opponent snapshot
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterAbilityDto'
+    OpponentBattleResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbilitySnapshotResponse'
+    OpponentDetailResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbilitySnapshotResponse'
+    OpponentOptionDto:
+      type: object
+      description: Locked opponent preview option
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterAbilityDto'
+    OpponentOptionResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbilitySnapshotResponse'
+    OpponentSummaryResponse:
+      type: object
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - threshold
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+    OwnedMonsterResponse:
+      type: object
+      required:
+      - id
+      - playerId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      - inTeam
+      - teamSlotPosition
+      - abilities
+      - acquiredAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        playerId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+          - AVAILABLE
+          - KNOCKED_DOWN
+        inTeam:
+          type: boolean
+        teamSlotPosition:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterAbilityResponse'
+        acquiredAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+    OwnedMonsterSummaryDto:
+      type: object
+      description: Owned monster enriched with next upgrade quote
+      required:
+      - id
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      - inTeam
+      - teamSlotPosition
+      - abilities
+      - acquiredAt
+      - updatedAt
+      - nextUpgradeQuote
+      properties:
+        id:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+        inTeam:
+          type: boolean
+        teamSlotPosition:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterAbilityDto'
+        acquiredAt:
+          $ref: '#/components/schemas/Instant'
+        updatedAt:
+          $ref: '#/components/schemas/Instant'
+        nextUpgradeQuote:
+          anyOf:
+          - $ref: '#/components/schemas/UpgradeQuoteDto'
+          - type: 'null'
+    PlayerProfileDto:
+      type: object
+      description: Player profile view
+      required:
+      - playerId
+      - username
+      - displayName
+      - avatar
+      - timezone
+      - initialized
+      - initializationStatus
+      - initializedAt
+      - version
+      - createdAt
+      - updatedAt
+      properties:
+        playerId:
+          type: string
+        username:
+          type:
+          - string
+          - 'null'
+        displayName:
+          type:
+          - string
+          - 'null'
+        avatar:
+          anyOf:
+          - $ref: '#/components/schemas/AvatarDto'
+          - type: 'null'
+        timezone:
+          type: string
+        initialized:
+          type: boolean
+        initializationStatus:
+          type: string
+        initializedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        updatedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    PlayerProfileResponse:
+      type: object
+      required:
+      - playerId
+      - username
+      - displayName
+      - avatar
+      - timezone
+      - initialized
+      - initializationStatus
+      - initializedAt
+      - version
+      - createdAt
+      - updatedAt
+      properties:
+        playerId:
+          type: string
+        username:
+          type:
+          - string
+          - 'null'
+        displayName:
+          type:
+          - string
+          - 'null'
+        avatar:
+          anyOf:
+          - $ref: '#/components/schemas/AvatarOptionResponse'
+          - type: 'null'
+        timezone:
+          type: string
+        initialized:
+          type: boolean
+        initializationStatus:
+          type: string
+          description: Current initialization workflow state
+          enum:
+          - NOT_STARTED
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
+        initializedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        updatedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    PlayerSearchItemResponse:
+      type: object
+      required:
+      - player
+      - relationshipStatus
+      - friendshipId
+      properties:
+        player:
+          $ref: '#/components/schemas/PublicPlayerSummaryResponse'
+        relationshipStatus:
+          type: string
+          description: Relationship state with the authenticated caller
+          enum:
+          - NONE
+          - PENDING_SENT
+          - PENDING_RECEIVED
+          - FRIENDS
+        friendshipId:
+          type:
+          - string
+          - 'null'
+    PlayerSearchResponse:
+      type: object
+      required:
+      - query
+      - players
+      - totalCount
+      properties:
+        query:
+          type: string
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayerSearchItemResponse'
+        totalCount:
+          type: integer
+          format: int64
+    PotionOptionDto:
+      type: object
+      description: Configured healing potion tier option
+      required:
+      - tier
+      - priceCoins
+      - healAmountHp
+      properties:
+        tier:
+          type: string
+        priceCoins:
+          type: integer
+          format: int64
+        healAmountHp:
+          type: integer
+          format: int32
+    PotionOptionResponse:
+      type: object
+      required:
+      - tier
+      - priceCoins
+      - healAmountHp
+      properties:
+        tier:
+          type: string
+          enum:
+          - BASE
+          - PRO
+          - ULTRA
+        priceCoins:
+          type: integer
+          format: int64
+        healAmountHp:
+          type: integer
+          format: int32
+    PreparationActiveEncounterSectionDto:
+      type: object
+      description: Active encounter check result
+      required:
+      - active
+      - encounter
+      properties:
+        active:
+          type: boolean
+        encounter:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterDto'
+          - type: 'null'
+    PreparationCollectionSectionDto:
+      type: object
+      description: Collection monsters prepared for healing, upgrading, and team selection
+      required:
+      - upgradeQuotesStatus
+      - totalCount
+      - availableCount
+      - knockedDownCount
+      - monsters
+      properties:
+        upgradeQuotesStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        totalCount:
+          type: integer
+          format: int32
+        availableCount:
+          type: integer
+          format: int32
+        knockedDownCount:
+          type: integer
+          format: int32
+        monsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreparationMonsterDto'
+    PreparationEconomySectionDto:
+      type: object
+      description: Economy coins and potion catalog for preparation
+      required:
+      - coins
+      - potionsStatus
+      - potions
+      properties:
+        coins:
+          type: integer
+          format: int64
+        potionsStatus:
+          $ref: '#/components/schemas/SectionStatus'
+        potions:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/PotionOptionDto'
+    PreparationEncounterPreviewSectionDto:
+      type: object
+      description: Locked opponent preview or explicit blocked/unavailable state
+      required:
+      - status
+      - blockedCode
+      - blockedDetail
+      - data
+      properties:
+        status:
+          $ref: '#/components/schemas/PreviewAvailabilityStatus'
+        blockedCode:
+          type:
+          - string
+          - 'null'
+        blockedDetail:
+          type:
+          - string
+          - 'null'
+        data:
+          anyOf:
+          - $ref: '#/components/schemas/EncounterOptionsDto'
+          - type: 'null'
+    PreparationMonsterDto:
+      type: object
+      description: Owned monster with preparation heal eligibility, applicable potions, and upgrade quote
+      required:
+      - monster
+      - healEligible
+      - applicablePotions
+      properties:
+        monster:
+          $ref: '#/components/schemas/OwnedMonsterSummaryDto'
+        healEligible:
+          type: boolean
+        applicablePotions:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/ApplicablePotionDto'
+    PreparationReadiness:
+      type: string
+      enum:
+      - READY_FOR_ENCOUNTER
+      - TEAM_INVALID
+      - ACTIVE_ENCOUNTER_IN_PROGRESS
+      - PREVIEW_UNAVAILABLE
+    PreparationTeamSectionDto:
+      type: object
+      description: Current active team and validity
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: '#/components/schemas/SectionStatus'
+        data:
+          $ref: '#/components/schemas/TeamDto'
+    PreviewAvailabilityStatus:
+      type: string
+      enum:
+      - AVAILABLE
+      - BLOCKED_INVALID_TEAM
+      - BLOCKED_ACTIVE_ENCOUNTER
+      - BLOCKED_CONFLICT
+      - UNAVAILABLE
+    ProblemDetails:
+      description: RFC 9457 Problem Details error response
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+          description: Stable problem-type URI
+        title:
+          type: string
+          description: Short human-readable summary of the problem
+        status:
+          type: integer
+          format: int32
+          description: HTTP status code
+        detail:
+          type: string
+          description: Human-readable explanation specific to this occurrence
+        instance:
+          type: string
+          description: Request path identifying this error occurrence
+        code:
+          type: string
+          description: Stable machine-readable UPPER_SNAKE_CASE error code
+        correlationId:
+          type: string
+          description: Request correlation ID
+        fieldErrors:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: string
+          description: Optional map of field-level validation errors
+    PublicPlayerSummaryDto:
+      type: object
+      description: Public summary of another player
+      required:
+      - playerId
+      - username
+      - displayName
+      - avatar
+      properties:
+        playerId:
+          type: string
+        username:
+          type:
+          - string
+          - 'null'
+        displayName:
+          type:
+          - string
+          - 'null'
+        avatar:
+          anyOf:
+          - $ref: '#/components/schemas/AvatarDto'
+          - type: 'null'
+    PublicPlayerSummaryResponse:
+      type: object
+      required:
+      - playerId
+      - username
+      - displayName
+      - avatar
+      properties:
+        playerId:
+          type: string
+        username:
+          type:
+          - string
+          - 'null'
+        displayName:
+          type:
+          - string
+          - 'null'
+        avatar:
+          anyOf:
+          - $ref: '#/components/schemas/AvatarOptionResponse'
+          - type: 'null'
+    RecordedActionItemResponse:
+      type: object
+      required:
+      - sequenceNumber
+      - commandId
+      - actionType
+      - abilityId
+      - targetOwnedMonsterId
+      - turnSummary
+      - createdAt
+      properties:
+        sequenceNumber:
+          type: integer
+          format: int32
+        commandId:
+          type: string
+        actionType:
+          type: string
+          enum:
+          - ATTACK
+          - SWITCH
+          - FLIGHT
+        abilityId:
+          type:
+          - string
+          - 'null'
+        targetOwnedMonsterId:
+          type:
+          - string
+          - 'null'
+        turnSummary:
+          $ref: '#/components/schemas/TurnSummaryResponse'
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+    RewardSummaryResponse:
+      type: object
+      required:
+      - totalCoins
+      - baseCoins
+      - duplicateBonusCoins
+      - walletTransactionId
+      properties:
+        totalCoins:
+          type: integer
+          format: int64
+        baseCoins:
+          type: integer
+          format: int64
+        duplicateBonusCoins:
+          type: integer
+          format: int64
+        walletTransactionId:
+          type:
+          - string
+          - 'null'
+    RosterResponse:
+      type: object
+      required:
+      - monsters
+      - totalCount
+      - availableCount
+      - knockedDownCount
+      properties:
+        monsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnedMonsterResponse'
+        totalCount:
+          type: integer
+          format: int32
+        availableCount:
+          type: integer
+          format: int32
+        knockedDownCount:
+          type: integer
+          format: int32
+    SaveTeamRequest:
+      type: object
+      required:
+      - monsterIds
+      properties:
+        monsterIds:
+          type: array
+          items:
+            type: string
+          description: Ordered list of 1..3 owned monster UUIDs forming the active team.
+          maxItems: 3
+          minItems: 1
+        expectedVersion:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    ScreenWarningDto:
+      type: object
+      description: Non-fatal screen warning
+      required:
+      - code
+      - section
+      - message
+      properties:
+        code:
+          type: string
+        section:
+          type: string
+        message:
+          type: string
+    SectionStatus:
+      type: string
+      enum:
+      - AVAILABLE
+      - PARTIAL
+      - UNAVAILABLE
+      - NOT_INITIALIZED
+      - SKIPPED
+    SendFriendRequestDto:
+      type: object
+      required:
+      - targetPlayerId
+      properties:
+        targetPlayerId:
+          type: string
+          description: Target player UUID to invite as a friend.
+          format: uuid
+    SettledMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+          - AVAILABLE
+          - KNOCKED_DOWN
+    SettlementConsequencesDto:
+      type: object
+      description: Settlement collection consequences
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsterIds
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: '#/components/schemas/SettlementMonsterDto'
+          - type: 'null'
+        upgradedMonster:
+          anyOf:
+          - $ref: '#/components/schemas/SettlementMonsterDto'
+          - type: 'null'
+        duplicateSpeciesId:
+          type:
+          - string
+          - 'null'
+        lostMonsterIds:
+          type: array
+          items:
+            type: string
+        lostMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettlementLostMonsterDto'
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettlementMonsterDto'
+    SettlementLostMonsterDto:
+      type: object
+      description: Permanently lost monster summary
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+    SettlementLostMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          $ref: '#/components/schemas/UUID'
+        speciesId:
+          $ref: '#/components/schemas/UUID'
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+    SettlementMonsterDto:
+      type: object
+      description: Settlement monster consequence snapshot
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - previousLevel
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+    SettlementMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      properties:
+        ownedMonsterId:
+          $ref: '#/components/schemas/UUID'
+        speciesId:
+          $ref: '#/components/schemas/UUID'
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+          - AVAILABLE
+          - KNOCKED_DOWN
+    SettlementRewardDto:
+      type: object
+      description: Settlement coin rewards
+      required:
+      - baseCoins
+      - duplicateBonusCoins
+      - totalCoins
+      - walletTransactionId
+      properties:
+        baseCoins:
+          type: integer
+          format: int64
+        duplicateBonusCoins:
+          type: integer
+          format: int64
+        totalCoins:
+          type: integer
+          format: int64
+        walletTransactionId:
+          type:
+          - string
+          - 'null'
+    SettlementStatusDto:
+      type: object
+      description: Authoritative encounter settlement status
+      required:
+      - encounterId
+      - settlementId
+      - status
+      - outcome
+      - completedAt
+      - settledAt
+      - rewards
+      - consequences
+      properties:
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        status:
+          type: string
+        outcome:
+          type: string
+        completedAt:
+          $ref: '#/components/schemas/Instant'
+        settledAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+        rewards:
+          anyOf:
+          - $ref: '#/components/schemas/SettlementRewardDto'
+          - type: 'null'
+        consequences:
+          anyOf:
+          - $ref: '#/components/schemas/SettlementConsequencesDto'
+          - type: 'null'
+    SpeciesCatalogResponse:
+      type: object
+      required:
+      - species
+      properties:
+        species:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpeciesResponse'
+    SpeciesResponse:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - type
+      - description
+      - imageUrl
+      - baseStats
+      - abilities
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        description:
+          type: string
+        imageUrl:
+          type: string
+        baseStats:
+          $ref: '#/components/schemas/SpeciesStatsResponse'
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbilityResponse'
+    SpeciesStatsDto:
+      type: object
+      description: Species base stats
+      required:
+      - hp
+      - attack
+      - speed
+      properties:
+        hp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+    SpeciesStatsResponse:
+      type: object
+      required:
+      - hp
+      - attack
+      - speed
+      properties:
+        hp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+    StartEncounterRequest:
+      type: object
+      required:
+      - optionGenerationId
+      properties:
+        optionGenerationId:
+          type: string
+          pattern: \S
+          maxLength: 64
+        selectedSpeciesId:
+          type:
+          - string
+          - 'null'
+          maxLength: 64
+    StarterSpeciesDto:
+      type: object
+      description: Starter species option from Monster Catalog
+      required:
+      - id
+      - code
+      - name
+      - type
+      - description
+      - imageUrl
+      - baseStats
+      - abilities
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        baseStats:
+          $ref: '#/components/schemas/SpeciesStatsDto'
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonsterAbilityDto'
+    TeamDto:
+      type: object
+      description: Current active team configuration and validity
+      required:
+      - teamId
+      - playerId
+      - version
+      - valid
+      - validationErrors
+      - slots
+      - updatedAt
+      properties:
+        teamId:
+          type:
+          - string
+          - 'null'
+        playerId:
+          type: string
+        version:
+          type: integer
+          format: int64
+        valid:
+          type: boolean
+        validationErrors:
+          type: array
+          items:
+            type: string
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamSlotDto'
+        updatedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    TeamMemberDetailResponse:
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - initialHp
+      - remainingHp
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        initialHp:
+          type: integer
+          format: int32
+        remainingHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbilitySnapshotResponse'
+    TeamMemberSummaryResponse:
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - initialHp
+      - remainingHp
+      - maxHp
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        initialHp:
+          type: integer
+          format: int32
+        remainingHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+    TeamResponse:
+      type: object
+      required:
+      - teamId
+      - playerId
+      - version
+      - valid
+      - validationErrors
+      - slots
+      - updatedAt
+      properties:
+        teamId:
+          type:
+          - string
+          - 'null'
+        playerId:
+          type: string
+        version:
+          type: integer
+          format: int64
+        valid:
+          type: boolean
+        validationErrors:
+          type: array
+          items:
+            type: string
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamSlotResponse'
+          description: Ordered active team slots (up to 3)
+          maxItems: 3
+        updatedAt:
+          anyOf:
+          - $ref: '#/components/schemas/Instant'
+          - type: 'null'
+    TeamSlotDto:
+      type: object
+      description: Active team slot
+      required:
+      - slotPosition
+      - monster
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        monster:
+          $ref: '#/components/schemas/OwnedMonsterSummaryDto'
+    TeamSlotResponse:
+      type: object
+      required:
+      - slotPosition
+      - monster
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        monster:
+          $ref: '#/components/schemas/OwnedMonsterResponse'
+    TurnStepEventResponse:
+      type: object
+      required:
+      - stepType
+      properties:
+        stepType:
+          type: string
+          enum:
+          - MONSTER_SWITCHED
+          - ATTACK_EXECUTED
+          - FLIGHT_RESOLVED
+        previousMonsterId:
+          type:
+          - string
+          - 'null'
+        newActiveMonsterId:
+          type:
+          - string
+          - 'null'
+        forced:
+          type:
+          - boolean
+          - 'null'
+        actor:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PLAYER
+          - OPPONENT
+        attackerMonsterId:
+          type:
+          - string
+          - 'null'
+        attackerSpeciesId:
+          type:
+          - string
+          - 'null'
+        abilityId:
+          type:
+          - string
+          - 'null'
+        abilityName:
+          type:
+          - string
+          - 'null'
+        abilityType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        hit:
+          type:
+          - boolean
+          - 'null'
+        damageDealt:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        effectivenessMultiplier:
+          type:
+          - number
+          - 'null'
+          format: double
+        stabApplied:
+          type:
+          - boolean
+          - 'null'
+        defenderRemainingHp:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        defenderKnockedOut:
+          type:
+          - boolean
+          - 'null'
+        penaltyTriggered:
+          type:
+          - boolean
+          - 'null'
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - 'null'
+    TurnSummaryResponse:
+      type: object
+      required:
+      - sequenceNumber
+      - turnNumber
+      - actionType
+      - events
+      - resultingStatus
+      - resultingPhase
+      properties:
+        sequenceNumber:
+          type: integer
+          format: int32
+        turnNumber:
+          type: integer
+          format: int32
+        actionType:
+          type: string
+          enum:
+          - ATTACK
+          - SWITCH
+          - FLIGHT
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/TurnStepEventResponse'
+        resultingStatus:
+          type: string
+          enum:
+          - ACTIVE
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        resultingPhase:
+          type: string
+          enum:
+          - AWAITING_ACTION
+          - AWAITING_FORCED_SWITCH
+          - COMPLETED
+    TypeEffectivenessEntryResponse:
+      type: object
+      required:
+      - attackingType
+      - defendingType
+      - multiplier
+      properties:
+        attackingType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        defendingType:
+          type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        multiplier:
+          type: number
+          format: double
+    TypeEffectivenessResponse:
+      type: object
+      required:
+      - types
+      - entries
+      properties:
+        types:
+          type: array
+          items:
+            type: string
+          description: All canonical elemental types
+          maxItems: 7
+          minItems: 7
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TypeEffectivenessEntryResponse'
+    UUID:
+      type: string
+      format: uuid
+      pattern: '[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}'
+    UpdateMyProfileRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+          maxLength: 32
+          minLength: 3
+          description: Updated player display name (3-32 characters). Omit to leave unchanged; explicit
+            null is rejected with 400.
+        avatarId:
+          type:
+          - string
+          - 'null'
+          description: Selected avatar UUID. Omit to leave unchanged; explicit null clears the avatar.
+          format: uuid
+        timezone:
+          type: string
+          description: Valid IANA timezone identifier (e.g. UTC, Europe/Rome). Omit to leave unchanged;
+            explicit null is rejected with 400.
+        expectedVersion:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: Optional optimistic concurrency version obtained from GET /api/v1/players/me.
+    UpgradeQuoteDto:
+      type: object
+      description: Next paid level-up quote for an owned monster
+      required:
+      - eligible
+      - priceCoins
+      - successfulUpgradeCount
+      - pricingRuleVersion
+      - affordable
+      - ineligibilityReason
+      properties:
+        eligible:
+          type: boolean
+        priceCoins:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        successfulUpgradeCount:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        pricingRuleVersion:
+          type:
+          - string
+          - 'null'
+        affordable:
+          type:
+          - boolean
+          - 'null'
+        ineligibilityReason:
+          type:
+          - string
+          - 'null'
+    WalletResponse:
+      type: object
+      required:
+      - balanceCoins
+      properties:
+        balanceCoins:
+          type: integer
+          format: int64
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak-issued RS256 JWT access token with audience monster-tamer-api and scopes game:read
+        / game:write.

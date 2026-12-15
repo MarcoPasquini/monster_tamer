@@ -59,7 +59,7 @@ class FriendsResource(
     @GET
     @Operation(
         summary = "List friends and pending friend requests",
-        description = "Returns the authenticated player's active friends, received pending requests, and sent pending requests separately, excluding unrelated relationships (US-28 Case 5).",
+        description = "Returns the authenticated player's active friends, received pending requests, and sent pending requests separately, excluding unrelated relationships (US-34 Cases 1 & 3).",
     )
     @APIResponses(
         value = [
@@ -91,7 +91,7 @@ class FriendsResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Send a friend request",
-        description = "Creates a pending friend request from the authenticated player to an initialized player (initialized=true) (US-28 Cases 2 & 7). Uninitialized or unknown target players return 404 PLAYER_NOT_FOUND.",
+        description = "Creates a pending friend request from the authenticated player to an initialized player (initialized=true) (US-33 Cases 2 & 3). Uninitialized or unknown target players return 404 PLAYER_NOT_FOUND.",
     )
     @APIResponses(
         value = [
@@ -147,7 +147,7 @@ class FriendsResource(
     @Path("/requests/{friendshipId}")
     @Operation(
         summary = "Inspect a friend request or friendship",
-        description = "Returns details only if the authenticated player is one of the two participants; rejects unrelated callers with 403 OWNERSHIP_VIOLATION (US-28 Case 8).",
+        description = "Returns details only if the authenticated player is one of the two participants; rejects unrelated callers with 403 OWNERSHIP_VIOLATION (US-33 Case 6, US-34 Case 3).",
     )
     @APIResponses(
         value = [
@@ -190,7 +190,7 @@ class FriendsResource(
     @Path("/requests/{friendshipId}/accept")
     @Operation(
         summary = "Accept a received friend request",
-        description = "Idempotently transitions a PENDING friend request to ACCEPTED using friendshipId as natural operation key. Only the addressee may accept; repeating the call as the addressee after acceptance returns 200 OK with the existing accepted friendship (US-28 Cases 3 & 8).",
+        description = "Idempotently transitions a PENDING friend request to ACCEPTED using friendshipId as natural operation key. Only the addressee may accept; repeating the call as the addressee after acceptance returns 200 OK with the existing accepted friendship (US-33 Cases 4 & 6).",
     )
     @APIResponses(
         value = [
@@ -235,7 +235,7 @@ class FriendsResource(
     @ResponseStatus(204)
     @Operation(
         summary = "Decline a received friend request",
-        description = "Deletes a PENDING friend request without creating a friendship, allowing future requests. Only the addressee may decline (US-28 Cases 4 & 8).",
+        description = "Deletes a PENDING friend request without creating a friendship, allowing future requests. Only the addressee may decline (US-33 Cases 5 & 6).",
     )
     @APIResponses(
         value = [
@@ -278,7 +278,7 @@ class FriendsResource(
     @ResponseStatus(204)
     @Operation(
         summary = "Cancel a sent friend request",
-        description = "Deletes a PENDING friend request sent by the authenticated player, allowing future requests. Only the sender may cancel (US-28 Cases 4 & 8).",
+        description = "Deletes a PENDING friend request sent by the authenticated player, allowing future requests. Only the sender may cancel (US-33 Cases 5 & 6).",
     )
     @APIResponses(
         value = [
@@ -321,7 +321,7 @@ class FriendsResource(
     @ResponseStatus(204)
     @Operation(
         summary = "Remove an active friend",
-        description = "Deletes an ACCEPTED friendship between the authenticated player and friendPlayerId for both players (US-28 Case 6).",
+        description = "Deletes an ACCEPTED friendship between the authenticated player and friendPlayerId for both players (US-34 Cases 2 & 3).",
     )
     @APIResponses(
         value = [

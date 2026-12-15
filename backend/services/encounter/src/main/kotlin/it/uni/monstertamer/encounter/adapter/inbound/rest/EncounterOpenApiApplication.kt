@@ -14,11 +14,12 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server
 @OpenAPIDefinition(
     info = Info(
         title = "encounter-service API",
-        version = "1.0.0-SNAPSHOT",
+        version = "1.0.0",
         description = "Authoritative locked opponent previews, server-side 1v1 combat state machine, forced switches, flight consequences, and transactional settlement outbox service.",
     ),
     servers = [
         Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+        Server(url = "https://encounter:8443", description = "Direct internal HTTPS service URL (Docker Compose backend network)"),
     ],
     security = [SecurityRequirement(name = "bearerAuth")],
     components = Components(

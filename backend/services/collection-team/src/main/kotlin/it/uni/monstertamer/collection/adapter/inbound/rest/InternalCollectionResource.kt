@@ -112,7 +112,7 @@ class InternalCollectionResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for starter initialization",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         @Valid request: GrantStartersRequest,
@@ -239,7 +239,7 @@ class InternalCollectionResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for heal purchase",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         @Valid request: ApplyHealPurchaseRequest,
@@ -307,7 +307,7 @@ class InternalCollectionResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for level-upgrade purchase",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         @Valid request: ApplyLevelUpgradeRequest,

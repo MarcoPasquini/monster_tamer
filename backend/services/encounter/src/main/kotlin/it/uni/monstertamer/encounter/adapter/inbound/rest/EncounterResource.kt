@@ -182,7 +182,7 @@ class EncounterResource(
             name = "Idempotency-Key",
             description = "Required idempotency key preventing duplicate encounter starts",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         @Valid request: StartEncounterRequest?,

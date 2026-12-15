@@ -11,19 +11,13 @@ components:
       - teamMonsters
       properties:
         playerId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         encounterId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         outcome:
-          type:
-          - string
-          - "null"
+          type: string
           description: Authoritative encounter outcome
           enum:
           - VICTORY
@@ -31,9 +25,7 @@ components:
           - FLIGHT
           pattern: \S
         teamMonsters:
-          type:
-          - array
-          - "null"
+          type: array
           items:
             $ref: "#/components/schemas/BattleMonsterOutcomeDto"
           description: Post-battle HP state of the 1..3 active team monsters
@@ -61,19 +53,13 @@ components:
       - healAmount
       properties:
         playerId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         ownedMonsterId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         healAmount:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int32
           minimum: 1
     ApplyLevelUpgradeRequest:
@@ -83,14 +69,10 @@ components:
       - ownedMonsterId
       properties:
         playerId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         ownedMonsterId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         expectedCurrentLevel:
           type:
@@ -104,14 +86,10 @@ components:
       - remainingHp
       properties:
         ownedMonsterId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         remainingHp:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int32
           minimum: 0
     DefeatedOpponentDto:
@@ -121,14 +99,10 @@ components:
       - level
       properties:
         speciesId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         level:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int32
           minimum: 1
     EncounterConsequencesResponse:
@@ -196,14 +170,10 @@ components:
       - speciesIds
       properties:
         playerId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         speciesIds:
-          type:
-          - array
-          - "null"
+          type: array
           items:
             type: string
           description: Starter species UUID(s) to grant.
@@ -350,19 +320,13 @@ components:
       - operationType
       properties:
         playerId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         ownedMonsterId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         operationType:
-          type:
-          - string
-          - "null"
+          type: string
           description: Purchase operation type
           enum:
           - HEAL
@@ -502,9 +466,7 @@ components:
       - monsterIds
       properties:
         monsterIds:
-          type:
-          - array
-          - "null"
+          type: array
           items:
             type: string
           description: Ordered list of 1..3 owned monster UUIDs forming the active
@@ -654,9 +616,7 @@ components:
       - playerId
       properties:
         playerId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: \S
         expectedVersion:
           type:
@@ -678,10 +638,12 @@ info:
   description: "Manages player-owned monster instances, active teams, knockdown/healing\
     \ state, and internal collection workflows."
   title: collection-team-service API
-  version: 1.0.0-SNAPSHOT
+  version: 1.0.0
 servers:
 - url: https://localhost:8443
   description: Traefik HTTPS API Gateway
+- url: https://collection-team:8443
+  description: Direct internal HTTPS service URL (Docker Compose backend network)
 security:
 - bearerAuth: []
 tags:
@@ -987,9 +949,7 @@ paths:
         name: Idempotency-Key
         required: true
         schema:
-          type:
-          - string
-          - "null"
+          type: string
         in: header
       requestBody:
         content:
@@ -1128,9 +1088,7 @@ paths:
         name: Idempotency-Key
         required: true
         schema:
-          type:
-          - string
-          - "null"
+          type: string
         in: header
       requestBody:
         content:
@@ -1203,9 +1161,7 @@ paths:
         name: Idempotency-Key
         required: true
         schema:
-          type:
-          - string
-          - "null"
+          type: string
         in: header
       requestBody:
         content:
@@ -1299,7 +1255,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
-          description: Optimistic team version mismatch (TEAM_VERSION_CONFLICT) or previous encounter consequences still pending (ENCOUNTER_SETTLEMENT_PENDING)
+          description: Optimistic team version mismatch (TEAM_VERSION_CONFLICT) or
+            previous encounter consequences still pending (ENCOUNTER_SETTLEMENT_PENDING)
           content:
             application/problem+json:
               schema:

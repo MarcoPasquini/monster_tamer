@@ -10,6 +10,12 @@ data class WalletResponse(
 )
 
 data class InitializeWalletRequest(
+    @field:Schema(
+        description = "Player UUID whose wallet should be initialized",
+        format = "uuid",
+        required = true,
+        nullable = false,
+    )
     val playerId: String? = null,
 )
 
@@ -41,9 +47,9 @@ data class ClaimDailyBonusResponse(
 )
 
 data class HealPurchaseRequest(
-    @field:Schema(description = "UUID of the owned monster to heal", format = "uuid", required = true)
+    @field:Schema(description = "UUID of the owned monster to heal", format = "uuid", required = true, nullable = false)
     val ownedMonsterId: String? = null,
-    @field:Schema(description = "Potion tier to purchase", required = true, enumeration = ["BASE", "PRO", "ULTRA"])
+    @field:Schema(description = "Potion tier to purchase", required = true, nullable = false, enumeration = ["BASE", "PRO", "ULTRA"])
     val potionTier: String? = null,
 )
 
@@ -67,7 +73,7 @@ data class HealPurchaseResponse(
 )
 
 data class LevelUpgradePurchaseRequest(
-    @field:Schema(description = "UUID of the owned monster to upgrade", format = "uuid", required = true)
+    @field:Schema(description = "UUID of the owned monster to upgrade", format = "uuid", required = true, nullable = false)
     val ownedMonsterId: String? = null,
     @field:Schema(description = "Expected current count of prior paid upgrades quoted to the player", minimum = "0")
     val expectedSuccessfulUpgradeCount: Int? = null,
