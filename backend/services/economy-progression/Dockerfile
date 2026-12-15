@@ -17,6 +17,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/s
 
 FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
 USER root
+RUN microdnf update -y && microdnf clean all
 COPY --from=build --chown=185:root /workspace/backend/services/economy-progression/target/quarkus-app/lib/ /deployments/lib/
 COPY --from=build --chown=185:root /workspace/backend/services/economy-progression/target/quarkus-app/*.jar /deployments/
 COPY --from=build --chown=185:root /workspace/backend/services/economy-progression/target/quarkus-app/app/ /deployments/app/

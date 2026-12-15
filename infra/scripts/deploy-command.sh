@@ -17,7 +17,8 @@ case "$action" in
     upload)
         [[ -z "${revision:-}" && -z "${registry_actor:-}" ]] || fail "upload takes no arguments"
         staging="$(mktemp -d "$HOME/.local/state/monster-tamer-upload.XXXXXX")"
-        trap 'rm -rf "$staging"' EXIT
+        next_command="$HOME/bin/monster-tamer-deploy.next"
+        trap 'rm -rf "$staging" "$next_command"' EXIT
         archive="$staging/bundle.tar.gz"
         cat > "$archive"
         while IFS= read -r path; do
@@ -31,6 +32,8 @@ case "$action" in
         mkdir -p "$DEPLOY_ROOT"
         rsync -a --delete "$staging/infra/" "$DEPLOY_ROOT/infra/"
         install -m 0644 "$staging/compose.yaml" "$DEPLOY_ROOT/compose.yaml"
+        install -m 0755 "$staging/infra/scripts/deploy-command.sh" "$next_command"
+        mv "$next_command" "$HOME/bin/monster-tamer-deploy"
         ;;
     deploy)
         [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "invalid revision"
