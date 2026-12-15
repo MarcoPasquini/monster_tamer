@@ -209,7 +209,7 @@ Start with one Maven module per deployable and enforce package rules through the
 The services are:
 
 1. **Keycloak:** hosted registration/login, OIDC tokens, MFA and social brokering.
-2. **Player Profile:** profile, avatars, initialization and US-28 friend management.
+2. **Player Profile:** profile, avatars, initialization and US-33/US-34 friend management.
 3. **Monster Catalog:** species and ability reference data.
 4. **Collection & Team:** owned monsters, roster rules and active team.
 5. **Encounter:** opponent generation, battle state machine and persisted actions.
@@ -304,7 +304,7 @@ An action command contains:
 
 Encounter validates the command, version, ownership and state, then persists the action and new state atomically. Repeating a `commandId` returns the already recorded result rather than executing the action again. A stale version returns `409` and causes the client to refetch.
 
-WebSockets are not required for the initial single-player, turn-based game. REST commands and queries are sufficient for battle actions and reconnection. A push channel can be introduced later if friend challenges or other real-time features are added.
+WebSockets are not required for the initial single-player, turn-based game. REST commands and queries are sufficient for battle actions and reconnection. A push channel can be introduced later if real-time interactive features are added.
 
 ### Idempotency
 

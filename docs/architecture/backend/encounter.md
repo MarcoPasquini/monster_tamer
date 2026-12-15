@@ -92,15 +92,15 @@ Dependencies strictly point inward:
 
 ## Domain Rules & Policies
 
-### 1. Anti-Reroll Opponent Preview & Level Scaling (`US-17`, `US-18`)
+### 1. Anti-Reroll Opponent Preview & Level Scaling (`US-20`, `US-21`)
 
 - **Harmonic-mean level (`OpponentLevelPolicy`)**: Given active team levels $L_1, \dots, L_k$ ($k \in \{1, 2, 3\}$):
   $$H = \text{round\_half\_up}\left(\frac{k}{\sum_{i=1}^{k} \frac{1}{L_i}}\right), \qquad L_{\text{opponent}} = \text{clamp}(H + \text{threshold},\; 1,\; 100)$$
   computed entirely in exact 64-bit integer arithmetic (`lcm`-scaled rational math, avoiding IEEE-754 floating-point drift), with `threshold` drawn uniformly in `[minThreshold..maxThreshold]` (default `0..2`).
 - **Stat scaling**: Opponent `maxHp`, `attack`, and `speed` are computed via `MonsterStatScalingPolicy.scale(baseStats, opponentLevel)` from `it.uni.monstertamer:monster-stats`.
-- **Anti-cheat lock**: While an unconsumed `PENDING` option set exists for `playerId`, its drawn `speciesId` and `threshold` stay locked until an encounter starts. Changing team monster levels during preparation updates only the computed `opponentLevel` and scaled stats for that locked species/threshold, preventing free matchup/rarity fishing that would otherwise bypass `FLIGHT` (`US-23`).
+- **Anti-cheat lock**: While an unconsumed `PENDING` option set exists for `playerId`, its drawn `speciesId` and `threshold` stay locked until an encounter starts. Changing team monster levels during preparation updates only the computed `opponentLevel` and scaled stats for that locked species/threshold, preventing free matchup/rarity fishing that would otherwise bypass `FLIGHT` (`US-26`).
 
-### 2. Combat Formula & Turn State Machine (`US-19`, `US-23`, `US-24`)
+### 2. Combat Formula & Turn State Machine (`US-22`, `US-26`, `US-27`)
 
 - **Accuracy & Damage (`DamageCalculator`)**:
   - Accuracy roll: `randomSource.nextInt(1, 101) <= ability.accuracy` (`miss` deals `0` damage).
@@ -127,7 +127,7 @@ Flyway owns schema creation under `src/main/resources/db/migration/V1__create_en
   - Unique constraint `uq_encounters_option_set (option_set_id)` guarantees one preview option set can start at most one encounter.
   - Unique constraint `uq_encounters_player_start_key (player_id, start_idempotency_key)` guarantees idempotent `StartEncounterUseCase` retries.
 - **`encounter_actions`**:
-  - `uq_encounter_actions_seq (encounter_id, sequence_number)` and `uq_encounter_actions_cmd (encounter_id, command_id)` guarantee strict action ordering and safe reconnect replay (`US-27`).
+  - `uq_encounter_actions_seq (encounter_id, sequence_number)` and `uq_encounter_actions_cmd (encounter_id, command_id)` guarantee strict action ordering and safe reconnect replay (`US-31`).
 - **`outbox_events`**:
   - `uq_outbox_events_aggregate_type (aggregate_id, event_type)` guarantees at most one `encounter.completed.v1` event per `encounterId`.
 

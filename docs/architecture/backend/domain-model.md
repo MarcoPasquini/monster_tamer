@@ -27,7 +27,7 @@ The following terms have one intended meaning in backend documentation and code.
 | Account | Keycloak authentication identity with username, email, credentials and account status. |
 | Player ID | Stable Keycloak user UUID copied from the verified token `sub`. It is an identifier, not a foreign key across service databases. |
 | Player profile | Player-facing display name, projected Keycloak username, avatar, timezone and initialization state. Owned by Player Profile. |
-| Friendship | Relationship between two player IDs (`PENDING` or `ACCEPTED`). Owned by Player Profile per US-28. |
+| Friendship | Relationship between two player IDs (`PENDING` or `ACCEPTED`). Owned by Player Profile per US-33 and US-34. |
 | Monster species | Global definition of a kind of monster, including base statistics and available abilities. Owned by Monster Catalog. |
 | Ability | Global definition of an action available to one or more species. Owned by Monster Catalog. |
 | Owned monster | Progress-bearing monster instance belonging to a player. Owned by Collection & Team. |
@@ -69,13 +69,13 @@ Keycloak is identity infrastructure rather than a gameplay bounded context. It o
 
 ### PlayerProfile
 
-`PlayerProfile` owns player-facing state and valid transitions for display name, avatar, IANA timezone, and initialization completion. The player ID matches the Keycloak user UUID (`sub`) and is stored locally alongside a locally projected Keycloak `username` (captured from verified `preferred_username` JWT claims on player write activity). By explicit architectural choice, US-28 friend search (`GET /api/v1/players/search`) and friend-request target validation (`POST /api/v1/friends/requests`) include only initialized profiles (`initialized = true`): because first-time profile/game initialization is a player's first required action, uninitialized accounts are intentionally omitted so Player Profile requires zero coupling with Keycloak's Admin API or auth state.
+`PlayerProfile` owns player-facing state and valid transitions for display name, avatar, IANA timezone, and initialization completion. The player ID matches the Keycloak user UUID (`sub`) and is stored locally alongside a locally projected Keycloak `username` (captured from verified `preferred_username` JWT claims on player write activity). By explicit architectural choice, US-33 friend search (`GET /api/v1/players/search`) and friend-request target validation (`POST /api/v1/friends/requests`) include only initialized profiles (`initialized = true`): because first-time profile/game initialization is a player's first required action, uninitialized accounts are intentionally omitted so Player Profile requires zero coupling with Keycloak's Admin API or auth state.
 
 The profile must not contain a roster, wallet or history collection. Initialization status is a workflow marker, not ownership of the initialized resources.
 
 ### Friendship
 
-`Friendship` is a separate model from `PlayerProfile`, even though both live in Player Profile. It references two player IDs (`requesterId` and `addresseeId`) ordered into a `CanonicalPlayerPair` (`player_low_id < player_high_id` using unsigned UUID ordering) and enforces the US-28 lifecycle: `PENDING` requests, idempotent recipient acceptance (`ACCEPTED`), recipient decline / sender cancel (deleting the pending row so future requests remain possible), mutual active-friend removal, and strict participant/role ownership checks.
+`Friendship` is a separate model from `PlayerProfile`, even though both live in Player Profile. It references two player IDs (`requesterId` and `addresseeId`) ordered into a `CanonicalPlayerPair` (`player_low_id < player_high_id` using unsigned UUID ordering) and enforces the US-33/US-34 lifecycle: `PENDING` requests, idempotent recipient acceptance (`ACCEPTED`), recipient decline / sender cancel (deleting the pending row so future requests remain possible), mutual active-friend removal, and strict participant/role ownership checks.
 
 Database constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships regardless of request direction.
 

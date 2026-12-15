@@ -65,7 +65,7 @@ The realm rotates refresh tokens and rejects reuse. The SPA coordinates concurre
 Player access tokens contain:
 
 - `sub`: stable Keycloak user UUID, also the player ID used by gameplay services.
-- `preferred_username`: Keycloak account username, supplied by an explicit `username` protocol mapper and projected locally by Player Profile on player write activity so initialized players (`initialized = true`) can be discovered in US-28 friend search without coupling Player Profile to Keycloak or auth APIs (uninitialized accounts are intentionally omitted from search).
+- `preferred_username`: Keycloak account username, supplied by an explicit `username` protocol mapper and projected locally by Player Profile on player write activity so initialized players (`initialized = true`) can be discovered in US-33 friend search without coupling Player Profile to Keycloak or auth APIs (uninitialized accounts are intentionally omitted from search).
 - `iss`: `${KEYCLOAK_PUBLIC_URL}/realms/monster-tamer`.
 - `aud`: includes `monster-tamer-api`.
 - `scope`: requested granted scopes, including `game:read` and/or `game:write`.

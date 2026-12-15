@@ -63,7 +63,7 @@ Keycloak owns and migrates its `keycloak` schema. Its database contains users, c
 - Relationship status (`PENDING` or `ACCEPTED`)
 - Creation, update, and acceptance timestamps
 
-Constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `chk_friendships_accepted_at`, and `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships across opposite request directions, supporting the US-28 request/acceptance/decline/cancel/remove lifecycle.
+Constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `chk_friendships_accepted_at`, and `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships across opposite request directions, supporting the US-33/US-34 request/acceptance/decline/cancel/remove lifecycle.
 
 **Game initialization operation**
 
@@ -101,7 +101,7 @@ Store image references or object-storage keys rather than large image binaries i
 - Availability/knockdown status (`AVAILABLE` vs `KNOCKED_DOWN`)
 - Acquisition and update timestamps
 
-If game rules permit only one owned monster of each species, enforce this with a unique constraint on `(playerId, speciesId)`. This directly supports the duplicate-monster reward rules in US-21.
+If game rules permit only one owned monster of each species, enforce this with a unique constraint on `(playerId, speciesId)`. This directly supports the duplicate-monster reward rules in US-24.
 
 Maximum HP, attack and speed may be derived from the species definition and level. Current HP is mutable progress and must always be persisted.
 

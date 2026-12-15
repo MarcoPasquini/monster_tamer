@@ -36,7 +36,7 @@ Do not label an optional style preference as a defect. If a suggestion is truly 
 
 ### Scope and product behavior
 
-- The change maps to the detailed first backlog in `docs/User_Stories.md`; duplicated IDs in the later realistic backlog were not confused.
+- The change maps to a specific story ID and title in the normative backlog in `docs/User_Stories.md`.
 - Acceptance cases and exclusions are explicit. Planned services/endpoints are not represented as already implemented.
 - State belongs to the documented service/feature. No unrelated behavior or speculative service was slipped in.
 - The backend remains authoritative; the client cannot choose arbitrary HP, levels, coins, outcomes or another player's identity.

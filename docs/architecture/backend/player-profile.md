@@ -4,10 +4,10 @@
 
 The **Player Profile** service (`backend/services/player-profile`, Maven artifact `player-profile-service`, Kotlin package `it.uni.monstertamer.profile`, PostgreSQL schema `player_profile`) is the authoritative owner of:
 
-1. **Player profile identity and preferences (`PlayerProfile`)**: player-facing `displayName`, locally projected Keycloak `username` (synced from verified JWT `preferred_username` claims on player write activity), selected `avatar`, validated IANA `timezone` preference (default `UTC`), optimistic `version`, and `initialized` state (`US-04`, `US-05`, `US-27`).
+1. **Player profile identity and preferences (`PlayerProfile`)**: player-facing `displayName`, locally projected Keycloak `username` (synced from verified JWT `preferred_username` claims on player write activity), selected `avatar`, validated IANA `timezone` preference (default `UTC`), optimistic `version`, and `initialized` state (`US-04`, `US-05`, `US-32`).
 2. **Configurable avatar catalog (`AvatarOption`)**: Flyway-seeded active avatars served via a read-only catalog endpoint (`GET /api/v1/players/avatars`).
-3. **Durable first-time game initialization (`GameInitialization`)**: forward-recoverable, `Idempotency-Key`-protected orchestration coordinating starter grants in `collection-team-service` and persisted wallet initialization in `economy-progression-service`, backed by fencing-token leases, deferred atomic profile updates, and a scheduled background recovery runner (`US-06`, `US-07`).
-4. **Friend management (`Friendship`)**: initialized-player discovery by locally projected Keycloak `username` with exact `totalCount` (intentionally omitting uninitialized accounts so zero Keycloak coupling is needed), friend request sending, idempotent recipient acceptance, decline/cancellation, friend-list overview, friend removal, and strict participant/role authorization (`US-28` Cases 1–8).
+3. **Durable first-time game initialization (`GameInitialization`)**: forward-recoverable, `Idempotency-Key`-protected orchestration coordinating starter grants in `collection-team-service` and persisted wallet initialization in `economy-progression-service`, backed by fencing-token leases, deferred atomic profile updates, and a scheduled background recovery runner (`US-08`, `US-09`).
+4. **Friend management (`Friendship`)**: initialized-player discovery by locally projected Keycloak `username` with exact `totalCount` (intentionally omitting uninitialized accounts so zero Keycloak coupling is needed), friend request sending, idempotent recipient acceptance, decline/cancellation, friend-list overview, friend removal, and strict participant/role authorization (`US-33`, `US-34`).
 
 `player-profile-service` never stores credentials, owned monsters, teams, coin balances, or battle state, and never calls the Keycloak Admin API. Cross-service calls use typed Quarkus REST clients strictly behind application outbound ports with a single confidential Keycloak service client (`client_id=player-profile`) requesting target-specific optional scopes for strict per-token audience isolation:
 
@@ -89,7 +89,7 @@ Dependencies strictly point inward and are verified at build time by `PlayerProf
   - `expectedVersion`: optional optimistic concurrency check (`409 PROFILE_VERSION_CONFLICT` on stale updates).
 - `quarkus.jackson.fail-on-unknown-properties=true` plus dedicated `@Priority(Priorities.USER - 100)` `UnrecognizedPropertyExceptionMapper` and `MismatchedInputExceptionMapper` reject spoofed or internal fields (e.g., `initialized: true`, `playerId`, or `displayNamePresent`) with RFC 9457 `400 MALFORMED_REQUEST`.
 
-### 2. Durable, Forward-Recoverable Game Initialization (`US-06`, `US-07`)
+### 2. Durable, Forward-Recoverable Game Initialization (`US-08`, `US-09`)
 
 `POST /api/v1/players/me/initialization` requires `Idempotency-Key` and drives an explicit durable state machine in `player_profile.game_initializations`:
 
@@ -114,7 +114,7 @@ PENDING -> FAILED (permanent rejection only, e.g., 422 UNKNOWN_SPECIES)
   - Submitting a concurrent request while an active lease is held returns `409 INITIALIZATION_IN_PROGRESS`.
   - A permanent Collection rejection (`422 UNKNOWN_SPECIES`) transitions the row to `FAILED`, freeing partial unique index `uq_game_initializations_player_active` without modifying `player_profiles`, so the player can retry with a new `Idempotency-Key`.
 
-### 3. US-28 Friend Management & Local Projected-Username Discovery
+### 3. US-33/US-34 Friend Management & Local Projected-Username Discovery
 
 - **Design choice — uninitialized players are intentionally excluded from search and friend requests**: Because completing first-time profile/game initialization (`POST /api/v1/players/me/initialization`) is the first action a player must take upon entering Monster Tamers, uninitialized accounts (`initialized = false` or no `player_profiles` row yet) are intentionally omitted from `GET /api/v1/players/search` and rejected with `404 PLAYER_NOT_FOUND` as `POST /api/v1/friends/requests` targets. This applies equally to newly registered Keycloak users who have never contacted `player-profile`, users who only issued read-only `GET /api/v1/players/me`, users who only updated preferences via `PATCH /api/v1/players/me`, and users whose initialization has not yet reached `COMPLETED` (including failed/in-progress attempts). Making search depend strictly on `player_profile`'s own initialized profiles avoids any coupling between `player-profile-service` and the Keycloak Admin API or authentication internals while keeping discovery semantics consistent with the onboarding lifecycle.
 - **Local projection of Keycloak `preferred_username`**: Player Profile never calls the Keycloak Admin API. Instead, every authenticated write operation (`PATCH /api/v1/players/me`, `POST /api/v1/players/me/initialization`, `POST /api/v1/friends/requests`, and `POST /api/v1/friends/requests/{friendshipId}/accept`) projects the caller's verified `preferred_username` claim onto `player_profiles.username` and `normalized_username` (without bumping optimistic `version` when only the projected username changes). All `GET` endpoints remain strictly read-only.
@@ -122,9 +122,9 @@ PENDING -> FAILED (permanent rejection only, e.g., 422 UNKNOWN_SPECIES)
 - **Sending friend requests (`POST /api/v1/friends/requests`)**: validates inside the pair-locked transaction that `targetPlayerId` has an initialized `player_profiles` row (`initialized = true`; `404 PLAYER_NOT_FOUND` otherwise, matching search visibility), ensures/updates the caller's local username projection, and inserts the `PENDING` friendship row.
 - **Canonical pair ordering**: `CanonicalPlayerPair` orders two player UUIDs lexicographically on their canonical lowercase 36-char string (`a.toString() < b.toString()`), matching PostgreSQL's unsigned 128-bit `uuid < uuid` comparison. Combined with `pg_advisory_xact_lock` on namespace `2` (`pair:<low>:<high>`), `chk_friendships_no_self`, and `uq_friendships_canonical_pair`, opposite-direction concurrent requests (`A -> B` and `B -> A`) cannot create duplicate relationships.
 - **Idempotent recipient acceptance (`POST /api/v1/friends/requests/{friendshipId}/accept`)**: `friendshipId` acts as a natural operation key. Only the `addresseeId` may accept (`403 OWNERSHIP_VIOLATION` for the requester or any unrelated player, whether `PENDING` or `ACCEPTED`). If the recipient retries acceptance after a lost response when the friendship is already `ACCEPTED`, the endpoint returns `200 OK` with the existing accepted friendship and original `acceptedAt` timestamp (with microsecond-aligned UTC timestamps).
-- Declining (recipient only) or cancelling (sender only) a pending request deletes the row (`204 No Content`), allowing future friend requests (`US-28` Case 4). Removing an active friend (`DELETE /api/v1/friends/{friendPlayerId}`) deletes the `ACCEPTED` friendship for both players (`US-28` Case 6).
+- Declining (recipient only) or cancelling (sender only) a pending request deletes the row (`204 No Content`), allowing future friend requests (`US-33` Case 5). Removing an active friend (`DELETE /api/v1/friends/{friendPlayerId}`) deletes the `ACCEPTED` friendship for both players (`US-34` Case 2).
 
-### 4. Security, Ownership, and RFC 9457 Errors (`US-05`, `US-27`)
+### 4. Security, Ownership, and RFC 9457 Errors (`US-05`, `US-32`)
 
 - All endpoints under `/api/v1/players/**` and `/api/v1/friends/**` use the centralized `it.uni.monstertamer:service-auth` module (`quarkus-oidc` validating RS256 Keycloak JWTs via realm JWKS, exact public issuer, and `quarkus.oidc.token.audience=monster-tamer-api`).
 - `@RequireGameAccess` (`GameAccessAuthorizationFilter` in `service-auth`) rejects non-user-audience tokens (`403 FORBIDDEN`) and enforces `game:read` on read endpoints and `game:write` on mutating endpoints (`403 INSUFFICIENT_SCOPE` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."`).
@@ -143,7 +143,7 @@ Flyway manages schema `player_profile` under `src/main/resources/db/migration/`:
   - `friendships`: FKs to `player_profiles`, `chk_friendships_no_self (player_low_id < player_high_id)`, `chk_friendships_participants`, `chk_friendships_status`, `chk_friendships_accepted_at`, `uq_friendships_canonical_pair (player_low_id, player_high_id)`, requester/addressee/high-player indexes.
 - **`V2__seed_avatars_and_factions.sql`**: idempotently seeds 6 active avatars (`tamer-ember`..`tamer-frost`) (legacy rows in `factions` are dropped by `V5`).
 - **`V3__harden_game_initialization_workflow.sql`**: adds `requested_profile_json JSONB` (deferred profile patch), `lease_token UUID` (fencing token), `next_attempt_at TIMESTAMPTZ` (scheduled backoff), `wallet_operation_id UUID` (persisted Economy initialization operation ID), and partial recovery index `idx_game_initializations_recovery`.
-- **`V4__add_projected_username.sql`**: adds `username VARCHAR(128)` and `normalized_username VARCHAR(128)` to `player_profiles` with `chk_player_profiles_username_non_blank`, `chk_player_profiles_username_sync`, and index `idx_player_profiles_normalized_username` supporting local US-28 username discovery without calling Keycloak.
+- **`V4__add_projected_username.sql`**: adds `username VARCHAR(128)` and `normalized_username VARCHAR(128)` to `player_profiles` with `chk_player_profiles_username_non_blank`, `chk_player_profiles_username_sync`, and index `idx_player_profiles_normalized_username` supporting local US-33 username discovery without calling Keycloak.
 - **`V5__remove_factions.sql`**: roll-forward migration stripping any legacy `factionId` key from `game_initializations.requested_profile_json` and dropping `player_profiles.faction_id` and the `player_profile.factions` table.
 
 ## REST Endpoints
@@ -203,7 +203,7 @@ Verify PostgreSQL upgrade provisioning across all seven service roles/schemas (`
 ./infra/scripts/test-postgres-upgrade.sh
 ```
 
-Run the full Docker Compose HTTPS stack and end-to-end smoke test (including Traefik `/api/v1/players` & `/api/v1/friends` routing, internal-route non-exposure checks, Keycloak OAuth `client_credentials` token issuance, real end-to-end game initialization with PostgreSQL `economy_progression.wallets` row verification, untouched profile and search-omission on rejected/uninitialized accounts, US-28 initialized-only projected-username discovery, exact `totalCount > limit` check, idempotent accept retry, and `403 OWNERSHIP_VIOLATION` checks):
+Run the full Docker Compose HTTPS stack and end-to-end smoke test (including Traefik `/api/v1/players` & `/api/v1/friends` routing, internal-route non-exposure checks, Keycloak OAuth `client_credentials` token issuance, real end-to-end game initialization with PostgreSQL `economy_progression.wallets` row verification, untouched profile and search-omission on rejected/uninitialized accounts, US-33/US-34 initialized-only projected-username discovery, exact `totalCount > limit` check, idempotent accept retry, and `403 OWNERSHIP_VIOLATION` checks):
 
 ```bash
 ./infra/scripts/generate-local-secrets.sh

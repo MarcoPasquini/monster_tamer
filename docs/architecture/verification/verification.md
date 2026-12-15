@@ -31,7 +31,7 @@ Exercise the real realm's hosted registration with required unique username/emai
 
 ### Player Profile
 
-Test valid display-name/avatar changes, deferred initialization profile updates, fencing-token/lease transitions, scheduled recovery backoff, and US-28 friendship lifecycle rules (initialized-only local projected Keycloak username search with literal LIKE wildcard escaping, exact `totalCount`, and omission/rejection of uninitialized accounts including read-only, patched-only, and failed-initialization profiles; idempotent recipient acceptance, decline/cancel/remove, and participant ownership rejections).
+Test valid display-name/avatar changes, deferred initialization profile updates, fencing-token/lease transitions, scheduled recovery backoff, and US-33/US-34 friendship lifecycle rules (initialized-only local projected Keycloak username search with literal LIKE wildcard escaping, exact `totalCount`, and omission/rejection of uninitialized accounts including read-only, patched-only, and failed-initialization profiles; idempotent recipient acceptance, decline/cancel/remove, and participant ownership rejections).
 
 ### Monster Catalog
 

@@ -12,14 +12,12 @@ Use this skill before turning a product request into code. The architecture is i
 Use each source for its own purpose:
 
 1. The user's current request defines the task and its scope.
-2. The detailed first backlog in `docs/User_Stories.md` defines story acceptance criteria and dependencies.
+2. `docs/User_Stories.md` defines the single normative backlog, story acceptance criteria and dependencies (`US-01` through `US-35`).
 3. `docs/loop.md` and `docs/mostri.md` explain game intent and vocabulary.
 4. `docs/architecture` defines target ownership, contracts, consistency and verification.
 5. `README.md`, Compose configuration and source code describe what is runnable now.
 
 Do not silently choose between contradictory documents. Show the conflict, use the source responsible for that kind of decision, and update stale text when it is within the change's scope. Pair story IDs with titles in plans, commits and PRs.
-
-**Known trap:** the later “Backlog di prodotto realistico” in `docs/User_Stories.md` repeats US numbers with different meanings. Never use that section alone to resolve a story reference. The detailed first backlog is the acceptance-criteria source.
 
 ## Product scope
 
@@ -31,12 +29,11 @@ prepare -> encounter -> result -> progress
 
 Preparation includes collection/team management, immediate healing and level-upgrade purchases, and choosing one of exactly three generated opponents. Encounter is server-authoritative, turn-based one-versus-one combat with team substitutions. Result and progress include persistent HP, monster acquisition/loss/knockdown, coins, levels and immutable history.
 
-The detailed backlog divides work into essential/first-delivery, second-iteration/final, and optional features. Priority labels do not authorize implementing unrelated stories in the same change.
+The normative backlog divides work into essential/first-delivery, second-iteration/final, and optional features. Priority labels do not authorize implementing unrelated stories in the same change.
 
-- The architecture covers US-01 through US-28, including US-05b and US-13b, plus US-30.
-- US-28 friend management is implemented in Player Profile (initialized-only local projected Keycloak `preferred_username` discovery with exact `totalCount`, idempotent recipient acceptance, decline/cancel/remove, and participant ownership enforcement; uninitialized accounts are intentionally omitted from search and friend requests because first-time profile/game initialization is a player's first required action, avoiding any coupling with Keycloak or auth).
-- US-29 friend challenges remains outside the current architecture. Do not add matchmaking, WebSockets or a friend-challenge service without an explicit requirement and design.
-- Google/Facebook identity providers are declared in Keycloak and become available when their client IDs/secrets are configured. Account linking uses Keycloak's authenticated broker flow.
+- The architecture covers the full normative backlog (`US-01` through `US-35`).
+- US-33/US-34 friend management is implemented in Player Profile (initialized-only local projected Keycloak `preferred_username` discovery with exact `totalCount`, idempotent recipient acceptance, decline/cancel/remove, and participant ownership enforcement; uninitialized accounts are intentionally omitted from search and friend requests because first-time profile/game initialization is a player's first required action, avoiding any coupling with Keycloak or auth).
+- Google/Facebook identity providers (`US-07`) are declared in Keycloak and become available when their client IDs/secrets are configured. Account linking uses Keycloak's authenticated broker flow.
 - No inventory/shop experience is required: purchases apply immediately from the owned-monster context.
 
 Do not invent missing prices, reward tiers, REST deadlines, friendship rules or other game constants. Locate the accepted rule or ask for a decision. Keep configurable values out of transport contracts unless the contract requires them.
@@ -49,7 +46,7 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 | Catalog | Monster Catalog with seeded species/abilities/types and service-owned SVG sprites and versioned ASCII art manifests | Additional catalog behavior only as requested |
 | Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` centralized Keycloak OIDC verification/client defaults, `@RequireGameAccess`, `@RequireServiceClient`, `JwtClaims`, and `test-jar` helpers | No general gameplay `common` library |
 | Game BFF | JWT verification and explicit API baseline errors | Bootstrap/preparation aggregation |
-| Gameplay services | Player Profile (profiles, local projected-username discovery, avatars, durable initialization, US-28 friends), Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-21 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | All six application domain services plus Keycloak implemented; BFF game aggregation and frontend gameplay screens remain planned |
+| Gameplay services | Player Profile (profiles, local projected-username discovery, avatars, durable initialization, US-33/US-34 friends), Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-24 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | All six application domain services plus Keycloak implemented; BFF game aggregation and frontend gameplay screens remain planned |
 | Frontend | React authentication SPA | Catalog, collection, team, encounter and history screens |
 | Async/cache | RabbitMQ AMQPS/TLS encounter/settlement outbox workflows and durable Economy/History consumers with DLQs | Optional Redis only with a measured need |
 
