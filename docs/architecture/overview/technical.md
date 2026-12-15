@@ -361,7 +361,7 @@ Backend instances are stateless apart from their external stores, allowing more 
 
 A typical Docker Compose environment contains:
 
-- `compose.yaml`: Traefik, Keycloak, Game BFF, Mailpit, the six Quarkus application domain services, PostgreSQL with a persistent volume, RabbitMQ with a persistent volume, and optional Redis.
+- `compose.yaml`: Traefik, Keycloak, Game BFF, the six Quarkus application domain services, PostgreSQL with a persistent volume, RabbitMQ with a persistent volume, and optional Redis.
 - `compose.frontend.yaml`: NGINX with the Vite production build.
 
 The backend creates the backend network and a separate named frontend network. Traefik joins both; the frontend Compose file attaches NGINX only to the frontend network. Backend startup is independent of NGINX, and browser API traffic reaches backend services only through Traefik HTTPS routes.

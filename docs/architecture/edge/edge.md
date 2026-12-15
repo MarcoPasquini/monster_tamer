@@ -40,7 +40,7 @@ Domain services
    `-- Internal REST only where a workflow needs an immediate result
 ```
 
-Only Traefik is publicly exposed. Domain-service, BFF, Keycloak, PostgreSQL, RabbitMQ, Mailpit and NGINX ports are internal to their respective deployment networks except for explicitly documented local-development ports. The backend and frontend use separate Compose files and networks. Traefik joins both networks; NGINX joins only the frontend network, while browser API calls enter the backend exclusively through Traefik HTTPS routes. The backend Compose stack has no dependency on the frontend container.
+Only Traefik is publicly exposed. Domain-service, BFF, Keycloak, PostgreSQL, RabbitMQ and NGINX ports are internal to their respective deployment networks except for explicitly documented local-development ports. The backend and frontend use separate Compose files and networks. Traefik joins both networks; NGINX joins only the frontend network, while browser API calls enter the backend exclusively through Traefik HTTPS routes. The backend Compose stack has no dependency on the frontend container.
 
 ## Traefik responsibilities
 

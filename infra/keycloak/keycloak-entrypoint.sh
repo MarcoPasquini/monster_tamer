@@ -331,18 +331,20 @@ EOF
         fi
     done
 
-    kcadm update "realms/$realm" \
-        -s "smtpServer.host=${KEYCLOAK_SMTP_HOST:-mailpit}" \
-        -s "smtpServer.port=${KEYCLOAK_SMTP_PORT:-1025}" \
-        -s "smtpServer.from=${KEYCLOAK_SMTP_FROM:-noreply@monster-tamer.local}" \
-        -s "smtpServer.starttls=${KEYCLOAK_SMTP_STARTTLS:-false}" \
-        -s "smtpServer.ssl=${KEYCLOAK_SMTP_SSL:-false}" \
-        -s "smtpServer.auth=${KEYCLOAK_SMTP_AUTH:-false}"
-
-    if [[ "${KEYCLOAK_SMTP_AUTH:-false}" == "true" ]]; then
+    if [[ -n "${KEYCLOAK_SMTP_HOST:-}" ]]; then
         kcadm update "realms/$realm" \
-            -s "smtpServer.user=${KEYCLOAK_SMTP_USERNAME}" \
-            -s "smtpServer.password=$(read_secret /run/secrets/keycloak_smtp_password)"
+            -s "smtpServer.host=${KEYCLOAK_SMTP_HOST}" \
+            -s "smtpServer.port=${KEYCLOAK_SMTP_PORT:-1025}" \
+            -s "smtpServer.from=${KEYCLOAK_SMTP_FROM:-noreply@monster-tamer.local}" \
+            -s "smtpServer.starttls=${KEYCLOAK_SMTP_STARTTLS:-false}" \
+            -s "smtpServer.ssl=${KEYCLOAK_SMTP_SSL:-false}" \
+            -s "smtpServer.auth=${KEYCLOAK_SMTP_AUTH:-false}"
+
+        if [[ "${KEYCLOAK_SMTP_AUTH:-false}" == "true" ]]; then
+            kcadm update "realms/$realm" \
+                -s "smtpServer.user=${KEYCLOAK_SMTP_USERNAME}" \
+                -s "smtpServer.password=$(read_secret /run/secrets/keycloak_smtp_password)"
+        fi
     fi
 }
 
