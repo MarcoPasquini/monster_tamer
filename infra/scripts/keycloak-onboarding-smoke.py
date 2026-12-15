@@ -26,7 +26,7 @@ class FormParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if tag == "form":
-            self.current = {"action": values.get("action", ""), "fields": {}}
+            self.current = {"id": values.get("id", ""), "action": values.get("action", ""), "fields": {}}
             self.forms.append(self.current)
         elif tag == "input" and self.current is not None:
             name = values.get("name")
@@ -103,8 +103,18 @@ class KeycloakFlow:
         action = urllib.parse.urljoin(url, form["action"])
         return self.follow(*self.request(action, fields))
 
-    def register(self):
+    def reset_session(self):
+        self.cookies = CookieJar()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cookies),
+            NoRedirect(),
+            urllib.request.HTTPSHandler(context=self.context),
+        )
+
+    def open_registration_page(self):
         status, location, body = self.page(self.authorization_url())
+        if status != 200:
+            raise RuntimeError(f"Expected Keycloak login page (HTTP 200), got {status}")
         parser = FormParser()
         parser.feed(body)
         registration = next((link for link in parser.links if "registration" in link), None)
@@ -112,13 +122,27 @@ class KeycloakFlow:
             raise RuntimeError("Keycloak registration link is unavailable")
         registration_url = urllib.parse.urljoin(self.args.base_url, registration)
         status, location, body = self.page(registration_url)
+        if status != 200:
+            raise RuntimeError(f"Expected Keycloak registration page (HTTP 200), got {status}")
         parser = FormParser()
         parser.feed(body)
+        register_forms = [
+            form for form in parser.forms
+            if form.get("id") == "kc-register-form" or "password-confirm" in form["fields"]
+        ]
+        if not register_forms:
+            available = [list(form["fields"]) for form in parser.forms]
+            raise RuntimeError(f"Expected Keycloak registration form; available fields: {available}")
+        for forbidden in ("firstName", "lastName"):
+            if forbidden in register_forms[0]["fields"]:
+                raise RuntimeError(f"Keycloak registration form unexpectedly exposes {forbidden}")
+        return registration_url, parser, body
+
+    def register(self):
+        registration_url, parser, body = self.open_registration_page()
         profile = {
             "username": self.args.username,
             "email": self.args.email,
-            "firstName": "Smoke",
-            "lastName": "Test",
         }
         if any("password-confirm" in form["fields"] for form in parser.forms):
             status, location, body = self.submit(
@@ -139,6 +163,160 @@ class KeycloakFlow:
                     {"password": self.current_password, "password-new": self.current_password, "password-confirm": self.current_password},
                 )
         self.provision_account()
+
+    def verify_auth_negatives(self):
+        self.reset_session()
+        registration_url, parser, _ = self.open_registration_page()
+        nonce_tag = os.urandom(6).hex()
+
+        def assert_registration_rejected(label, values, expected_marker):
+            nonlocal parser
+            status, location, body = self.submit(registration_url, parser, "password-confirm", values)
+            if location and location.startswith(self.args.redirect_uri):
+                raise RuntimeError(f"Registration unexpectedly succeeded for {label}")
+            if status != 200:
+                raise RuntimeError(f"Expected HTTP 200 registration validation page for {label}, got {status}")
+            parser = FormParser()
+            parser.feed(body)
+            if not any(form.get("id") == "kc-register-form" for form in parser.forms):
+                raise RuntimeError(f"Expected kc-register-form after rejected registration ({label})")
+            if 'aria-invalid="true"' not in body and expected_marker not in body:
+                raise RuntimeError(f"Expected validation error indicator for {label}")
+
+        # US-01 Case 2: duplicate username and duplicate email
+        assert_registration_rejected(
+            "duplicate username",
+            {
+                "username": self.args.username,
+                "email": f"dupuser-{nonce_tag}@example.test",
+                "password": "valid-password-1234",
+                "password-confirm": "valid-password-1234",
+            },
+            "input-error-username",
+        )
+        assert_registration_rejected(
+            "duplicate email",
+            {
+                "username": f"dupemail{nonce_tag}",
+                "email": self.args.email,
+                "password": "valid-password-1234",
+                "password-confirm": "valid-password-1234",
+            },
+            "input-error-email",
+        )
+
+        # US-01 Case 3: missing/invalid fields and realm password policy
+        assert_registration_rejected(
+            "empty fields",
+            {"username": "", "email": "", "password": "", "password-confirm": ""},
+            "input-error-username",
+        )
+        assert_registration_rejected(
+            "invalid email",
+            {
+                "username": f"bademail{nonce_tag}",
+                "email": "not-an-email",
+                "password": "valid-password-1234",
+                "password-confirm": "valid-password-1234",
+            },
+            "input-error-email",
+        )
+        assert_registration_rejected(
+            "short password",
+            {
+                "username": f"shortpw{nonce_tag}",
+                "email": f"shortpw-{nonce_tag}@example.test",
+                "password": "short123",
+                "password-confirm": "short123",
+            },
+            "input-error-password",
+        )
+        same_as_user = f"samepass{nonce_tag}"
+        assert_registration_rejected(
+            "password equal to username",
+            {
+                "username": same_as_user,
+                "email": f"samepass-{nonce_tag}@example.test",
+                "password": same_as_user,
+                "password-confirm": same_as_user,
+            },
+            "input-error-password",
+        )
+        assert_registration_rejected(
+            "mismatched password confirmation",
+            {
+                "username": f"mismatch{nonce_tag}",
+                "email": f"mismatch-{nonce_tag}@example.test",
+                "password": "valid-password-1234",
+                "password-confirm": "different-password-5678",
+            },
+            "input-error-password-confirm",
+        )
+
+        # US-02 Case 2: nonexistent user and wrong password on a fresh session
+        # Only one failed attempt targets the existing smoke user so quick-login brute-force lockout is never triggered.
+        self.reset_session()
+        login_url = self.authorization_url()
+        status, location, body = self.page(login_url)
+        if status != 200:
+            raise RuntimeError(f"Expected Keycloak login page (HTTP 200), got {status}")
+        login_parser = FormParser()
+        login_parser.feed(body)
+
+        for label, identifier in (
+            ("nonexistent user", f"missinguser{nonce_tag}"),
+            ("existing user with wrong password", self.args.username),
+        ):
+            status, location, body = self.submit(
+                login_url,
+                login_parser,
+                "password",
+                {"username": identifier, "password": "wrong-password-1234"},
+            )
+            if location and location.startswith(self.args.redirect_uri):
+                raise RuntimeError(f"Login unexpectedly succeeded for {label}")
+            if status != 200:
+                raise RuntimeError(f"Expected HTTP 200 login error page for {label}, got {status}")
+            login_parser = FormParser()
+            login_parser.feed(body)
+            if not any(form.get("id") == "kc-form-login" for form in login_parser.forms):
+                raise RuntimeError(f"Expected kc-form-login after rejected login ({label})")
+            if 'aria-invalid="true"' not in body and "input-error" not in body:
+                raise RuntimeError(f"Expected authentication error message for {label}")
+
+    def request_password_reset(self):
+        self.reset_session()
+        login_url = self.authorization_url()
+        status, location, body = self.page(login_url)
+        if status != 200:
+            raise RuntimeError(f"Expected Keycloak login page (HTTP 200), got {status}")
+        parser = FormParser()
+        parser.feed(body)
+        reset_link = next((link for link in parser.links if "reset-credentials" in link), None)
+        if not reset_link:
+            raise RuntimeError("Keycloak password-reset link is unavailable on login page")
+        reset_url = urllib.parse.urljoin(self.args.base_url, reset_link)
+        status, location, body = self.page(reset_url)
+        if status != 200:
+            raise RuntimeError(f"Expected Keycloak reset-password page (HTTP 200), got {status}")
+        parser = FormParser()
+        parser.feed(body)
+        status, location, body = self.submit(
+            reset_url,
+            parser,
+            "username",
+            {"username": self.args.email},
+        )
+        if status != 200:
+            raise RuntimeError(f"Password reset submission failed with HTTP {status}")
+        if location and location.startswith(self.args.redirect_uri):
+            raise RuntimeError("Password reset unexpectedly redirected to OAuth callback")
+        if "Failed to send email" in body:
+            raise RuntimeError("Keycloak reported an SMTP failure while sending the password-reset email")
+        result_parser = FormParser()
+        result_parser.feed(body)
+        if not any(form.get("id") == "kc-form-login" for form in result_parser.forms):
+            raise RuntimeError("Expected Keycloak to return to login screen after queuing password-reset email")
 
     def admin(self, action, path, settings=None, body=None):
         command = [
@@ -165,8 +343,13 @@ class KeycloakFlow:
         users = json.loads(self.admin("get", "users", {"q username": self.args.username}))
         if len(users) != 1:
             raise RuntimeError("Keycloak did not create exactly one account")
-        if "VERIFY_EMAIL" in users[0].get("requiredActions", []):
+        required_actions = set(users[0].get("requiredActions", []))
+        if "CONFIGURE_TOTP" not in required_actions:
+            raise RuntimeError(f"Keycloak registration did not assign CONFIGURE_TOTP: {required_actions}")
+        if "VERIFY_EMAIL" in required_actions:
             raise RuntimeError("Keycloak registration unexpectedly requires email verification")
+        if users[0].get("firstName") or users[0].get("lastName"):
+            raise RuntimeError("Keycloak registration unexpectedly populated firstName/lastName")
         user_id = users[0]["id"]
         self.current_password = f"{self.args.password}-updated"
         credentials = [
@@ -295,12 +478,22 @@ def main():
     parser.add_argument("--email", required=True)
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--password", required=True)
-    parser.add_argument("--output", required=True)
+    parser.add_argument("--output")
     parser.add_argument("--existing", action="store_true")
+    parser.add_argument("--verify-auth-negatives", action="store_true")
+    parser.add_argument("--request-password-reset", action="store_true")
     args = parser.parse_args()
     args.base_url = args.base_url.rstrip("/")
 
     flow = KeycloakFlow(args)
+    if args.verify_auth_negatives:
+        flow.verify_auth_negatives()
+        return
+    if args.request_password_reset:
+        flow.request_password_reset()
+        return
+    if not args.output:
+        parser.error("--output is required unless --verify-auth-negatives or --request-password-reset is set")
     if not args.existing:
         flow.register()
     callback = flow.login()

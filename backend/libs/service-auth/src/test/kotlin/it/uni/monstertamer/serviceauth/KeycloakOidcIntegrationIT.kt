@@ -23,6 +23,7 @@ import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,8 +31,11 @@ import java.nio.file.Paths
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Duration
+import java.time.Instant
 import java.util.Base64
 import java.util.UUID
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 class KeycloakContainerResource : QuarkusTestResourceLifecycleManager {
     private var container: GenericContainer<*>? = null
@@ -248,8 +252,8 @@ class KeycloakContainerResource : QuarkusTestResourceLifecycleManager {
         const val PROFILE_CLIENT_SECRET = "it-player-profile-secret"
         const val TEST_USERNAME = "ash_ketchum"
         const val TEST_USER_PASSWORD = "correct-horse-battery-staple"
-        private const val ADMIN_USERNAME = "admin"
-        private const val ADMIN_PASSWORD = "it-admin-password"
+        internal const val ADMIN_USERNAME = "admin"
+        internal const val ADMIN_PASSWORD = "it-admin-password"
         private const val HTTP_PORT = 8080
         private const val MANAGEMENT_PORT = 9000
         private const val OCTAL_WORLD_READABLE = 420 // 0644
@@ -462,6 +466,283 @@ class KeycloakOidcIntegrationIT {
         assertEquals("invalid_grant", JsonObject(replayRes.body()).getString("error"))
     }
 
+    @Test
+    fun `declarative user profile hides firstName and lastName from registration and rejects duplicate or invalid signups`() {
+        val baseUrl = System.getProperty(KeycloakContainerResource.KEYCLOAK_BASE_URL_PROPERTY)
+        val adminToken = obtainAdminToken(baseUrl)
+
+        // Verify Keycloak Declarative User Profile removes firstName/lastName from user registration
+        val profileRes = adminGet(baseUrl, adminToken, "/users/profile")
+        assertEquals(200, profileRes.statusCode(), profileRes.body())
+        val profileAttributes = JsonObject(profileRes.body())
+            .getJsonArray("attributes")
+            .map { it as JsonObject }
+            .associateBy { it.getString("name") }
+
+        val emailAttr = requireNotNull(profileAttributes["email"]) { "email attribute missing from User Profile" }
+        assertTrue(
+            emailAttr.getJsonObject("required")?.getJsonArray("roles")?.contains("user") == true,
+            "email must remain required for self-registering users: $emailAttr",
+        )
+        for (hiddenName in listOf("firstName", "lastName")) {
+            val attr = requireNotNull(profileAttributes[hiddenName]) { "$hiddenName attribute missing from User Profile" }
+            val requiredRoles = attr.getJsonObject("required")?.getJsonArray("roles")?.list.orEmpty()
+            assertTrue(requiredRoles.isEmpty(), "$hiddenName must not be required: $attr")
+            val permissions = attr.getJsonObject("permissions")
+            assertEquals(listOf("admin"), permissions?.getJsonArray("view")?.list, "$hiddenName view must be admin-only")
+            assertEquals(listOf("admin"), permissions?.getJsonArray("edit")?.list, "$hiddenName edit must be admin-only")
+        }
+
+        // Open hosted registration page and verify firstName/lastName inputs are absent (US-01)
+        val browser = PkceBrowserSession(baseUrl)
+        var page = openRegistrationPage(browser)
+        var registerForm = extractForm(page, "kc-register-form")
+        assertTrue("username" in registerForm.inputNames, "Expected username input in ${registerForm.inputNames}")
+        assertTrue("email" in registerForm.inputNames, "Expected email input in ${registerForm.inputNames}")
+        assertTrue("password" in registerForm.inputNames, "Expected password input in ${registerForm.inputNames}")
+        assertTrue("password-confirm" in registerForm.inputNames, "Expected password-confirm input in ${registerForm.inputNames}")
+        assertFalse("firstName" in registerForm.inputNames, "firstName must not be rendered on registration form")
+        assertFalse("lastName" in registerForm.inputNames, "lastName must not be rendered on registration form")
+
+        // US-01 Case 2: duplicate username is rejected
+        page = browser.submitForm(
+            registerForm,
+            mapOf(
+                "username" to KeycloakContainerResource.TEST_USERNAME,
+                "email" to "duplicate-username@example.test",
+                "password" to "valid-password-1234",
+                "password-confirm" to "valid-password-1234",
+            ),
+        )
+        assertEquals(200, page.statusCode, "Duplicate username must stay on registration form")
+        registerForm = extractForm(page, "kc-register-form")
+        assertTrue(
+            page.body.contains("aria-invalid=\"true\"") || page.body.contains("input-error-username"),
+            "Expected validation error for duplicate username",
+        )
+        assertEquals(0, findUsersByEmail(baseUrl, adminToken, "duplicate-username@example.test").size())
+
+        // US-01 Case 2: duplicate email is rejected
+        page = browser.submitForm(
+            registerForm,
+            mapOf(
+                "username" to "duplicate_email_tamer",
+                "email" to "${KeycloakContainerResource.TEST_USERNAME}@example.test",
+                "password" to "valid-password-1234",
+                "password-confirm" to "valid-password-1234",
+            ),
+        )
+        assertEquals(200, page.statusCode, "Duplicate email must stay on registration form")
+        registerForm = extractForm(page, "kc-register-form")
+        assertTrue(
+            page.body.contains("aria-invalid=\"true\"") || page.body.contains("input-error-email"),
+            "Expected validation error for duplicate email",
+        )
+        assertEquals(0, findUsersByUsername(baseUrl, adminToken, "duplicate_email_tamer").size())
+
+        // US-01 Case 3: empty fields are rejected
+        page = browser.submitForm(
+            registerForm,
+            mapOf("username" to "", "email" to "", "password" to "", "password-confirm" to ""),
+        )
+        assertEquals(200, page.statusCode, "Empty registration form must be rejected")
+        registerForm = extractForm(page, "kc-register-form")
+        assertTrue(page.body.contains("aria-invalid=\"true\""), "Expected validation error for empty registration")
+
+        // US-01 Case 3: invalid email format is rejected
+        page = browser.submitForm(
+            registerForm,
+            mapOf(
+                "username" to "invalid_email_tamer",
+                "email" to "not-a-valid-email",
+                "password" to "valid-password-1234",
+                "password-confirm" to "valid-password-1234",
+            ),
+        )
+        assertEquals(200, page.statusCode, "Invalid email format must be rejected")
+        registerForm = extractForm(page, "kc-register-form")
+        assertTrue(
+            page.body.contains("aria-invalid=\"true\"") || page.body.contains("input-error-email"),
+            "Expected validation error for invalid email",
+        )
+        assertEquals(0, findUsersByUsername(baseUrl, adminToken, "invalid_email_tamer").size())
+
+        // US-01 Case 3: password shorter than realm minimum (12 chars) is rejected
+        page = browser.submitForm(
+            registerForm,
+            mapOf(
+                "username" to "short_pass_tamer",
+                "email" to "short-pass@example.test",
+                "password" to "short123",
+                "password-confirm" to "short123",
+            ),
+        )
+        assertEquals(200, page.statusCode, "Short password must be rejected by password policy")
+        registerForm = extractForm(page, "kc-register-form")
+        assertTrue(
+            page.body.contains("aria-invalid=\"true\"") || page.body.contains("input-error-password"),
+            "Expected password-policy error for short password",
+        )
+        assertEquals(0, findUsersByUsername(baseUrl, adminToken, "short_pass_tamer").size())
+
+        // US-01 Case 3: password matching username is rejected by realm notUsername() policy
+        page = browser.submitForm(
+            registerForm,
+            mapOf(
+                "username" to "same_as_pass_tamer",
+                "email" to "same-as-pass@example.test",
+                "password" to "same_as_pass_tamer",
+                "password-confirm" to "same_as_pass_tamer",
+            ),
+        )
+        assertEquals(200, page.statusCode, "Password equal to username must be rejected by password policy")
+        registerForm = extractForm(page, "kc-register-form")
+        assertEquals(0, findUsersByUsername(baseUrl, adminToken, "same_as_pass_tamer").size())
+
+        // US-01 Case 3: mismatched password confirmation is rejected
+        page = browser.submitForm(
+            registerForm,
+            mapOf(
+                "username" to "mismatch_pass_tamer",
+                "email" to "mismatch-pass@example.test",
+                "password" to "valid-password-1234",
+                "password-confirm" to "different-password-5678",
+            ),
+        )
+        assertEquals(200, page.statusCode, "Mismatched password confirmation must be rejected")
+        extractForm(page, "kc-register-form")
+        assertEquals(0, findUsersByUsername(baseUrl, adminToken, "mismatch_pass_tamer").size())
+    }
+
+    @Test
+    fun `hosted registration without firstName enrolls totp and login rejects invalid credentials and invalid otp`() {
+        val baseUrl = System.getProperty(KeycloakContainerResource.KEYCLOAK_BASE_URL_PROPERTY)
+        val adminToken = obtainAdminToken(baseUrl)
+        val username = "misty_${UUID.randomUUID().toString().substring(0, 8)}"
+        val email = "$username@example.test"
+        val password = "cerulean-gym-leader"
+
+        // US-01 Case 1: register using only username, email and password (no firstName/lastName)
+        val registrationBrowser = PkceBrowserSession(baseUrl)
+        val registerPage = openRegistrationPage(registrationBrowser)
+        val registerForm = extractForm(registerPage, "kc-register-form")
+        assertFalse("firstName" in registerForm.inputNames)
+        assertFalse("lastName" in registerForm.inputNames)
+
+        var totpPage = registrationBrowser.submitForm(
+            registerForm,
+            mapOf(
+                "username" to username,
+                "email" to email,
+                "password" to password,
+                "password-confirm" to password,
+            ),
+        )
+        assertEquals(200, totpPage.statusCode, "Expected CONFIGURE_TOTP step after registration")
+        var totpForm = extractForm(totpPage, "kc-totp-settings-form")
+        val initialSecret = requireNotNull(totpForm.hiddenFields["totpSecret"]) {
+            "Expected totpSecret hidden input on CONFIGURE_TOTP page"
+        }
+
+        // Confirm account was persisted without firstName/lastName and requires CONFIGURE_TOTP (not VERIFY_EMAIL)
+        val createdUsers = findUsersByUsername(baseUrl, adminToken, username)
+        assertEquals(1, createdUsers.size(), "Expected newly registered user in Keycloak")
+        val createdUser = createdUsers.getJsonObject(0)
+        assertTrue(createdUser.getString("firstName").isNullOrBlank())
+        assertTrue(createdUser.getString("lastName").isNullOrBlank())
+        val requiredActions = createdUser.getJsonArray("requiredActions")?.map { it.toString() }?.toSet().orEmpty()
+        assertTrue("CONFIGURE_TOTP" in requiredActions, "Expected CONFIGURE_TOTP in $requiredActions")
+        assertFalse("VERIFY_EMAIL" in requiredActions, "VERIFY_EMAIL must not be required on registration")
+
+        // Reject invalid TOTP code during setup
+        val invalidSetupCode = invalidTotpCode(initialSecret, currentTotpStep())
+        totpPage = registrationBrowser.submitForm(
+            totpForm,
+            mapOf("totp" to invalidSetupCode, "userLabel" to "it-device"),
+        )
+        assertEquals(200, totpPage.statusCode, "Invalid TOTP setup code must stay on CONFIGURE_TOTP form")
+        totpForm = extractForm(totpPage, "kc-totp-settings-form")
+        val activeSecret = requireNotNull(totpForm.hiddenFields["totpSecret"]) {
+            "Expected totpSecret hidden input after invalid TOTP setup attempt"
+        }
+
+        // Complete TOTP enrollment with valid RFC 6238 HMAC-SHA256 code
+        val enrollStep = currentTotpStep()
+        val enrollCode = generateTotpHmacSha256(activeSecret, enrollStep)
+        val enrolledRes = registrationBrowser.submitForm(
+            totpForm,
+            mapOf("totp" to enrollCode, "userLabel" to "it-device"),
+        )
+        val enrolledTokens = exchangeCallbackForTokens(registrationBrowser, enrolledRes)
+        assertEquals(username, decodeJwtPayload(enrolledTokens.getString("access_token")).getString("preferred_username"))
+
+        // US-02 Case 2: fresh session rejects nonexistent user, wrong password, and wrong TOTP code
+        val loginBrowser = PkceBrowserSession(baseUrl)
+        var loginPage = loginBrowser.get(loginBrowser.authorizationUri())
+        assertEquals(200, loginPage.statusCode)
+        var loginForm = extractForm(loginPage, "kc-form-login")
+
+        // 1. Nonexistent username
+        loginPage = loginBrowser.submitForm(
+            loginForm,
+            mapOf("username" to "nonexistent_tamer_xyz", "password" to "wrong-password-123"),
+        )
+        assertEquals(200, loginPage.statusCode, "Nonexistent user login must be denied")
+        loginForm = extractForm(loginPage, "kc-form-login")
+        assertTrue(
+            loginPage.body.contains("aria-invalid=\"true\"") || loginPage.body.contains("input-error"),
+            "Expected authentication error for nonexistent user",
+        )
+
+        // 2. Existing username with wrong password (single failure on TEST_USERNAME to avoid quick-login lockout)
+        loginPage = loginBrowser.submitForm(
+            loginForm,
+            mapOf("username" to KeycloakContainerResource.TEST_USERNAME, "password" to "wrong-password-123"),
+        )
+        assertEquals(200, loginPage.statusCode, "Wrong password for existing username must be denied")
+        loginForm = extractForm(loginPage, "kc-form-login")
+        assertTrue(
+            loginPage.body.contains("aria-invalid=\"true\"") || loginPage.body.contains("input-error"),
+            "Expected authentication error for wrong password",
+        )
+
+        // 3. Valid email + correct password transitions to OTP challenge; invalid OTP is denied, valid OTP succeeds
+        var otpPage = loginBrowser.submitForm(
+            loginForm,
+            mapOf("username" to email, "password" to password),
+        )
+        assertEquals(200, otpPage.statusCode, "Expected OTP challenge after valid email and password")
+        var otpForm = extractForm(otpPage, "kc-otp-login-form")
+
+        val invalidChallengeOtp = invalidTotpCode(activeSecret, currentTotpStep())
+        otpPage = loginBrowser.submitForm(otpForm, mapOf("otp" to invalidChallengeOtp))
+        assertEquals(200, otpPage.statusCode, "Invalid TOTP code must deny login")
+        otpForm = extractForm(otpPage, "kc-otp-login-form")
+
+        // Use look-ahead step if clock is still in enrollStep so single-use TOTP code rejection is never hit
+        val nowStep = currentTotpStep()
+        val loginStep = if (nowStep == enrollStep) nowStep + 1 else nowStep
+        val validChallengeOtp = generateTotpHmacSha256(activeSecret, loginStep)
+        val loginCallbackRes = loginBrowser.submitForm(otpForm, mapOf("otp" to validChallengeOtp))
+        val loginTokens = exchangeCallbackForTokens(loginBrowser, loginCallbackRes)
+        assertEquals(username, decodeJwtPayload(loginTokens.getString("access_token")).getString("preferred_username"))
+
+        // 4. Existing email with wrong password on a fresh session (single failure after successful login reset)
+        val wrongEmailPwBrowser = PkceBrowserSession(baseUrl)
+        val wrongEmailPwStart = wrongEmailPwBrowser.get(wrongEmailPwBrowser.authorizationUri())
+        assertEquals(200, wrongEmailPwStart.statusCode)
+        val wrongEmailPwRes = wrongEmailPwBrowser.submitForm(
+            extractForm(wrongEmailPwStart, "kc-form-login"),
+            mapOf("username" to email, "password" to "wrong-password-for-email"),
+        )
+        assertEquals(200, wrongEmailPwRes.statusCode, "Wrong password for existing email must be denied")
+        extractForm(wrongEmailPwRes, "kc-form-login")
+        assertTrue(
+            wrongEmailPwRes.body.contains("aria-invalid=\"true\"") || wrongEmailPwRes.body.contains("input-error"),
+            "Expected authentication error for email login with wrong password",
+        )
+    }
+
     private fun requestServiceToken(clientId: String, clientSecret: String, scope: String): String {
         val response = postTokenEndpoint(
             form = mapOf(
@@ -615,8 +896,275 @@ class KeycloakOidcIntegrationIT {
                 if (parts.size == 2) URLDecoder.decode(parts[1], StandardCharsets.UTF_8) else ""
         }
 
+    private fun obtainAdminToken(baseUrl: String): String {
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/realms/master/protocol/openid-connect/token"))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    formEncode(
+                        mapOf(
+                            "grant_type" to "password",
+                            "client_id" to "admin-cli",
+                            "username" to KeycloakContainerResource.ADMIN_USERNAME,
+                            "password" to KeycloakContainerResource.ADMIN_PASSWORD,
+                        ),
+                    ),
+                ),
+            )
+            .build()
+        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, response.statusCode(), "Admin token request failed: ${response.body()}")
+        return JsonObject(response.body()).getString("access_token")
+    }
+
+    private fun adminGet(baseUrl: String, adminToken: String, path: String): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(
+            URI.create("$baseUrl/admin/realms/${KeycloakContainerResource.REALM}$path"),
+        )
+            .header("Authorization", "Bearer $adminToken")
+            .GET()
+            .build()
+        return http.send(request, HttpResponse.BodyHandlers.ofString())
+    }
+
+    private fun findUsersByUsername(baseUrl: String, adminToken: String, username: String): JsonArray {
+        val res = adminGet(baseUrl, adminToken, "/users?username=${urlEncode(username)}&exact=true")
+        assertEquals(200, res.statusCode(), res.body())
+        return JsonArray(res.body())
+    }
+
+    private fun findUsersByEmail(baseUrl: String, adminToken: String, email: String): JsonArray {
+        val res = adminGet(baseUrl, adminToken, "/users?email=${urlEncode(email)}&exact=true")
+        assertEquals(200, res.statusCode(), res.body())
+        return JsonArray(res.body())
+    }
+
+    private fun openRegistrationPage(browser: PkceBrowserSession): BrowserResponse {
+        val loginPage = browser.get(browser.authorizationUri())
+        assertEquals(200, loginPage.statusCode, "Expected Keycloak login page")
+        val registrationHref = ANCHOR_HREF_REGEX.findAll(loginPage.body)
+            .map { unescapeHtml(it.groupValues[1]) }
+            .firstOrNull { it.contains("registration") }
+            ?: error("Could not locate registration link on Keycloak login page")
+        val registrationPage = browser.get(loginPage.uri.resolve(registrationHref))
+        assertEquals(
+            200,
+            registrationPage.statusCode,
+            "Expected Keycloak registration page, got ${registrationPage.statusCode}: ${registrationPage.body.take(400)}",
+        )
+        return registrationPage
+    }
+
+    private fun exchangeCallbackForTokens(
+        browser: PkceBrowserSession,
+        callbackResponse: BrowserResponse,
+    ): JsonObject {
+        assertEquals(
+            302,
+            callbackResponse.statusCode,
+            "Expected 302 redirect to callback, got ${callbackResponse.statusCode}",
+        )
+        val location = requireNotNull(callbackResponse.location) { "Callback Location header missing" }
+        assertTrue(location.startsWith(browser.redirectUri), "Unexpected redirect URI: $location")
+        val queryParams = parseQuery(URI.create(location).rawQuery.orEmpty())
+        assertEquals(browser.state, queryParams["state"])
+        val code = requireNotNull(queryParams["code"]) { "Authorization code missing from callback redirect" }
+
+        val tokenRes = postTokenEndpoint(
+            form = mapOf(
+                "grant_type" to "authorization_code",
+                "client_id" to "monster-tamer-web",
+                "code" to code,
+                "redirect_uri" to browser.redirectUri,
+                "code_verifier" to browser.verifier,
+            ),
+        )
+        assertEquals(200, tokenRes.statusCode(), "PKCE token exchange failed: ${tokenRes.body()}")
+        val tokens = JsonObject(tokenRes.body())
+        val idClaims = decodeJwtPayload(tokens.getString("id_token"))
+        assertEquals(browser.nonce, idClaims.getString("nonce"))
+        return tokens
+    }
+
+    private fun extractForm(page: BrowserResponse, formId: String): HtmlForm {
+        val match = FORM_BLOCK_REGEX.findAll(page.body).firstOrNull { candidate ->
+            ID_ATTR_REGEX.find(candidate.groupValues[1])?.groupValues?.get(1) == formId
+        } ?: error("Could not locate form id='$formId' in Keycloak HTML")
+
+        val actionAttr = ACTION_ATTR_REGEX.find(match.groupValues[1])?.groupValues?.get(1)
+            ?: error("Form '$formId' has no action attribute")
+        val actionUri = page.uri.resolve(unescapeHtml(actionAttr))
+
+        val inputNames = linkedSetOf<String>()
+        val hiddenFields = linkedMapOf<String, String>()
+        for (input in INPUT_TAG_REGEX.findAll(match.groupValues[2])) {
+            val attrs = input.groupValues[1]
+            val name = NAME_ATTR_REGEX.find(attrs)?.groupValues?.get(1) ?: continue
+            inputNames.add(name)
+            val type = TYPE_ATTR_REGEX.find(attrs)?.groupValues?.get(1)?.lowercase()
+            if (type == "hidden") {
+                val value = VALUE_ATTR_REGEX.find(attrs)?.groupValues?.get(1)?.let(::unescapeHtml).orEmpty()
+                hiddenFields[name] = value
+            }
+        }
+        return HtmlForm(actionUri = actionUri, inputNames = inputNames, hiddenFields = hiddenFields)
+    }
+
+    private fun currentTotpStep(): Long = Instant.now().epochSecond / TOTP_PERIOD_SECONDS
+
+    private fun generateTotpHmacSha256(rawSecret: String, timeStep: Long): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(rawSecret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256"))
+        val hash = mac.doFinal(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(timeStep).array())
+        val offset = hash[hash.size - 1].toInt() and 0x0f
+        val binary = ((hash[offset].toInt() and 0x7f) shl 24) or
+            ((hash[offset + 1].toInt() and 0xff) shl 16) or
+            ((hash[offset + 2].toInt() and 0xff) shl 8) or
+            (hash[offset + 3].toInt() and 0xff)
+        return (binary % TOTP_MODULO).toString().padStart(TOTP_DIGITS, '0')
+    }
+
+    private fun invalidTotpCode(rawSecret: String, baseStep: Long): String {
+        val validWindow = (-1L..1L).map { generateTotpHmacSha256(rawSecret, baseStep + it) }.toSet()
+        var candidate = 111111
+        while (candidate.toString().padStart(TOTP_DIGITS, '0') in validWindow) {
+            candidate = (candidate + 137) % TOTP_MODULO
+        }
+        return candidate.toString().padStart(TOTP_DIGITS, '0')
+    }
+
+    private fun unescapeHtml(value: String): String = value
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+
+    private data class BrowserResponse(
+        val statusCode: Int,
+        val uri: URI,
+        val location: String?,
+        val body: String,
+    )
+
+    private data class HtmlForm(
+        val actionUri: URI,
+        val inputNames: Set<String>,
+        val hiddenFields: Map<String, String>,
+    )
+
+    private class PkceBrowserSession(
+        private val baseUrl: String,
+        val redirectUri: String = "http://localhost:3000/auth/callback",
+    ) {
+        val verifier: String = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            ByteArray(48).also { SecureRandom().nextBytes(it) },
+        )
+        val state: String = UUID.randomUUID().toString()
+        val nonce: String = UUID.randomUUID().toString()
+        private val cookies = linkedMapOf<String, String>()
+        private val client: HttpClient = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build()
+
+        fun authorizationUri(): URI {
+            val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(StandardCharsets.US_ASCII)),
+            )
+            val query = formEncode(
+                mapOf(
+                    "response_type" to "code",
+                    "client_id" to "monster-tamer-web",
+                    "redirect_uri" to redirectUri,
+                    "scope" to "openid game:read game:write",
+                    "state" to state,
+                    "nonce" to nonce,
+                    "code_challenge" to challenge,
+                    "code_challenge_method" to "S256",
+                ),
+            )
+            return URI.create("$baseUrl/realms/${KeycloakContainerResource.REALM}/protocol/openid-connect/auth?$query")
+        }
+
+        fun get(uri: URI): BrowserResponse = follow(uri) { target ->
+            withCookies(HttpRequest.newBuilder(target)).GET().build()
+        }
+
+        fun submitForm(form: HtmlForm, overrides: Map<String, String>): BrowserResponse {
+            val payload = LinkedHashMap<String, String>(form.hiddenFields)
+            payload.putAll(overrides)
+            return follow(form.actionUri) { target ->
+                withCookies(HttpRequest.newBuilder(target))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(formEncode(payload)))
+                    .build()
+            }
+        }
+
+        private fun withCookies(builder: HttpRequest.Builder): HttpRequest.Builder {
+            if (cookies.isNotEmpty()) {
+                builder.header("Cookie", cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" })
+            }
+            return builder
+        }
+
+        private fun captureCookies(response: HttpResponse<String>) {
+            for (setCookie in response.headers().allValues("set-cookie")) {
+                val pair = setCookie.substringBefore(';').trim()
+                val eq = pair.indexOf('=')
+                if (eq <= 0) {
+                    continue
+                }
+                val name = pair.substring(0, eq).trim()
+                val value = pair.substring(eq + 1).trim()
+                if (value.isEmpty() || setCookie.contains("Max-Age=0", ignoreCase = true)) {
+                    cookies.remove(name)
+                } else {
+                    cookies[name] = value
+                }
+            }
+        }
+
+        private fun follow(initialUri: URI, requestBuilder: (URI) -> HttpRequest): BrowserResponse {
+            var currentUri = initialUri
+            var response = client.send(requestBuilder(currentUri), HttpResponse.BodyHandlers.ofString())
+            captureCookies(response)
+            repeat(MAX_REDIRECTS) {
+                val location = response.headers().firstValue("Location").orElse(null)
+                if (response.statusCode() !in 300..399 || location.isNullOrBlank()) {
+                    return BrowserResponse(response.statusCode(), currentUri, location, response.body())
+                }
+                if (location.startsWith(redirectUri)) {
+                    return BrowserResponse(response.statusCode(), currentUri, location, response.body())
+                }
+                currentUri = currentUri.resolve(location)
+                response = client.send(
+                    withCookies(HttpRequest.newBuilder(currentUri)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(),
+                )
+                captureCookies(response)
+            }
+            error("Keycloak returned too many redirects starting from $initialUri")
+        }
+    }
+
     companion object {
         private val FORM_ACTION_REGEX = Regex("""<form[^>]*\baction="([^"]+)"""")
+        private val FORM_BLOCK_REGEX = Regex(
+            """<form\b([^>]*)>(.*?)</form>""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+        )
+        private val INPUT_TAG_REGEX = Regex("""<input\b([^>]*)/?>""", RegexOption.IGNORE_CASE)
+        private val ID_ATTR_REGEX = Regex("""\bid="([^"]+)"""")
+        private val ACTION_ATTR_REGEX = Regex("""\baction="([^"]+)"""")
+        private val NAME_ATTR_REGEX = Regex("""\bname="([^"]+)"""")
+        private val TYPE_ATTR_REGEX = Regex("""\btype="([^"]+)"""")
+        private val VALUE_ATTR_REGEX = Regex("""\bvalue="([^"]*)"""")
+        private val ANCHOR_HREF_REGEX = Regex("""<a\b[^>]*\bhref="([^"]+)"""", RegexOption.IGNORE_CASE)
+        private const val MAX_REDIRECTS = 12
+        private const val TOTP_PERIOD_SECONDS = 30L
+        private const val TOTP_DIGITS = 6
+        private const val TOTP_MODULO = 1_000_000
     }
 }
 
