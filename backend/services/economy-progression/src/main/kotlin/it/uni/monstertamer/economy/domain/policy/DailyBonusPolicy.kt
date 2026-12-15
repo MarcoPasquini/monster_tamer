@@ -6,7 +6,7 @@ import java.time.LocalDate
 
 object DailyBonusPolicy {
     fun streakForClaim(previousStreak: PlayerStreak?, gameDate: LocalDate): Int =
-        if (previousStreak?.lastGameDate == gameDate.minusDays(1)) {
+        if (previousStreak != null && previousStreak.lastGameDate == gameDate.minusDays(1)) {
             Math.addExact(previousStreak.currentStreak, 1)
         } else {
             1

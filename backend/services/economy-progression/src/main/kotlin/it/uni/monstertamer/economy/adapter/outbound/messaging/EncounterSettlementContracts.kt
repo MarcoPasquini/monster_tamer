@@ -3,7 +3,6 @@ package it.uni.monstertamer.economy.adapter.outbound.messaging
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
-import tools.jackson.databind.node.ObjectNode
 import it.uni.monstertamer.economy.application.exception.InvalidSettlementEventException
 import it.uni.monstertamer.economy.application.port.outbound.AbilitySnapshot
 import it.uni.monstertamer.economy.application.port.outbound.BattleMonsterOutcome
@@ -153,7 +152,7 @@ class EncounterSettlementContractMapper(
             put("aggregateId", settlement.id.toString())
             put("correlationId", command.correlationId)
             put("causationId", command.eventId.toString())
-            set<ObjectNode>("payload", objectMapper.createObjectNode().apply {
+            set("payload", objectMapper.createObjectNode().apply {
                 put("settlementId", settlement.id.toString())
                 put("encounterId", command.encounterId.toString())
                 put("playerId", command.playerId.toString())
@@ -161,7 +160,7 @@ class EncounterSettlementContractMapper(
                 put("outcome", command.outcome.name)
                 put("totalTurns", command.totalTurns)
                 put("threshold", command.threshold)
-                set<ObjectNode>("reward", objectMapper.createObjectNode().apply {
+                set("reward", objectMapper.createObjectNode().apply {
                     put("baseCoins", baseReward)
                     put("duplicateBonusCoins", duplicateReward)
                     put("totalCoins", Math.addExact(baseReward, duplicateReward))
@@ -173,9 +172,9 @@ class EncounterSettlementContractMapper(
                         putNull("walletTransactionId")
                     }
                 })
-                set<ObjectNode>("teamSnapshot", objectMapper.valueToTree(toPayload(command).teamSnapshot))
-                set<ObjectNode>("opponentSnapshot", objectMapper.valueToTree(toPayload(command).opponentSnapshot))
-                set<JsonNode>("consequences", objectMapper.readTree(consequence.rawPayloadJson))
+                set("teamSnapshot", objectMapper.valueToTree(toPayload(command).teamSnapshot))
+                set("opponentSnapshot", objectMapper.valueToTree(toPayload(command).opponentSnapshot))
+                set("consequences", objectMapper.readTree(consequence.rawPayloadJson))
             })
         }
         return SerializedSettlementEvent(

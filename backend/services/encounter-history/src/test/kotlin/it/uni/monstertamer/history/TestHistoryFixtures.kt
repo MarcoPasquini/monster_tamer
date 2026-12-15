@@ -1,8 +1,8 @@
 package it.uni.monstertamer.history
 
 import tools.jackson.databind.ObjectMapper
-import tools.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+import tools.jackson.databind.cfg.DateTimeFeature
+import tools.jackson.databind.json.JsonMapper
 import it.uni.monstertamer.history.application.command.RecordEncounterHistoryCommand
 import it.uni.monstertamer.history.domain.model.AbilitySnapshot
 import it.uni.monstertamer.history.domain.model.AcquisitionOutcome
@@ -28,10 +28,10 @@ object TestHistoryFixtures {
     val AQUA_JET_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000004")
     val VINE_LASH_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000007")
 
-    private val testObjectMapper: ObjectMapper = ObjectMapper()
-        .findAndRegisterModules()
-        .registerModule(JavaTimeModule())
-        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+    private val testObjectMapper: ObjectMapper = JsonMapper.builder()
+        .findAndAddModules()
+        .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+        .build()
 
     fun emberClaw(): AbilitySnapshot = AbilitySnapshot(
         id = EMBER_CLAW_ID,

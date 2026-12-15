@@ -395,10 +395,12 @@ class JpaEncounterSettlementRepository(
             ?.let(UUID::fromString)
         val explicitLostIds = root.get("lostMonsterIds")
             ?.takeIf { it.isArray }
+            ?.values()
             ?.map { UUID.fromString(it.asText()) }
             ?: emptyList()
         val explicitLostMonsters = root.get("lostMonsters")
             ?.takeIf { it.isArray && it.size() > 0 }
+            ?.values()
             ?.map(::parseLostMonster)
         val teamById = teamSnapshot.associateBy { it.ownedMonsterId }
         val lostMonsters = explicitLostMonsters ?: explicitLostIds.mapNotNull { lostId ->
@@ -421,6 +423,7 @@ class JpaEncounterSettlementRepository(
         }
         val knockedDownMonsters = root.get("knockedDownMonsters")
             ?.takeIf { it.isArray }
+            ?.values()
             ?.map(::parseSettledMonster)
             ?: emptyList()
         return SettlementConsequenceSummary(

@@ -213,7 +213,7 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
         val json = String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8)
         val claims = objectMapper.readTree(json)
         val audNode = claims.path("aud")
-        val audiences = if (audNode.isArray) audNode.map { it.asText() }.toSet() else setOf(audNode.asText())
+        val audiences = if (audNode.isArray) audNode.values().map { it.asText() }.toSet() else setOf(audNode.asText())
         val scopes = claims.path("scope").asText().split(' ').toSet()
         return "collection-team-internal" in audiences &&
             "collection:read" in scopes &&

@@ -1,8 +1,8 @@
 package it.uni.monstertamer.economy.adapter.outbound.messaging
 
 import tools.jackson.databind.ObjectMapper
-import tools.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+import tools.jackson.databind.cfg.DateTimeFeature
+import tools.jackson.databind.json.JsonMapper
 import it.uni.monstertamer.economy.SettlementTestFixtures
 import it.uni.monstertamer.economy.application.exception.InvalidSettlementEventException
 import it.uni.monstertamer.economy.application.port.outbound.AcquisitionOutcome
@@ -22,10 +22,10 @@ import java.time.Instant
 import java.util.UUID
 
 class EncounterSettlementContractsTest {
-    private val objectMapper: ObjectMapper = ObjectMapper()
-        .findAndRegisterModules()
-        .registerModule(JavaTimeModule())
-        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+    private val objectMapper: ObjectMapper = JsonMapper.builder()
+        .findAndAddModules()
+        .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+        .build()
 
     private val mapper = EncounterSettlementContractMapper(objectMapper)
 
@@ -216,7 +216,7 @@ class EncounterSettlementContractsTest {
             put("aggregateId", command.encounterId.toString())
             put("correlationId", command.correlationId)
             put("causationId", command.causationId)
-            set<tools.jackson.databind.JsonNode>("payload", payloadNode)
+            set("payload", payloadNode)
         }
         return objectMapper.writeValueAsString(envelope)
     }

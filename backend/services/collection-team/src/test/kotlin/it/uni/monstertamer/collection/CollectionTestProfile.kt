@@ -189,7 +189,7 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
 
             val token = auth.removePrefix("Bearer ").trim()
             val claims = decodeJwtClaims(token, objectMapper)
-            val audiences = claims?.path("aud")?.map { it.asText() }?.toSet().orEmpty()
+            val audiences = claims?.path("aud")?.values()?.map { it.asText() }?.toSet().orEmpty()
             val scopes = claims?.path("scope")?.asText()?.split(' ')?.toSet().orEmpty()
             val clientId = claims?.path("client_id")?.asText()
             val subject = claims?.path("sub")?.asText()

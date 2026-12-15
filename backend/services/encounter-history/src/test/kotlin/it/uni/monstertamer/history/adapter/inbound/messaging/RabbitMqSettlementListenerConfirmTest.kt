@@ -239,7 +239,7 @@ class RabbitMqSettlementListenerConfirmTest {
             },
         )
         val stubConsumer = object : EncounterSettlementConsumer(
-            parser = EncounterSettlementCompletedV1Parser(com.fasterxml.jackson.databind.ObjectMapper()),
+            parser = EncounterSettlementCompletedV1Parser(tools.jackson.databind.ObjectMapper()),
             recordEncounterHistory = dummyUseCase,
             meterRegistry = meterRegistry,
         ) {

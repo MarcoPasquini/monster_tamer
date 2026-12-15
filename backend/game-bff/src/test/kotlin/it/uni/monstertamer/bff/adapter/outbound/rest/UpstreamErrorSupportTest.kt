@@ -1,7 +1,7 @@
 package it.uni.monstertamer.bff.adapter.outbound.rest
 
 import tools.jackson.databind.DeserializationFeature
-import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import io.smallrye.mutiny.Uni
 import it.uni.monstertamer.bff.adapter.outbound.rest.dto.DownstreamActiveEncounterDto
 import it.uni.monstertamer.bff.adapter.outbound.rest.dto.DownstreamDailyBonusStatusDto
@@ -30,9 +30,10 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class UpstreamErrorSupportTest {
-    private val strictMapper = ObjectMapper()
-        .findAndRegisterModules()
+    private val strictMapper = JsonMapper.builder()
+        .findAndAddModules()
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true)
+        .build()
 
     private val support = UpstreamErrorSupport(
         objectMapper = strictMapper,
