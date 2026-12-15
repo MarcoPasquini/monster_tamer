@@ -313,7 +313,7 @@ Mutations such as daily-bonus claims, purchases, initialization and encounter co
 ## Authentication and transport security
 
 - Traefik terminates HTTPS and redirects HTTP to HTTPS.
-- Keycloak hosts registration, username/email login, email verification, TOTP and optional social providers. The public SPA client uses Authorization Code + PKCE; only the realm token endpoint issues tokens.
+- Keycloak hosts registration, username/email login, TOTP and optional social providers. The public SPA client uses Authorization Code + PKCE; only the realm token endpoint issues tokens.
 - Keycloak issues short-lived signed JWT access tokens through authorization-code, refresh-token and client-credentials grants and publishes OIDC/JWKS metadata. Authorization codes are single-use and bound to the client, exact redirect URI and S256 challenge.
 - The browser keeps access, refresh and ID tokens in memory. Refresh tokens rotate and replay is rejected. Reload uses `prompt=none` with the Keycloak SSO session.
 - The frontend sends access tokens as `Authorization: Bearer ...` headers to same-origin `/api` routes.

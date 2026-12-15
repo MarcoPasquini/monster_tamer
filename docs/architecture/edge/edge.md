@@ -244,7 +244,7 @@ The detailed token model, sequence flows, design rationale and credential-activa
 
 Keycloak:
 
-- Hosts registration with required unique username/email, login with either identifier, email verification, password recovery and TOTP.
+- Hosts registration with required unique username/email, login with either identifier, password recovery and TOTP.
 - Brokers Google/Facebook authentication when provider credentials are configured.
 - Implements OIDC Authorization Code + PKCE with exact redirect URIs and single-use codes.
 - Issues signed JWT access tokens through its realm token endpoint for authorization-code, refresh-token and service-client client-credentials grants.

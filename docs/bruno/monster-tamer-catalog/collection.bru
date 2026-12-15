@@ -18,7 +18,7 @@ docs {
 
   2. Select the **Local Docker** environment (`https://localhost:8443`).
   3. Trust `.local/secrets/traefik-tls-cert.pem` in Bruno Preferences.
-  4. Configure Bruno OAuth 2.0 Authorization Code with PKCE using authorization endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/auth`, token endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/token`, client `monster-tamer-web`, the environment callback, and scope `openid game:read game:write`. Complete the hosted registration/login, email verification, and TOTP flow. Store the acquired token in the collection `accessToken` variable.
+  4. Configure Bruno OAuth 2.0 Authorization Code with PKCE using authorization endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/auth`, token endpoint `{{baseUrl}}/realms/monster-tamer/protocol/openid-connect/token`, client `monster-tamer-web`, the environment callback, and scope `openid game:read game:write`. Complete the hosted registration/login and TOTP flow. Store the acquired token in the collection `accessToken` variable.
 
   ## Flow
 

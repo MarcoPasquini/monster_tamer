@@ -18,7 +18,7 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Registrazione con successo.
 >
-> **Dato che** un utente non autenticato si trova nella schermata di registrazione Keycloak, **quando** inserisce uno username e una email non ancora utilizzati, una password valida e conferma, **allora** il sistema crea il nuovo account, memorizza le credenziali in modo sicuro, avvia verifica email e configurazione TOTP e conferma l'avvenuta registrazione.
+> **Dato che** un utente non autenticato si trova nella schermata di registrazione Keycloak, **quando** inserisce uno username e una email non ancora utilizzati, una password valida e conferma, **allora** il sistema crea il nuovo account, memorizza le credenziali in modo sicuro, avvia la configurazione TOTP e conferma l'avvenuta registrazione.
 >
 > **Caso 2**: Tentativo di registrazione con username già esistente.
 >
@@ -38,7 +38,7 @@
 > ### Criteri di accettazione:
 > **Caso 1**: Accesso con credenziali valide.
 >
-> **Dato che** il giocatore possiede un account registrato e verificato, **quando** inserisce il proprio username o email, la password corretta e il secondo fattore nella schermata di login Keycloak, **allora** il sistema autentica il giocatore e completa il flusso OAuth2/OIDC con PKCE che rilascia un token JWT valido e consente l'accesso alle funzionalità di gioco.
+> **Dato che** il giocatore possiede un account registrato, **quando** inserisce il proprio username o email, la password corretta e il secondo fattore nella schermata di login Keycloak, **allora** il sistema autentica il giocatore e completa il flusso OAuth2/OIDC con PKCE che rilascia un token JWT valido e consente l'accesso alle funzionalità di gioco.
 >
 > **Caso 2**: Accesso fallito per credenziali errate.
 >
