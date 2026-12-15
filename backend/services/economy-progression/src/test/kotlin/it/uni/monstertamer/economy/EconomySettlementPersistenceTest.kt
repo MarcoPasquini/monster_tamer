@@ -90,17 +90,17 @@ class EconomySettlementPersistenceTest {
             outcome = it.uni.monstertamer.economy.application.port.outbound.EncounterOutcome.FLIGHT,
         )
         intake.execute(flightCmd, "flight-fp", now)
-        val flightClaimed = settlementRepository.claimNext(now, now.plusSeconds(60))!!
+        val flightSettlementId = settlementRepository.findByEncounterId(flightCmd.encounterId)!!.settlementId
         val flightConsequence = CollectionConsequenceResult(
             operationId = UUID.randomUUID(),
             acquisitionOutcome = AcquisitionOutcome.NONE,
             rawPayloadJson = """{"operationId":"${UUID.randomUUID()}","encounterId":"${flightCmd.encounterId}","playerId":"${flightCmd.playerId}","outcome":"FLIGHT","acquisitionOutcome":"NONE","lostMonsterIds":[],"knockedDownMonsters":[]}""",
         )
-        val flightApplied = settlementRepository.recordCollectionApplied(flightClaimed.id, flightConsequence, 0L, 0L, now)
+        val flightApplied = settlementRepository.recordCollectionApplied(flightSettlementId, flightConsequence, 0L, 0L, now)
         settlementRepository.complete(flightApplied, now)
         val flightOutbox = objectMapper.readTree(
             entityManager.createNativeQuery(
-                "SELECT payload FROM economy_progression.economy_outbox_events WHERE aggregate_id = '${flightClaimed.id}'",
+                "SELECT payload FROM economy_progression.economy_outbox_events WHERE aggregate_id = '$flightSettlementId'",
             ).singleResult.toString(),
         )
         assertEquals(0L, flightOutbox.get("payload").get("reward").get("totalCoins").asLong())

@@ -503,7 +503,7 @@ class EconomyApiTest {
             opponentLevel = 6,
         )
         intakeSettlement.execute(upgradeCmd, "upgrade-status-fp", now)
-        val upgradeSettlement = settlementRepository.claimNext(now, now.plusSeconds(60))!!
+        val upgradeSettlementId = settlementRepository.findByEncounterId(upgradedEncounterId)!!.settlementId
         val upgradedId = UUID.randomUUID()
         val upgradeConsequence = CollectionConsequenceResult(
             operationId = UUID.randomUUID(),
@@ -538,7 +538,7 @@ class EconomyApiTest {
             """.trimIndent(),
         )
         val upgradeApplied = settlementRepository.recordCollectionApplied(
-            settlementId = upgradeSettlement.id,
+            settlementId = upgradeSettlementId,
             consequence = upgradeConsequence,
             baseRewardCoins = 125L,
             duplicateBonusCoins = 0L,

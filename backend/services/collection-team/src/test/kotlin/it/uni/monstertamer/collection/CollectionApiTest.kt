@@ -1254,6 +1254,15 @@ class CollectionApiTest {
                 .body("code", equalTo("VALIDATION_FAILED"))
         }
 
+        // Heal m3 so both m3 and m1 are AVAILABLE before testing the omitted knockedOutOrder fallback
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .header("Idempotency-Key", "heal-m3-ko-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m3","healAmount":50}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then().statusCode(200)
+
         // Omitting knockedOutOrder falls back deterministically to teamMonsters order ([m3, m1], 3 monsters -> both knocked down)
         given()
             .header("Authorization", "Bearer $economyToken")
