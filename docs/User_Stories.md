@@ -36,7 +36,7 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 4:** Dati mancanti o formato non valido.
 >
-> **Dato che** un utente si trova nella schermata di registrazione, **quando** invia username, email o password vuoti oppure non conformi ai requisiti di formato o complessità, **allora** il sistema rifiuta la richiesta e indica che i dati inseriti non sono validi.
+> **Dato che** un utente si trova nella schermata di registrazione, **quando** invia la richiesta con uno o più campi obbligatori vuoti (username, email o password), con un indirizzo email in formato non valido oppure con una password non conforme ai requisiti di lunghezza e sicurezza (lunghezza compresa tra 12 e 72 caratteri e diversa da username ed email), **allora** il sistema rifiuta la registrazione senza creare l'account e indica quali dati inseriti non sono validi.
 >
 > **Vincoli tecnici / Regole di dominio:** Registrazione ospitata da Keycloak nel realm `monster-tamer` su canale cifrato HTTPS; unicità di username ed email; policy password (`12–72` caratteri, esclusione di username/email, divieto di riuso delle ultime 5 password); memorizzazione sicura delle credenziali con hashing; configurazione TOTP come azione richiesta predefinita (nessuna conferma email obbligatoria alla registrazione).
 >
@@ -61,7 +61,11 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** il giocatore ha una sessione attiva nel gioco, **quando** richiede di uscire dall'account, **allora** il sistema termina la sessione, riporta il giocatore allo stato non autenticato e richiede una nuova autenticazione per accedere nuovamente alle schermate riservate.
 >
-> **Vincoli tecnici / Regole di dominio:** Autenticazione conforme a OAuth 2.0 / OIDC tramite Keycloak con Authorization Code Flow e PKCE (`S256`) sul client pubblico `monster-tamer-web`, rilascio di token JWT firmati (`RS256`) conservati esclusivamente in memoria nel browser (mai in `localStorage` o URL), rotazione dei refresh token con rigetto del riuso e chiusura sessione tramite RP-Initiated Logout. Il solo accesso non inizializza la partita né riscatta il bonus giornaliero.
+> **Caso 4:** Accesso negato per account non verificato o temporaneamente bloccato.
+>
+> **Dato che** un account registrato non ha ancora completato la verifica dell'indirizzo email o la configurazione del secondo fattore di autenticazione, oppure ha subito un blocco temporaneo dopo ripetuti tentativi di accesso falliti, **quando** l'utente tenta di accedere al gioco, **allora** il sistema impedisce l'ingresso alle funzionalità di gioco, richiedendo il completamento delle azioni obbligatorie pendenti oppure segnalando il blocco temporaneo fino al termine del periodo di attesa.
+>
+> **Vincoli tecnici / Regole di dominio:** Autenticazione conforme a OAuth 2.0 / OIDC tramite Keycloak con Authorization Code Flow e PKCE (`S256`) sul client pubblico `monster-tamer-web`, rilascio di token JWT firmati (`RS256`) conservati esclusivamente in memoria nel browser (mai in `localStorage` o URL), rotazione dei refresh token con rigetto del riuso e chiusura sessione tramite RP-Initiated Logout. Protezione brute-force attiva sul realm (`10` tentativi falliti, blocco temporaneo non permanente con attesa progressiva da `60 s` fino a `900 s`); verifica email e configurazione TOTP obbligatorie prima di completare l'accesso. Il solo accesso non inizializza la partita né riscatta il bonus giornaliero.
 >
 > **Dipendenze:** US-01
 
@@ -93,13 +97,13 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 1:** Aggiornamento di nome giocatore, avatar e fuso orario.
 >
-> **Dato che** il giocatore è autenticato, **quando** inserisce un nome giocatore valido, seleziona un avatar disponibile (oppure rimuove quello attuale) e/o imposta un fuso orario riconosciuto confermando il salvataggio, **allora** il sistema aggiorna il profilo e mostra le nuove preferenze nell'interfaccia.
+> **Dato che** il giocatore è autenticato, **quando** inserisce un nome giocatore conforme ai limiti di lunghezza e formato (da 3 a 32 caratteri, iniziato e terminato da lettera o cifra, senza spazi consecutivi), seleziona un avatar attivo tra quelli disponibili nel catalogo (oppure rimuove quello attuale) e/o imposta un fuso orario riconosciuto confermando il salvataggio, **allora** il sistema aggiorna il profilo e mostra le nuove preferenze (incluso il nuovo avatar o la sua rimozione) nell'interfaccia.
 >
 > **Caso 2:** Dati del profilo non validi.
 >
-> **Dato che** il giocatore sta modificando il proprio profilo, **quando** tenta di salvare un nome vuoto o con caratteri non ammessi, un avatar non disponibile oppure un fuso orario non riconosciuto, **allora** il sistema rifiuta la modifica, mantiene invariati i dati precedenti e segnala l'errore.
+> **Dato che** il giocatore sta modificando il proprio profilo, **quando** tenta di salvare un nome vuoto, fuori dai limiti di lunghezza (inferiore a 3 o superiore a 32 caratteri), con spazi consecutivi o con caratteri non ammessi, un avatar inesistente o non disponibile nel catalogo attivo, oppure un fuso orario non riconosciuto, **allora** il sistema rifiuta la modifica, mantiene invariati nome, avatar e fuso orario precedenti e segnala l'errore.
 >
-> **Vincoli tecnici / Regole di dominio:** `displayName` normalizzato di `3..32` caratteri (`[A-Za-z0-9 ._'-]`, inizio e fine alfanumerici, senza spazi consecutivi né caratteri HTML/di controllo); `avatarId` verificato rispetto agli avatar attivi del catalogo profilo (con supporto alla rimozione esplicita); `timezone` validato secondo lo standard IANA (default `UTC`, predisposto per la futura adozione per giocatore sul bonus giornaliero); aggiornamento parziale `PATCH /api/v1/players/me` con controllo di concorrenza ottimistico (`expectedVersion`).
+> **Vincoli tecnici / Regole di dominio:** `displayName` normalizzato (trim) di `3..32` caratteri con inizio e fine alfanumerici, supporto a lettere (inclusi i caratteri alfabetici accentati Unicode), cifre, spazio singolo e separatori `._'-`, divieto di spazi consecutivi e di caratteri HTML o di controllo; `avatarId` verificato rispetto agli avatar attivi del catalogo profilo (con supporto alla rimozione esplicita tramite `null` e rifiuto di avatar inesistenti o disattivati); `timezone` validato secondo lo standard IANA (default `UTC`, memorizzato come preferenza del profilo); aggiornamento parziale `PATCH /api/v1/players/me` con controllo di concorrenza ottimistico (`expectedVersion`).
 >
 > **Dipendenze:** US-02
 
@@ -133,19 +137,27 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > ### Criteri di accettazione
 >
-> **Caso 1:** Riscatto del bonus giornaliero e avanzamento della serie.
+> **Caso 1:** Consultazione del calendario bonus in sola lettura.
 >
-> **Dato che** il giocatore è autenticato e non ha ancora riscattato il bonus nella giornata corrente, **quando** richiede il bonus dal calendario di gioco, **allora** il sistema accredita sul suo saldo la quantità di monete corrispondente al giorno corrente della serie, aggiorna la serie consecutiva e registra il riscatto odierno.
+> **Dato che** il giocatore è autenticato, **quando** consulta il calendario del bonus giornaliero, **allora** il sistema mostra se il bonus odierno è già stato riscattato, le date già riscattate nel mese corrente, il saldo attuale e l'anteprima della ricompensa prevista per oggi e per il giorno successivo, senza modificare saldo né serie.
 >
-> **Caso 2:** Prevenzione del doppio riscatto nella stessa giornata.
+> **Caso 2:** Riscatto del bonus giornaliero.
+>
+> **Dato che** il giocatore è autenticato e non ha ancora riscattato il bonus nella giornata corrente, **quando** richiede il bonus dal calendario di gioco, **allora** il sistema accredita sul suo saldo la quantità di monete corrispondente al giorno corrente della serie (al primo giorno di serie la ricompensa base iniziale), aggiorna la serie consecutiva e registra il riscatto odierno.
+>
+> **Caso 3:** Incremento della ricompensa su giorni consecutivi.
+>
+> **Dato che** il giocatore ha già riscattato il bonus nella giornata immediatamente precedente, **quando** riscatta il bonus nella giornata corrente, **allora** la serie consecutiva aumenta di 1 e la ricompensa accreditata cresce dell'incremento configurato rispetto al giorno precedente (ad esempio da 100 a 125, poi 150 monete).
+>
+> **Caso 4:** Prevenzione del doppio riscatto nella stessa giornata.
 >
 > **Dato che** il giocatore ha già riscattato il bonus giornaliero nella giornata corrente, **quando** tenta di riscattarlo nuovamente nello stesso giorno, **allora** il sistema non accredita ulteriori monete e mantiene invariati saldo e serie.
 >
-> **Caso 3:** Azzeramento della serie dopo un giorno senza riscatto.
+> **Caso 5:** Azzeramento della serie dopo un giorno senza riscatto.
 >
 > **Dato che** il giocatore ha lasciato trascorrere almeno una giornata senza riscattare il bonus, **quando** effettua il riscatto successivo, **allora** la serie riparte dal primo giorno e viene accreditata la ricompensa base iniziale.
 >
-> **Vincoli tecnici / Regole di dominio:** Il portafoglio iniziale ha saldo di `0` monete. Il primo giorno di una serie consecutiva accredita `100` monete; ogni giorno consecutivo successivo aumenta il premio di `25` monete; un giorno saltato azzera la serie. Il riscatto è un comando esplicito e idempotente (mai attivato da una semplice lettura o dal solo login). La data di gioco usa temporaneamente `UTC` come fuso orario globale; in futuro potrà derivare dalla preferenza timezone autorevole del profilo (`US-04`).
+> **Vincoli tecnici / Regole di dominio:** Il portafoglio iniziale ha saldo di `0` monete. Gli importi base e di incremento sono configurabili (regola vigente: il primo giorno di una serie consecutiva accredita `100` monete; ogni giorno consecutivo successivo aumenta il premio di `25` monete; un giorno saltato azzera la serie). La consultazione dello stato calendario avviene in sola lettura; il riscatto è un comando esplicito e idempotente (mai attivato da una lettura o dal solo login). La data di gioco è determinata dal fuso orario globale configurato sul server (attualmente `UTC`).
 >
 > **Dipendenze:** US-02
 
@@ -177,19 +189,19 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 > [!danger] US-08 — Ricevere una collezione iniziale
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
-> **Come** giocatore, **voglio** ricevere una dotazione iniziale di mostri quando comincio a giocare, **in modo da** poter formare la mia prima squadra.
+> **Come** giocatore, **voglio** ricevere il mio primo mostro iniziale e attivare il mio portafoglio quando comincio a giocare, **in modo da** inaugurare la mia collezione e poter formare la mia prima squadra.
 >
 > ### Criteri di accettazione
 >
-> **Caso 1:** Assegnazione iniziale al primo avvio.
+> **Caso 1:** Assegnazione del mostro iniziale e attivazione del portafoglio al primo avvio.
 >
-> **Dato che** un nuovo giocatore autenticato accede per la prima volta al gioco con la collezione vuota, **quando** completa l'inizializzazione della partita, **allora** il sistema assegna alla sua collezione personale la dotazione iniziale di mostri a livello 1 con punti vita al massimo (100%) e attiva il suo portafoglio iniziale.
+> **Dato che** un nuovo giocatore autenticato accede per la prima volta al gioco con la collezione vuota, **quando** completa l'inizializzazione della partita scegliendo il proprio mostro iniziale (`US-09`), **allora** il sistema assegna alla sua collezione personale esattamente 1 mostro iniziale (della specie scelta) a livello 1 con punti vita al massimo (100%) e attiva il suo portafoglio iniziale con saldo pari a 0 monete.
 >
 > **Caso 2:** Prevenzione di una doppia assegnazione iniziale.
 >
-> **Dato che** il giocatore ha già completato l'inizializzazione iniziale in precedenza, **quando** accede nuovamente al gioco o ripete la richiesta di inizializzazione, **allora** il sistema non assegna nuovi mostri iniziali e preserva la collezione esistente.
+> **Dato che** il giocatore ha già completato l'inizializzazione della partita in precedenza, **quando** accede nuovamente al gioco oppure invia una nuova richiesta di inizializzazione, **allora** il sistema non assegna alcun altro mostro iniziale e preserva integralmente la collezione e il portafoglio esistenti.
 >
-> **Vincoli tecnici / Regole di dominio:** Inizializzazione durevole e idempotente (`Idempotency-Key`) orchestrata una sola volta per giocatore tra Player Profile, Collection & Team (starter a livello 1 e 100% HP) ed Economy & Progression (portafoglio a `0` monete), con recupero in avanti in caso di errori transitori.
+> **Vincoli tecnici / Regole di dominio:** La cardinalità iniziale è configurabile (`profile.initialization.max-starter-count`) ma impostata a `1` starter scelto obbligatoriamente dal giocatore (`US-09`), senza alcun bundle predefinito assegnato automaticamente senza scelta. Inizializzazione durevole e idempotente (`Idempotency-Key`) orchestrata una sola volta per giocatore tra Player Profile, Collection & Team (1 starter a livello 1 e 100% HP) ed Economy & Progression (portafoglio a `0` monete), con recupero in avanti in caso di errori transitori.
 >
 > **Dipendenze:** US-02
 
@@ -204,15 +216,15 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** il giocatore sta completando il primo avvio e non possiede ancora alcun mostro nella collezione, **quando** seleziona una specie disponibile nel catalogo e conferma la scelta, **allora** il mostro scelto viene aggiunto alla sua collezione a livello 1 con punti vita al massimo.
 >
-> **Caso 2:** Impossibilità di ripetere la scelta iniziale.
+> **Caso 2:** Impossibilità di ripetere la scelta iniziale e sicurezza sui retry di rete.
 >
-> **Dato che** il giocatore ha già scelto e ricevuto il proprio primo mostro, **quando** tenta di eseguire nuovamente la selezione iniziale, **allora** il sistema blocca l'operazione e segnala che l'inizializzazione è già stata completata.
+> **Dato che** il giocatore ha già scelto e ricevuto il proprio primo mostro, **quando** invia una nuova richiesta per eseguire nuovamente la selezione iniziale, **allora** il sistema rifiuta l'operazione con un errore segnalando che l'inizializzazione è già stata completata; se invece viene ritrasmessa per un problema di rete la stessa identica richiesta originale, il sistema restituisce in modo idempotente l'esito già completato senza duplicare il mostro iniziale né generare un errore spurio.
 >
 > **Caso 3:** Selezione di una specie non valida.
 >
 > **Dato che** il giocatore sta effettuando la selezione iniziale, **quando** indica una specie inesistente nel catalogo, **allora** il sistema rifiuta la scelta senza inizializzare la collezione e consente di riprovare con una specie valida.
 >
-> **Vincoli tecnici / Regole di dominio:** Validazione della specie rispetto al catalogo globale; in caso di specie non valida la partita resta non inizializzata e nessun profilo o portafoglio viene finalizzato in modo inconsistente.
+> **Vincoli tecnici / Regole di dominio:** Validazione della specie rispetto al catalogo globale (cardinalità configurabile, impostata a `1` starter scelto obbligatoriamente); in caso di specie non valida la partita resta non inizializzata e nessun profilo o portafoglio viene finalizzato in modo inconsistente. La ripetizione tecnica della stessa richiesta con medesima `Idempotency-Key` e identico payload restituisce l'esito già completato senza duplicazioni, mentre una nuova richiesta dopo il completamento viene rifiutata con `409 Conflict` (`GAME_ALREADY_INITIALIZED`) e il riuso della stessa chiave con payload diverso con `409 Conflict` (`IDEMPOTENCY_KEY_REUSED`).
 >
 > **Dipendenze:** US-08, US-11
 
@@ -225,7 +237,13 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 1:** Visualizzazione dell'elenco dei mostri posseduti.
 >
-> **Dato che** il giocatore è autenticato e possiede almeno un mostro, **quando** apre la propria collezione, **allora** il sistema mostra esclusivamente i mostri appartenenti al giocatore, indicando per ciascuno immagine, nome, tipo elementale, livello, punti vita attuali e massimi e stato operativo (disponibile, già schierato in squadra oppure esausto in knockdown).
+> **Dato che** il giocatore è autenticato e possiede almeno un mostro, **quando** apre la propria collezione, **allora** il sistema mostra esclusivamente i mostri appartenenti al giocatore, indicando per ciascuno immagine, nome, tipo elementale, livello, punti vita attuali e massimi e distinguendo chiaramente lo stato vitale (disponibile oppure esausto in knockdown) dallo stato di schieramento (in squadra con la rispettiva posizione di slot oppure non in squadra), così che un mostro possa risultare contemporaneamente in squadra ed esausto in knockdown dopo uno scontro fino a quando non viene curato o rimosso.
+>
+> **Caso 2:** Collezione vuota prima dell'inizializzazione.
+>
+> **Dato che** il giocatore è autenticato ma non ha ancora completato l'inizializzazione iniziale della partita (`US-08`) e non possiede alcun mostro, **quando** apre la propria collezione, **allora** la schermata indica chiaramente l'assenza di mostri posseduti.
+>
+> **Vincoli tecnici / Regole di dominio:** Proprietà derivata dal claim verificato `sub`; stato vitale (`AVAILABLE` / `KNOCKED_DOWN`) e stato di schieramento (`inTeam`, `teamSlotPosition` in `1..3`) sono modellati in modo ortogonale.
 >
 > **Dipendenze:** US-08
 
@@ -257,7 +275,11 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** il giocatore sta consultando la propria collezione personale, **quando** seleziona uno dei mostri che possiede, **allora** il sistema mostra immagine, tipo elementale, livello attuale, punti vita residui rispetto ai massimi, valori di attacco e velocità al livello attuale, abilità ed eventuale stato esausto/knockdown (0 punti vita).
 >
-> **Vincoli tecnici / Regole di dominio:** 7 tipi elementali (`FIRE`, `WATER`, `GRASS`, `ELECTRIC`, `EARTH`, `ICE`, `NORMAL`) con matrice 7×7 di efficacia (`0.50`, `1.00`, `2.00`); ogni specie dispone di immagine servita dal catalogo e di almeno due caratteristiche che influenzano gli incontri (`docs/artifacts/Requirements.pdf`, Sez. 4); le statistiche al livello `L ∈ [1..100]` sono derivate deterministicamente dalle statistiche base mediante aritmetica intera esatta (`monster-stats`).
+> **Caso 3:** Mostro non trovato o non accessibile.
+>
+> **Dato che** il giocatore richiede i dettagli di una specie inesistente nel catalogo oppure di un mostro posseduto inesistente o appartenente a un altro giocatore, **quando** il sistema verifica la richiesta, **allora** rifiuta l'operazione senza esporre alcun dato e segnala che il mostro non è disponibile o non è accessibile.
+>
+> **Vincoli tecnici / Regole di dominio:** 7 tipi elementali (`FIRE`, `WATER`, `GRASS`, `ELECTRIC`, `EARTH`, `ICE`, `NORMAL`) con matrice 7×7 di efficacia (`0.50`, `1.00`, `2.00`); ogni specie dispone di immagine servita dal catalogo e di almeno due caratteristiche che influenzano gli incontri (`docs/artifacts/Requirements.pdf`, Sez. 4); le statistiche al livello `L ∈ [1..100]` sono derivate deterministicamente dalle statistiche base mediante aritmetica intera esatta (`monster-stats`). Risposte `404 Not Found` per specie o esemplari inesistenti e `403 Forbidden` per tentativi di accesso a mostri posseduti da altri giocatori (in coerenza con `US-05`).
 >
 > **Dipendenze:** US-10, US-11
 
@@ -322,9 +344,13 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** il giocatore dispone di un saldo monete inferiore al costo richiesto per potenziare il mostro selezionato, **quando** tenta di acquistare il potenziamento, **allora** il sistema rifiuta l'operazione, mantiene invariati livello, statistiche e saldo monete e mostra un avviso di fondi insufficienti.
 >
-> **Caso 3:** Potenziamento non consentito su mostro esausto o già al livello massimo.
+> **Caso 3:** Potenziamento non consentito su mostro esausto in knockdown.
 >
-> **Dato che** il mostro selezionato si trova in stato esausto/knockdown a 0 punti vita (`US-25`) oppure ha già raggiunto il livello massimo consentito, **quando** il giocatore tenta di acquistarne il potenziamento di livello, **allora** il sistema rifiuta l'operazione, mantiene invariati saldo monete, livello e stato del mostro e segnala che il mostro deve prima essere curato con una pozione (`US-14`) o non è ulteriormente potenziabile.
+> **Dato che** il mostro selezionato si trova in stato esausto/knockdown a 0 punti vita (`US-25`), **quando** il giocatore tenta di acquistarne il potenziamento di livello, **allora** il sistema rifiuta l'operazione, mantiene invariati saldo monete, livello e stato del mostro e segnala che il mostro deve prima essere curato con una pozione (`US-14`).
+>
+> **Caso 4:** Potenziamento non consentito su mostro già al livello massimo.
+>
+> **Dato che** il mostro selezionato ha già raggiunto il livello massimo (100), **quando** il giocatore tenta di acquistarne un ulteriore potenziamento di livello, **allora** il sistema rifiuta l'operazione, mantiene invariati saldo monete, livello e statistiche del mostro e segnala che il mostro non è ulteriormente potenziabile.
 >
 > **Vincoli tecnici / Regole di dominio:** Regola iniziale configurabile (non costante nel codice): il primo potenziamento acquistato per uno specifico mostro costa `500` monete; ogni potenziamento acquistato con successo in precedenza per quel medesimo mostro incrementa il prezzo successivo di `150` monete (`500`, `650`, `800`, ...). Gli aumenti di livello ottenuti tramite vittoria in incontro (`US-24`) non incrementano questo contatore. Livello massimo `100`; scalatura proporzionale della vita residua `clamp(((currentHp × newMaxHp) + (oldMaxHp / 2)) / oldMaxHp, 1, newMaxHp)`; workflow durevole e idempotente con verifica del preventivo (`expectedSuccessfulUpgrades` / `expectedCurrentLevel`).
 >
@@ -354,40 +380,46 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 > [!danger] US-17 — Creare una squadra
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
-> **Come** giocatore, **voglio** creare una squadra usando i mostri della mia collezione, **in modo da** potermi preparare per un incontro.
+> **Come** giocatore, **voglio** creare una squadra ordinata usando i mostri della mia collezione, **in modo da** potermi preparare per un incontro scegliendo anche quale mostro schierare per primo.
 >
 > ### Criteri di accettazione
 >
-> **Caso 1:** Creazione e salvataggio di una nuova squadra.
+> **Caso 1:** Creazione e salvataggio di una nuova squadra ordinata.
 >
-> **Dato che** il giocatore si trova nella gestione squadra e possiede almeno un mostro disponibile nella collezione, **quando** seleziona uno o più mostri idonei e conferma il salvataggio della squadra, **allora** la nuova squadra viene salvata e impostata come squadra attiva.
+> **Dato che** il giocatore si trova nella gestione squadra e possiede almeno un mostro disponibile nella collezione, **quando** assegna da 1 a 3 mostri idonei negli slot ordinati della squadra (da 1 a 3) e conferma il salvataggio, **allora** la nuova squadra viene salvata nell'ordine scelto e impostata come squadra attiva, con il mostro nel primo slot (mostro di punta) designato a entrare per primo in combattimento all'inizio di uno scontro.
 >
 > **Caso 2:** Rimozione di un mostro prima del salvataggio.
 >
 > **Dato che** il giocatore ha inserito un mostro in uno slot durante la composizione della squadra, **quando** lo rimuove prima di confermare il salvataggio, **allora** lo slot torna libero e il mostro torna selezionabile dalla collezione.
+>
+> **Vincoli tecnici / Regole di dominio:** La squadra è una sequenza ordinata di `1..3` slot (`slotPosition` in `1..3`) compattati al salvataggio; lo slot `1` identifica il mostro di punta che entra per primo in campo all'avvio dello scontro.
 >
 > **Dipendenze:** US-08
 
 > [!danger] US-18 — Modificare una squadra
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
-> **Come** giocatore, **voglio** sostituire o rimuovere mostri dalla mia squadra, **in modo da** poter adattare la mia strategia prima di un incontro.
+> **Come** giocatore, **voglio** sostituire, rimuovere o riordinare i mostri della mia squadra, **in modo da** poter adattare la mia strategia e il mostro di punta prima di un incontro.
 >
 > ### Criteri di accettazione
 >
 > **Caso 1:** Sostituzione di un mostro in squadra.
 >
-> **Dato che** il giocatore ha già una squadra salvata e apre la modifica squadra, **quando** sostituisce un mostro presente in uno slot con un altro mostro idoneo della propria collezione e conferma il salvataggio, **allora** la squadra attiva viene aggiornata con il nuovo mostro.
+> **Dato che** il giocatore ha già una squadra salvata e apre la modifica squadra, **quando** sostituisce un mostro presente in uno slot con un altro mostro idoneo della propria collezione e conferma il salvataggio, **allora** la squadra attiva viene aggiornata con il nuovo mostro nella posizione scelta.
 >
 > **Caso 2:** Rimozione di un mostro da una squadra salvata.
 >
-> **Dato che** il giocatore sta modificando una squadra salvata composta da almeno 2 mostri, **quando** rimuove un mostro e conferma il salvataggio, **allora** lo slot viene liberato e la squadra aggiornata viene salvata.
+> **Dato che** il giocatore sta modificando una squadra salvata composta da almeno 2 mostri, **quando** rimuove un mostro e conferma il salvataggio, **allora** lo slot viene liberato, i mostri restanti vengono mantenuti nell'ordine relativo degli slot e la squadra aggiornata viene salvata.
 >
-> **Caso 3:** Annullamento delle modifiche non salvate.
+> **Caso 3:** Riordino degli slot e cambio del mostro di punta.
 >
-> **Dato che** il giocatore ha apportato modifiche (aggiunte, rimozioni o sostituzioni) a una squadra salvata, **quando** annulla l'operazione o esce dalla schermata senza salvare, **allora** le modifiche vengono scartate e resta attiva la configurazione precedentemente salvata.
+> **Dato che** il giocatore sta modificando una squadra salvata composta da almeno 2 mostri, **quando** modifica l'ordine degli slot (ad esempio spostando un altro mostro nel primo slot) e conferma il salvataggio, **allora** la squadra attiva viene salvata con il nuovo ordine degli slot e il mostro collocato nel primo slot diventa il nuovo mostro di punta che entra per primo in combattimento.
 >
-> **Vincoli tecnici / Regole di dominio:** Aggiornamento atomico della squadra con controllo di concorrenza ottimistico (`expectedVersion`) e compattazione ordinata degli slot (`1..3`).
+> **Caso 4:** Annullamento delle modifiche non salvate.
+>
+> **Dato che** il giocatore ha apportato modifiche (aggiunte, rimozioni, sostituzioni o riordino degli slot) a una squadra salvata, **quando** annulla l'operazione o esce dalla schermata senza salvare, **allora** le modifiche vengono scartate e resta attiva la configurazione precedentemente salvata.
+>
+> **Vincoli tecnici / Regole di dominio:** Aggiornamento atomico della squadra con controllo di concorrenza ottimistico (`expectedVersion`) e compattazione ordinata degli slot (`1..3`); il mostro nello slot `1` è il mostro di punta che apre il combattimento. Il riordino degli slot a parità di livelli non invalida un'anteprima incontro già generata (`US-21`).
 >
 > **Dipendenze:** US-17
 
@@ -420,15 +452,15 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 6:** Squadra contenente mostri esausti non valida per l'incontro.
 >
-> **Dato che** la squadra attiva include almeno un mostro con 0 punti vita, **quando** il giocatore tenta di avviare un incontro, **allora** il sistema segnala la squadra come non valida, impedisce l'avvio dello scontro e indica che occorre rimuovere o curare i mostri esausti.
+> **Dato che** la squadra attiva salvata include almeno un mostro andato esausto a 0 punti vita (ad esempio al termine di uno scontro precedente), **quando** il giocatore tenta di consultare l'incontro o avviare uno scontro, **allora** il sistema segnala la squadra come non valida, impedisce l'operazione e indica che occorre curare (`US-14`) o rimuovere (`US-18`) i mostri esausti.
 >
-> **Vincoli tecnici / Regole di dominio:** Una squadra valida rispetta tutti i seguenti invarianti autoritativi lato server e database: dimensione `1..3`, proprietà di ogni mostro in capo al giocatore autenticato, assenza di duplicati nello stesso team e tutti i membri in stato `AVAILABLE` (`currentHp > 0`).
+> **Vincoli tecnici / Regole di dominio:** Una squadra valida rispetta tutti i seguenti invarianti autoritativi lato server e database: dimensione `1..3`, proprietà di ogni mostro in capo al giocatore autenticato, assenza di duplicati nello stesso team e tutti i membri in stato `AVAILABLE` (`currentHp > 0`). Un mostro entrato in stato `KNOCKED_DOWN` dopo uno scontro resta nello slot della squadra salvata (rendendo la squadra temporaneamente non valida finché il mostro non viene curato con una pozione tramite `US-14` oppure rimosso/sostituito tramite `US-18`).
 >
 > **Dipendenze:** US-17, US-18
 
 ## Incontri
 
-> [!danger] US-20 — Consultare gli incontri
+> [!danger] US-20 — Consultare l'incontro disponibile
 > **Fase:** Funzionalità essenziali / prima consegna.
 >
 > **Come** giocatore, **voglio** visualizzare l'incontro disponibile e le caratteristiche dell'avversario, **in modo da** poter valutare la sfida e preparare al meglio la mia squadra.
@@ -437,17 +469,25 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 1:** Generazione e blocco dell'avversario proposto.
 >
-> **Dato che** il giocatore si trova nella fase di preparazione con una squadra valida, **quando** consulta l'incontro disponibile, **allora** il sistema propone esattamente 1 mostro avversario generato casualmente e lo mantiene bloccato (per specie e fascia di difficoltà) fino all'avvio dello scontro, impedendo rigenerazioni gratuite dell'avversario.
+> **Dato che** il giocatore si trova nella fase di preparazione con una squadra valida e senza alcun incontro già attivo, **quando** consulta l'incontro disponibile, **allora** il sistema propone esattamente 1 mostro avversario generato casualmente e lo mantiene bloccato (per specie e fascia di difficoltà) fino all'avvio dello scontro, impedendo rigenerazioni gratuite dell'avversario.
 >
 > **Caso 2:** Visualizzazione delle caratteristiche dell'avversario.
 >
 > **Dato che** il mostro avversario è stato generato, **quando** il giocatore ne consulta l'anteprima, **allora** visualizza specie, immagine, tipo elementale, abilità, statistiche scalate, livello e fascia di difficoltà.
 >
-> **Caso 3:** Coerenza del livello avversario con la squadra attiva.
+> **Caso 3:** Generazione iniziale e ricalcolo automatico del livello avversario al cambio dei livelli della squadra.
 >
-> **Dato che** la squadra attiva del giocatore ha determinati livelli, **quando** l'avversario viene generato (oppure ricalcolato dopo una modifica ai livelli della squadra durante la preparazione), **allora** il suo livello e le sue statistiche risultano proporzionati ai livelli della squadra e alla fascia di difficoltà estratta, mantenendo invariati specie e difficoltà già bloccati.
+> **Dato che** la squadra attiva del giocatore ha determinati livelli, **quando** l'avversario viene generato inizialmente oppure consultato nuovamente dopo che i livelli della squadra sono cambiati durante la preparazione (ad esempio per un potenziamento di livello o una modifica dei componenti), **allora** il sistema imposta o ricalcola automaticamente il livello e le statistiche dell'avversario in proporzione ai livelli attuali della squadra e alla fascia di difficoltà estratta, mantenendo sempre bloccate la specie e la fascia di difficoltà originali.
 >
-> **Vincoli tecnici / Regole di dominio:** Il livello avversario è calcolato in aritmetica intera esatta come media 1-armonica arrotondata (`HALF_UP`) dei livelli dei mostri della squadra attiva sommata a una soglia intera `threshold` estratta uniformemente nel range configurato `[0..+2]`, con risultato limitato a `1..100`; le statistiche sono scalate tramite `monster-stats`. L'anteprima `PENDING` è intenzionalmente priva di `TTL` per impedire exploit di *slow-reroll*.
+> **Caso 4:** Consultazione impedita con squadra non valida o vuota.
+>
+> **Dato che** il giocatore non ha ancora formato una squadra oppure la squadra attiva non è valida (perché vuota o contenente almeno un mostro esausto a 0 punti vita), **quando** tenta di consultare l'incontro disponibile, **allora** il sistema rifiuta la generazione dell'anteprima e segnala il problema presente sulla squadra.
+>
+> **Caso 5:** Consultazione impedita con incontro già attivo.
+>
+> **Dato che** il giocatore ha già un incontro attivo non ancora concluso, **quando** tenta di consultare o generare una nuova anteprima di incontro, **allora** il sistema impedisce di generare una nuova anteprima finché lo scontro in corso non è concluso.
+>
+> **Vincoli tecnici / Regole di dominio:** Il livello avversario è calcolato in aritmetica intera esatta come media 1-armonica arrotondata (`HALF_UP`) dei livelli dei mostri della squadra attiva sommata a una soglia intera `threshold` estratta uniformemente nel range configurato `[0..+2]`, con risultato limitato a `1..100`; le statistiche sono scalate tramite `monster-stats`. Se esiste già un'anteprima `PENDING` e i livelli della squadra cambiano, la consultazione ricalcola automaticamente livello e statistiche preservando `lockedSpeciesId` e `lockedThreshold`; l'anteprima `PENDING` è intenzionalmente priva di `TTL` per impedire exploit di *slow-reroll*.
 >
 > **Dipendenze:** US-11, US-19
 
@@ -460,13 +500,21 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 1:** Avvio dell'incontro con successo.
 >
-> **Dato che** il giocatore possiede una squadra valida e ha consultato l'avversario proposto, **quando** conferma l'avvio dell'incontro, **allora** si apre lo scontro 1 contro 1 contro il mostro avversario generato, utilizzando lo stato attuale della squadra del giocatore.
+> **Dato che** il giocatore possiede una squadra valida, non ha un incontro già attivo e dispone di un'anteprima valida dell'avversario proposto, **quando** conferma l'avvio dell'incontro, **allora** si apre lo scontro 1 contro 1 contro il mostro avversario generato, utilizzando lo stato attuale e l'ordine degli slot della squadra del giocatore (a partire dal mostro di punta nel primo slot).
 >
 > **Caso 2:** Blocco dell'avvio con squadra non valida o modificata.
 >
 > **Dato che** la squadra attiva non rispetta più le regole di validità (oppure i livelli della squadra sono cambiati rispetto all'anteprima consultata), **quando** il giocatore tenta di avviare l'incontro, **allora** il sistema impedisce l'avvio e comunica il motivo del blocco (richiedendo di sistemare la squadra o aggiornare l'anteprima).
 >
-> **Vincoli tecnici / Regole di dominio:** Comando protetto da `Idempotency-Key` con rivalidazione autoritativa della squadra, verifica della coerenza dei livelli rispetto all'anteprima (`teamLevelsFingerprint`), congelamento di snapshot immutabili di squadra, avversario e matrice 7×7 di efficacia elementale, e vincolo di al più un incontro attivo per giocatore.
+> **Caso 3:** Blocco dell'avvio con incontro già attivo.
+>
+> **Dato che** il giocatore ha già un incontro attivo non ancora concluso, **quando** tenta di avviare un nuovo incontro, **allora** il sistema impedisce la creazione di un secondo scontro parallelo e rimanda a riprendere quello in corso (`US-31`).
+>
+> **Caso 4:** Blocco dell'avvio senza un'anteprima valida disponibile.
+>
+> **Dato che** non esiste alcuna anteprima di incontro disponibile per il giocatore oppure l'anteprima indicata è già stata consumata in uno scontro precedente, **quando** il giocatore tenta di avviare un incontro, **allora** il sistema rifiuta l'avvio e mostra un avviso chiaro che invita a consultare prima un'anteprima valida (`US-20`).
+>
+> **Vincoli tecnici / Regole di dominio:** Comando protetto da `Idempotency-Key` con rivalidazione autoritativa della squadra, verifica della coerenza dei livelli rispetto all'anteprima (`teamLevelsFingerprint`, multiset ordinato dei livelli indipendente dall'ordine degli slot), congelamento di snapshot immutabili di squadra, avversario e matrice 7×7 di efficacia elementale, e vincolo di al più un incontro attivo per giocatore. Le cure con pozioni (`US-14`) e il riordino degli slot (`US-18`) a parità di livelli della squadra non invalidano l'anteprima e vengono recepiti nello snapshot iniziale dello scontro.
 >
 > **Dipendenze:** US-20
 
@@ -479,11 +527,11 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 1:** Ordine di turno basato sulla velocità.
 >
-> **Dato che** è in corso un turno di combattimento in cui entrambi i mostri eseguono un attacco, **quando** il turno viene risolto, **allora** il mostro con velocità più alta attacca per primo e, se il primo colpo porta a 0 i punti vita del bersaglio, il mostro sconfitto non esegue alcun contrattacco.
+> **Dato che** è in corso un turno di combattimento in cui entrambi i mostri eseguono un attacco, **quando** il turno viene risolto, **allora** il mostro con velocità più alta attacca per primo (a parità di velocità il mostro del giocatore attacca per primo) e, se il primo colpo porta a 0 i punti vita del bersaglio, il mostro sconfitto non esegue alcun contrattacco.
 >
-> **Caso 2:** Efficacia elementale e precisione negli attacchi.
+> **Caso 2:** Efficacia elementale, affinità elementale (STAB) e precisione negli attacchi.
 >
-> **Dato che** un mostro esegue un'abilità contro l'avversario, **quando** l'attacco viene risolto, **allora** il danno inflitto dipende dalle statistiche dell'attaccante, da potenza e precisione dell'abilità e dall'efficacia del tipo elementale dell'abilità contro il tipo del difensore (risultando ridotto, normale o amplificato, oppure nullo se il colpo manca il bersaglio).
+> **Dato che** un mostro esegue un'abilità contro l'avversario, **quando** l'attacco viene risolto, **allora** il danno inflitto dipende dalle statistiche dell'attaccante, da potenza e precisione dell'abilità, dall'efficacia del tipo elementale dell'abilità contro il tipo del difensore (risultando ridotto, normale o amplificato, oppure nullo se il colpo manca il bersaglio) e include un bonus di affinità elementale (STAB) quando l'abilità usata è dello stesso tipo elementale del mostro attaccante.
 >
 > **Caso 3:** Condizione di vittoria.
 >
@@ -543,7 +591,11 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** il giocatore ha sconfitto un avversario di una specie già presente nella propria collezione a un livello uguale o superiore, **quando** lo scontro termina con vittoria, **allora** il giocatore riceve una ricompensa aggiuntiva in monete al posto di un esemplare duplicato.
 >
-> **Vincoli tecnici / Regole di dominio:** Regola iniziale configurabile (non costante nel codice): `baseReward = ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)` con valori iniziali `coinsPerOpponentMaxHp = 1` e `thresholdIncrementPercent = 25`. Quando l'esito effettivo sulla collezione è duplicato idoneo (`DUPLICATE_BONUS_ELIGIBLE`), `duplicateBonus = ceil(baseReward × duplicateBonusPercent / 100)` con default `duplicateBonusPercent = 50`. La regola e la sua versione sono salvate nel settlement così che eventuali ripetizioni non alterino la ricompensa dopo una modifica di configurazione. Sconfitta e fuga non assegnano monete.
+> **Caso 4:** Nessuna ricompensa in caso di sconfitta o fuga.
+>
+> **Dato che** uno scontro si è concluso con sconfitta (`US-22`) oppure per fuga del giocatore (`US-26`), **quando** lo scontro viene finalizzato, **allora** il sistema non accredita alcuna moneta e non assegna, potenzia né duplica alcun mostro avversario, lasciando invariato il saldo monete (in coerenza con `US-23` e `US-26`).
+>
+> **Vincoli tecnici / Regole di dominio:** Regola iniziale configurabile (non costante nel codice): `baseReward = ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)` con valori iniziali `coinsPerOpponentMaxHp = 1` e `thresholdIncrementPercent = 25`. Quando l'esito effettivo sulla collezione è duplicato idoneo (`DUPLICATE_BONUS_ELIGIBLE`), `duplicateBonus = ceil(baseReward × duplicateBonusPercent / 100)` con default `duplicateBonusPercent = 50`. La regola e la sua versione sono salvate nel settlement così che eventuali ripetizioni non alterino la ricompensa dopo una modifica di configurazione. Sconfitta e fuga non assegnano monete né mostri.
 >
 > **Dipendenze:** US-06, US-22
 
@@ -566,7 +618,11 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** un mostro si trova in stato esausto/knockdown a 0 punti vita, **quando** trascorre del tempo senza alcun intervento di cura, **allora** il mostro non recupera automaticamente alcun punto vita e resta inutilizzabile finché il giocatore non lo cura tramite una pozione come definito in `US-14`.
 >
-> **Vincoli tecnici / Regole di dominio:** Le conseguenze vengono valutate sequenzialmente rispetto al numero residuo di mostri nella collezione (`> 3` rimozione definitiva `PERMANENT_LOSS` con compattazione degli slot squadra; `<= 3` transizione allo stato `KNOCKED_DOWN` con `currentHp = 0`). Non esiste alcun timeout di recupero automatico né alcun endpoint di guarigione gratuita.
+> **Caso 4:** Più mostri sconfitti nello stesso incontro attorno alla soglia di protezione.
+>
+> **Dato che** il giocatore possiede una collezione appena sopra la soglia protettiva di 3 mostri (ad esempio 4 mostri) e più di uno dei suoi mostri raggiunge 0 punti vita nel corso dello stesso scontro (ad esempio 2 mostri), **quando** vengono applicate le conseguenze al termine dell'incontro, **allora** i mostri sconfitti vengono valutati in sequenza: il primo valutato viene rimosso definitivamente portando la collezione a 3 mostri, mentre il secondo entra in stato esausto/knockdown a 0 punti vita, garantendo che la collezione non scenda mai sotto i 3 mostri.
+>
+> **Vincoli tecnici / Regole di dominio:** Le conseguenze vengono valutate sequenzialmente rispetto al numero residuo di mostri nella collezione (`> 3` rimozione definitiva `PERMANENT_LOSS` con rimozione dalla squadra e compattazione degli slot; `<= 3` transizione allo stato `KNOCKED_DOWN` con `currentHp = 0`, mantenendo il mostro nello slot squadra finché non viene curato o rimosso). In caso di più mostri mandati KO nello stesso incontro, la valutazione segue l'ordine cronologico di KO avvenuto nello scontro; inoltre tutte le perdite e i knockdown dei mostri della squadra (inclusa l'eventuale penalità di fuga di `US-26`) vengono valutati **prima** dell'eventuale acquisizione o potenziamento del mostro avversario in caso di vittoria (`US-13`/`US-24`). Non esiste alcun timeout di recupero automatico né alcun endpoint di guarigione gratuita.
 >
 > **Dipendenze:** US-22
 
@@ -593,6 +649,10 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** il giocatore ha concluso uno scontro fuggendo, **quando** consulta la cronologia degli incontri e i relativi dettagli, **allora** l'incontro è presente con esito di fuga, nessuna ricompensa, squadra utilizzata e l'eventuale mostro perso o messo in knockdown.
 >
+> **Caso 5:** Fuga non consentita durante il cambio obbligato al KO.
+>
+> **Dato che** il mostro attivo del giocatore è a 0 punti vita e occorre scegliere obbligatoriamente un compagno vivo della squadra per proseguire lo scontro (`US-22`), **quando** il giocatore tenta di fuggire invece di scegliere un sostituto, **allora** il sistema rifiuta il tentativo di fuga, mantiene lo scontro in attesa del cambio obbligato e segnala che occorre prima schierare un mostro vivo.
+>
 > **Vincoli tecnici / Regole di dominio:** L'azione `FLIGHT` è consentita esclusivamente in fase `AWAITING_ACTION` (rifiutata in fase di cambio obbligato post-KO); la penalità ha probabilità del `58%` e seleziona uniformemente un mostro vivo della squadra (`flightPenaltyMonsterId`), applicando rimozione definitiva (`> 3` mostri) o knockdown (`<= 3` mostri) in fase di regolamento.
 >
 > **Dipendenze:** US-22, US-25, US-28
@@ -610,7 +670,7 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Caso 2:** Priorità del cambio mostro volontario.
 >
-> **Dato che** è il turno del giocatore e c'è almeno un altro mostro vivo in squadra, **quando** sceglie di cambiare mostro e indica un sostituto idoneo, **allora** la sostituzione viene eseguita prima dell'attacco dell'avversario in quel turno e il mostro entrato in campo affronta l'eventuale mossa nemica.
+> **Dato che** è il turno del giocatore e c'è almeno un altro mostro vivo in squadra, **quando** sceglie di cambiare mostro e indica un sostituto idoneo, **allora** la sostituzione viene eseguita prima dell'attacco dell'avversario in quel turno e l'attacco avversario colpisce il mostro sostituto appena entrato in campo; se l'attacco porta a 0 i punti vita del sostituto, si applicano le regole di cambio obbligato o sconfitta di `US-22`.
 >
 > **Caso 3:** Selezione non valida per il cambio.
 >
@@ -742,17 +802,17 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > ### Criteri di accettazione
 >
-> **Caso 1:** Ricerca di giocatori inizializzati.
+> **Caso 1:** Ricerca di giocatori inizializzati e validazione della query.
 >
-> **Dato che** il giocatore è autenticato, **quando** cerca un altro giocatore tramite username, **allora** il sistema mostra i giocatori corrispondenti che hanno completato l'inizializzazione del gioco (escludendo sé stesso) con le informazioni pubbliche del profilo e lo stato della relazione, consentendo di inviare una richiesta di amicizia; gli account non ancora inizializzati non compaiono intenzionalmente nei risultati.
+> **Dato che** il giocatore è autenticato, **quando** cerca altri giocatori inserendo una porzione dello username (ricerca parziale su sottostringa e insensibile a maiuscole/minuscole), **allora** il sistema mostra i giocatori corrispondenti che hanno completato l'inizializzazione del gioco (escludendo sé stesso) con le informazioni pubbliche del profilo e lo stato della relazione, consentendo di inviare una richiesta di amicizia, mentre gli account non ancora inizializzati non compaiono intenzionalmente nei risultati; se invece la query o i parametri di ricerca non sono validi (ad esempio testo troppo corto, troppo lungo oppure limite massimo di risultati fuori intervallo), il sistema rifiuta la richiesta e mostra un avviso di errore.
 >
 > **Caso 2:** Invio di una richiesta di amicizia valida.
 >
-> **Dato che** il giocatore autenticato ha individuato un altro giocatore inizializzato che non è già suo amico e con cui non esiste alcuna richiesta in attesa, **quando** invia una richiesta di amicizia, **allora** il sistema registra la richiesta come in attesa e la rende visibile tra le richieste inviate dal mittente e tra quelle ricevute dal destinatario, senza attivare ancora l'amicizia.
+> **Dato che** il giocatore autenticato ha completato l'inizializzazione del profilo di gioco (`US-08`) e ha individuato un altro giocatore inizializzato che non è già suo amico e con cui non esiste alcuna richiesta in attesa, **quando** invia una richiesta di amicizia, **allora** il sistema registra la richiesta come in attesa e la rende visibile tra le richieste inviate dal mittente e tra quelle ricevute dal destinatario, senza attivare ancora l'amicizia.
 >
 > **Caso 3:** Rifiuto di richieste di amicizia non valide.
 >
-> **Dato che** il giocatore autenticato sta inviando una richiesta di amicizia, **quando** indica sé stesso, un giocatore inesistente o non ancora inizializzato, un giocatore già amico oppure un giocatore con cui esiste già una richiesta in attesa in qualsiasi direzione, **allora** il sistema rifiuta l'operazione, non crea nuove richieste e mostra un avviso di errore.
+> **Dato che** il giocatore autenticato sta inviando una richiesta di amicizia, **quando** il mittente stesso non ha ancora completato l'inizializzazione del profilo di gioco (`US-08`) oppure indica sé stesso, un giocatore inesistente o non ancora inizializzato, un giocatore già amico o un giocatore con cui esiste già una richiesta in attesa in qualsiasi direzione, **allora** il sistema rifiuta l'operazione, non crea nuove richieste e mostra un avviso di errore.
 >
 > **Caso 4:** Accettazione di una richiesta di amicizia in attesa.
 >
@@ -766,7 +826,7 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** esiste una richiesta di amicizia tra due giocatori, **quando** un giocatore diverso dal destinatario tenta di accettarla o rifiutarla, un giocatore diverso dal mittente tenta di annullarla oppure un giocatore estraneo tenta di visualizzarla, **allora** il sistema nega l'operazione e lascia invariata la richiesta.
 >
-> **Vincoli tecnici / Regole di dominio:** Ricerca locale sul proprio schema (`player_profile`) sullo username proiettato dei soli profili inizializzati (`initialized = true`) con escape dei caratteri wildcard `LIKE` e `totalCount` esatto, senza interrogare la Admin API del provider di identità; coppia canonica ordinata `(player_low_id < player_high_id)` con vincolo di unicità e lock di coppia contro richieste opposte concorrenti; accettazione idempotente su `friendshipId`; risposte `403 Forbidden` (`OWNERSHIP_VIOLATION`) per violazioni di ruolo/partecipazione e `404` per target inesistenti o non inizializzati.
+> **Vincoli tecnici / Regole di dominio:** Ricerca locale sul proprio schema (`player_profile`) sullo username proiettato dei soli profili inizializzati (`initialized = true`) tramite corrispondenza parziale case-insensitive (sottostringa con escape dei caratteri wildcard `LIKE`) e `totalCount` esatto, senza interrogare la Admin API del provider di identità; validazione della query (`2..32` caratteri dopo trim) e del parametro `limit` (`1..50`, default `20`, configurabili) con rifiuto `400` su parametri non validi. Policy *initialized-only* sia per il destinatario sia per il mittente della richiesta di amicizia; coppia canonica ordinata `(player_low_id < player_high_id)` con vincolo di unicità e lock di coppia contro richieste opposte concorrenti; accettazione idempotente su `friendshipId`; risposte `403 Forbidden` (`OWNERSHIP_VIOLATION`) per violazioni di ruolo/partecipazione e `404` per target inesistenti o non inizializzati.
 >
 > **Dipendenze:** US-05, US-08
 
