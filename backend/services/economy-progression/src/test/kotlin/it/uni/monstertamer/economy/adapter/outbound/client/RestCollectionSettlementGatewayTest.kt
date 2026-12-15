@@ -1,6 +1,6 @@
 package it.uni.monstertamer.economy.adapter.outbound.client
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.economy.SettlementTestFixtures
 import it.uni.monstertamer.economy.application.exception.CollectionSettlementRejectedException
 import it.uni.monstertamer.economy.application.exception.CollectionSettlementUnavailableException

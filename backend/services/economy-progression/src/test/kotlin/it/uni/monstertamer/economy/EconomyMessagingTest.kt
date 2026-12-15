@@ -1,6 +1,6 @@
 package it.uni.monstertamer.economy
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import com.rabbitmq.client.BuiltinExchangeType
 import com.rabbitmq.client.ConnectionFactory
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager
@@ -185,7 +185,7 @@ class EconomyMessagingTest {
             put("aggregateId", command.encounterId.toString())
             put("correlationId", command.correlationId)
             put("causationId", command.causationId)
-            set<com.fasterxml.jackson.databind.node.ObjectNode>(
+            set<tools.jackson.databind.node.ObjectNode>(
                 "payload",
                 objectMapper.readTree(contractMapper.encodeCommand(command)),
             )

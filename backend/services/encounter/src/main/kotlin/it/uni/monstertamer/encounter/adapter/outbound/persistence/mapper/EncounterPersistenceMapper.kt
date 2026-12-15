@@ -1,7 +1,7 @@
 package it.uni.monstertamer.encounter.adapter.outbound.persistence.mapper
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.encounter.adapter.outbound.persistence.entity.EncounterActionJpaEntity
 import it.uni.monstertamer.encounter.adapter.outbound.persistence.entity.EncounterJpaEntity
 import it.uni.monstertamer.encounter.adapter.outbound.persistence.entity.EncounterOptionSetJpaEntity

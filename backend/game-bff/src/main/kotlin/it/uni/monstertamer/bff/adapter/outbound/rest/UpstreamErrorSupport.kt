@@ -1,7 +1,7 @@
 package it.uni.monstertamer.bff.adapter.outbound.rest
 
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
 import io.smallrye.mutiny.Uni
 import io.vertx.core.Context
 import io.vertx.core.Vertx
@@ -151,7 +151,7 @@ class UpstreamErrorSupport(
             return try {
                 val dto = objectMapper.readValue(rawBody, dtoClass)
                 UpstreamResult.Success(mapper(dto))
-            } catch (exception: JsonProcessingException) {
+            } catch (exception: JacksonException) {
                 LOGGER.warnf(
                     "Invalid JSON payload from %s.%s (correlationId=%s): %s",
                     service.serviceKey,
@@ -339,7 +339,7 @@ class UpstreamErrorSupport(
         }
         return try {
             objectMapper.readValue(rawBody, DownstreamProblemDto::class.java)
-        } catch (_: JsonProcessingException) {
+        } catch (_: JacksonException) {
             null
         }
     }

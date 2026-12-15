@@ -1,6 +1,6 @@
 package it.uni.monstertamer.history.adapter.inbound.rest.error
 
-import com.fasterxml.jackson.core.JsonProcessingException
+import tools.jackson.core.JacksonException
 import it.uni.monstertamer.history.application.exception.HistoryEntryNotFoundException
 import it.uni.monstertamer.history.application.exception.OwnershipViolationException
 import it.uni.monstertamer.history.domain.exception.DomainValidationException
@@ -57,11 +57,11 @@ class ConstraintViolationExceptionMapper : ExceptionMapper<ConstraintViolationEx
 
 @Provider
 @Priority(Priorities.USER - 100)
-class JsonProcessingExceptionMapper : ExceptionMapper<JsonProcessingException> {
+class JacksonExceptionMapper : ExceptionMapper<JacksonException> {
     @Context
     lateinit var uriInfo: UriInfo
 
-    override fun toResponse(exception: JsonProcessingException): Response = ProblemResponses.response(
+    override fun toResponse(exception: JacksonException): Response = ProblemResponses.response(
         Response.Status.BAD_REQUEST,
         "MALFORMED_REQUEST",
         "Malformed request",

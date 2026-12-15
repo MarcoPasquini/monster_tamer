@@ -1,7 +1,7 @@
 package it.uni.monstertamer.encounter.adapter.outbound.messaging
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.SerializationFeature
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import it.uni.monstertamer.encounter.domain.event.EncounterCompleted
 import it.uni.monstertamer.encounter.domain.event.TeamMonsterFinalHp

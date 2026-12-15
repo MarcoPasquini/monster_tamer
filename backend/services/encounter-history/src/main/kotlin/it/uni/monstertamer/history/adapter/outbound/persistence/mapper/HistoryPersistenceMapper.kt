@@ -1,7 +1,7 @@
 package it.uni.monstertamer.history.adapter.outbound.persistence.mapper
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.history.adapter.outbound.persistence.entity.EncounterHistoryEntryJpaEntity
 import it.uni.monstertamer.history.adapter.outbound.persistence.entity.ProcessedEventJpaEntity
 import it.uni.monstertamer.history.application.port.outbound.ProcessedEvent

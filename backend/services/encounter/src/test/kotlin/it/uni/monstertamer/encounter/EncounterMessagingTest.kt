@@ -1,6 +1,6 @@
 package it.uni.monstertamer.encounter
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import com.rabbitmq.client.BuiltinExchangeType
 import com.rabbitmq.client.ConnectionFactory
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager

@@ -1,8 +1,8 @@
 package it.uni.monstertamer.history.adapter.inbound.messaging
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.history.application.command.RecordEncounterHistoryCommand
 import it.uni.monstertamer.history.application.exception.InvalidIntegrationEventException
 import it.uni.monstertamer.history.domain.exception.DomainValidationException
@@ -151,7 +151,7 @@ class EncounterSettlementCompletedV1Parser(
     fun parse(rawJson: String): RecordEncounterHistoryCommand {
         val envelope = try {
             objectMapper.readValue(rawJson, EncounterSettlementCompletedV1::class.java)
-        } catch (exception: JsonProcessingException) {
+        } catch (exception: JacksonException) {
             throw InvalidIntegrationEventException("Malformed EncounterSettlementCompletedV1 JSON", exception)
         }
 

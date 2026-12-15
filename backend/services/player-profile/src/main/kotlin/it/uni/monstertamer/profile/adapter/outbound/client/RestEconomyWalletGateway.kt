@@ -1,6 +1,6 @@
 package it.uni.monstertamer.profile.adapter.outbound.client
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.profile.application.exception.UpstreamPermanentRejectionException
 import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavailableException
 import it.uni.monstertamer.profile.application.port.outbound.EconomyWalletGateway

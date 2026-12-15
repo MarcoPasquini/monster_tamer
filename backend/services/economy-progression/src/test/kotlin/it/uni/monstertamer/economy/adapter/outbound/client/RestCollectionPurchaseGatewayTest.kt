@@ -1,7 +1,7 @@
 package it.uni.monstertamer.economy.adapter.outbound.client
 
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.ObjectMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.economy.application.exception.CollectionPurchaseRejectedException
 import it.uni.monstertamer.economy.application.exception.CollectionUnavailableException

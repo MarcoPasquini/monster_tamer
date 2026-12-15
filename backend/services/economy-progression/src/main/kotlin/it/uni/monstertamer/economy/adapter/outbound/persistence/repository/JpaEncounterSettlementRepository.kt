@@ -1,7 +1,7 @@
 package it.uni.monstertamer.economy.adapter.outbound.persistence.repository
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.economy.adapter.outbound.messaging.EncounterSettlementContractMapper
 import it.uni.monstertamer.economy.adapter.outbound.persistence.entity.EconomyOutboxEventJpaEntity
 import it.uni.monstertamer.economy.adapter.outbound.persistence.entity.EconomyOutboxStatus

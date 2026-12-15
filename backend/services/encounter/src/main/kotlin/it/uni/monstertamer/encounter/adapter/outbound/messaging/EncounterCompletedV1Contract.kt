@@ -1,6 +1,6 @@
 package it.uni.monstertamer.encounter.adapter.outbound.messaging
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.encounter.domain.event.EncounterCompleted
 import jakarta.enterprise.context.ApplicationScoped
 import java.time.Instant
