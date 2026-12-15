@@ -14,7 +14,7 @@ core loop: prepare -> encounter -> result -> progress
   - [ ] Non necessariamente una battaglia a turni, ma regole da definire e documentare (lifecycle, outcomes, termination conditions and handling of
 contingencies (collisioni se non a turni?, casi limite, cose simultanee, crash, disconnessioni, lag...)).
   - [ ] Uno scontro produce un risultato, un nuovo mostro sbloccato o progressi in generale che il backend deve salvare permanentemente.
-  - [ ] Ogni giocatore deve poter vedere la cronologia degli scontri e guardarne i dettagli.
+  - [x] Ogni giocatore deve poter vedere la cronologia degli scontri e guardarne i dettagli.
 - [ ] Completare le user stories
   - [ ] Definire criteria di accettazione verificabili
   - [ ] Identificare le dipendenze tra tutte le user stories (che si vogliono implementare), per esempio tramite ID, o specificare "Nessuna". Dipendenze espresse nel formato `Given / When / Then`.

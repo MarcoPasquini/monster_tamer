@@ -1,6 +1,9 @@
 export const gameQueryKeys = {
 	catalogSpecies: ["catalog", "species"] as const,
 	playerProfile: ["player", "profile"] as const,
+	playerAvatars: ["player", "avatars"] as const,
+	playerSearch: (query: string) => ["player", "search", query] as const,
+	friends: ["player", "friends"] as const,
 	playerInitialization: ["player", "initialization"] as const,
 	roster: ["collection", "roster"] as const,
 	ownedMonster: (ownedMonsterId: string) =>
@@ -17,6 +20,8 @@ export const gameQueryKeys = {
 	encounterActions: (encounterId: string) =>
 		["encounter", "detail", encounterId, "actions"] as const,
 	encounterHistory: ["history", "encounters"] as const,
+	encounterHistoryList: (outcome: string | undefined, offset: number) =>
+		["history", "encounters", "list", outcome ?? "ALL", offset] as const,
 	settledEncounter: (encounterId: string) =>
 		["history", "encounters", encounterId] as const,
 };

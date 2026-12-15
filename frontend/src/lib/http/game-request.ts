@@ -65,6 +65,10 @@ export async function gameRequest<T>({
 		);
 	}
 
+	if (response.status === 204) {
+		return schema.parse(undefined);
+	}
+
 	const responseBody: unknown = await response.json();
 	return schema.parse(responseBody);
 }

@@ -5,6 +5,32 @@ import { isInitializationInProgress } from "@/features/player/domain/model/playe
 import { requireAccessToken } from "@/lib/http/require-access-token";
 import { gameQueryKeys } from "@/lib/query-keys";
 
+export function playerAvatarsQueryOptions(auth: AuthUseCases) {
+	return queryOptions({
+		queryKey: gameQueryKeys.playerAvatars,
+		queryFn: () => requireAccessToken(auth).then(playerUseCases.getAvatars),
+		staleTime: 60_000,
+	});
+}
+
+export function playerSearchQueryOptions(auth: AuthUseCases, query: string) {
+	return queryOptions({
+		queryKey: gameQueryKeys.playerSearch(query),
+		queryFn: () =>
+			requireAccessToken(auth).then((accessToken) =>
+				playerUseCases.searchPlayers(accessToken, query),
+			),
+		enabled: query.trim().length >= 2 && query.trim().length <= 32,
+	});
+}
+
+export function friendsQueryOptions(auth: AuthUseCases) {
+	return queryOptions({
+		queryKey: gameQueryKeys.friends,
+		queryFn: () => requireAccessToken(auth).then(playerUseCases.getFriends),
+	});
+}
+
 export function playerProfileQueryOptions(auth: AuthUseCases) {
 	return queryOptions({
 		queryKey: gameQueryKeys.playerProfile,

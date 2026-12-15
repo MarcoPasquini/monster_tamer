@@ -9,13 +9,69 @@ export const initializationStatuses = [
 
 export type InitializationStatus = (typeof initializationStatuses)[number];
 
+export interface AvatarOption {
+	id: string;
+	code: string;
+	name: string;
+	imageKey: string;
+	imageUrl: string;
+}
+
+export interface PublicPlayerSummary {
+	playerId: string;
+	username: string | null;
+	displayName: string | null;
+	avatar: AvatarOption | null;
+}
+
 export interface PlayerProfile {
 	playerId: string;
+	username: string | null;
 	displayName: string | null;
+	avatar: AvatarOption | null;
 	timezone: string;
 	initialized: boolean;
 	initializationStatus: InitializationStatus;
+	initializedAt: string | null;
 	version: number;
+	createdAt: string | null;
+	updatedAt: string | null;
+}
+
+export interface UpdateProfileSubmission {
+	displayName: string;
+	avatarId: string | null;
+	timezone: string;
+	expectedVersion: number;
+}
+
+export interface PlayerSearchItem {
+	player: PublicPlayerSummary;
+	relationshipStatus: "NONE" | "PENDING_SENT" | "PENDING_RECEIVED" | "FRIENDS";
+	friendshipId: string | null;
+}
+
+export interface PlayerSearchResult {
+	query: string;
+	players: PlayerSearchItem[];
+	totalCount: number;
+}
+
+export interface FriendshipItem {
+	friendshipId: string;
+	status: "PENDING" | "ACCEPTED";
+	requesterId: string;
+	addresseeId: string;
+	otherPlayer: PublicPlayerSummary;
+	createdAt: string;
+	updatedAt: string;
+	acceptedAt: string | null;
+}
+
+export interface FriendsOverview {
+	friends: FriendshipItem[];
+	receivedRequests: FriendshipItem[];
+	sentRequests: FriendshipItem[];
 }
 
 export interface GrantedStarter {
