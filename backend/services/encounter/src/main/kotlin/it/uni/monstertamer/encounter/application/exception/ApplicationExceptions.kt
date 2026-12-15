@@ -23,6 +23,12 @@ class ActiveEncounterExistsException(
     "Player already has an active encounter '$activeEncounterId'; finish or resume it first",
 )
 
+class EncounterSettlementPendingException(
+    val encounterId: UUID,
+) : IllegalStateException(
+    "Previous encounter '$encounterId' is still settling rewards and collection changes; wait a moment and retry",
+)
+
 class TeamChangedSincePreviewException(
     val previewFingerprint: String,
     val currentFingerprint: String,

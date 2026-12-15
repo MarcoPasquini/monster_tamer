@@ -57,7 +57,8 @@ class StartEncounterUseCase(
             throw ActiveEncounterExistsException(active.id)
         }
 
-        val validatedTeam = teamGateway.fetchAndValidateActiveTeam(command.playerId)
+        val lastCompletedEncounterId = encounterRepository.findLatestCompletedIdByPlayerId(command.playerId)
+        val validatedTeam = teamGateway.fetchAndValidateActiveTeam(command.playerId, lastCompletedEncounterId)
         if (catalogGateway.findSpeciesById(preview.opponent.speciesId) == null) {
             throw PreviewSpeciesUnavailableException(preview.opponent.speciesId)
         }

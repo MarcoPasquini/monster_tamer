@@ -39,6 +39,19 @@ class JpaEncounterRepository(
             .firstOrNull()
             ?.let(mapper::toDomain)
 
+    override fun findLatestCompletedIdByPlayerId(playerId: UUID): UUID? =
+        entityManager.createQuery(
+            "SELECT e.id FROM EncounterJpaEntity e " +
+                "WHERE e.playerId = :playerId AND e.status <> :active " +
+                "ORDER BY e.completedAt DESC, e.id DESC",
+            UUID::class.java,
+        )
+            .setParameter("playerId", playerId)
+            .setParameter("active", EncounterStatus.ACTIVE)
+            .setMaxResults(1)
+            .resultList
+            .firstOrNull()
+
     override fun findById(encounterId: UUID): Encounter? =
         entityManager.find(EncounterJpaEntity::class.java, encounterId)?.let(mapper::toDomain)
 

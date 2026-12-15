@@ -744,7 +744,8 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
           description: "Active encounter exists, team changed since preview, option\
-            \ set already used, preview species unavailable, or Idempotency-Key reused"
+            \ set already used, preview species unavailable, previous encounter settlement\
+            \ still pending (ENCOUNTER_SETTLEMENT_PENDING), or Idempotency-Key reused"
           content:
             application/problem+json:
               schema:
@@ -834,6 +835,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "409":
           description: "Active encounter already exists, preview species unavailable,\
+            \ previous encounter settlement still pending (ENCOUNTER_SETTLEMENT_PENDING),\
             \ or Idempotency-Key reused"
           content:
             application/problem+json:

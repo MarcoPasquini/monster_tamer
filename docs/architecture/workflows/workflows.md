@@ -407,6 +407,12 @@ History consumes this event rather than the initial completion event. It therefo
 | Permanent invalid consequence command | Mark settlement `FAILED`, emit operational diagnostics; no wallet credit or final History event occurs |
 | History consumer fails temporarily | Nack/retry according to policy; final event remains durable |
 
+### Preventing overlapping encounters before settlement completes
+
+To prevent a new encounter from reading pre-settlement HP or failing on a monster that is about to enter `KNOCKED_DOWN`, `Encounter` passes the player's `lastCompletedEncounterId` (when any completed encounter exists) to `Collection & Team`'s `POST /internal/v1/collection/teams/validate` during both option generation and encounter start. `Collection & Team` verifies that `ENCOUNTER_CONSEQUENCES` for that `encounterId` has been recorded for the same player; if not, it returns `409 Conflict` (`ENCOUNTER_SETTLEMENT_PENDING`), which `Encounter` surfaces as `409 ENCOUNTER_SETTLEMENT_PENDING` until settlement catches up.
+
+`Economy & Progression` also exposes a MicroProfile `@Readiness` check (`rabbitmq-settlement-consumer`) verifying that RabbitMQ AMQPS/TLS connectivity and topology declaration succeed when `economy.settlement.consumer-enabled=true`, and logs permanent consequence rejections (`CollectionSettlementRejectedException`) at `ERROR` level before marking a settlement `FAILED`.
+
 The encounter itself remains terminal even if settlement is pending. APIs/UI must not reinterpret a pending settlement as a new battle outcome. Operational monitoring exposes old non-completed settlements and outbox backlog.
 
 ### Two-phase US-23 result visibility and settlement status query

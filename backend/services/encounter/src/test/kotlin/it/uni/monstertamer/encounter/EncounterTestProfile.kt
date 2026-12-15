@@ -24,6 +24,7 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
         val teamTransientFailures = AtomicInteger(0)
         val teamPersistentFailure = AtomicInteger(0)
         val customTeamsByPlayer = ConcurrentHashMap<String, String>()
+        val pendingSettlementPlayers = ConcurrentHashMap.newKeySet<String>()
         val hiddenSpeciesIds = ConcurrentHashMap.newKeySet<String>()
         val expectedAuthHeader = basicHeader(TEST_SERVICE_CLIENT_ID, TEST_SERVICE_CLIENT_SECRET)
 
@@ -70,8 +71,11 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
                     teamTransientFailures.set(0)
                     teamPersistentFailure.set(0)
                     customTeamsByPlayer.clear()
+                    pendingSettlementPlayers.clear()
                     hiddenSpeciesIds.clear()
                 }
+                body.startsWith("PENDING_SETTLEMENT:") ->
+                    pendingSettlementPlayers.add(body.removePrefix("PENDING_SETTLEMENT:").trim())
                 body.startsWith("HIDE_SPECIES:") ->
                     hiddenSpeciesIds.add(body.removePrefix("HIDE_SPECIES:").trim())
                 body.startsWith("CATALOG_TRANSIENT:") ->
@@ -155,6 +159,14 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
             }
             val reqNode = objectMapper.readTree(exchange.requestBody.readAllBytes())
             val playerId = reqNode.path("playerId").asText()
+            if (playerId in pendingSettlementPlayers) {
+                sendJson(
+                    exchange,
+                    409,
+                    """{"code":"ENCOUNTER_SETTLEMENT_PENDING","title":"Previous encounter settlement is still in progress","detail":"Settlement pending"}""",
+                )
+                return@createContext
+            }
             val payload = customTeamsByPlayer[playerId] ?: defaultValidTeamJson(playerId)
             val teamNode = objectMapper.readTree(payload)
             if (!teamNode.path("valid").asBoolean(true)) {

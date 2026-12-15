@@ -3,6 +3,7 @@ package it.uni.monstertamer.collection.application.usecase
 import it.uni.monstertamer.collection.application.command.SaveTeamCommand
 import it.uni.monstertamer.collection.application.command.ValidateTeamForEncounterCommand
 import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
+import it.uni.monstertamer.collection.application.exception.EncounterSettlementPendingException
 import it.uni.monstertamer.collection.application.exception.OwnershipViolationException
 import it.uni.monstertamer.collection.application.exception.TeamVersionConflictException
 import it.uni.monstertamer.collection.application.port.outbound.ClockPort
@@ -11,6 +12,7 @@ import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepo
 import it.uni.monstertamer.collection.application.port.outbound.TeamRepository
 import it.uni.monstertamer.collection.application.result.TeamResult
 import it.uni.monstertamer.collection.domain.exception.DomainRuleException
+import it.uni.monstertamer.collection.domain.model.CollectionOperationType
 import it.uni.monstertamer.collection.domain.model.Team
 import it.uni.monstertamer.collection.domain.policy.TeamValidationPolicy
 import jakarta.enterprise.context.ApplicationScoped
@@ -118,11 +120,21 @@ class SaveTeamUseCase(
 class ValidateTeamForEncounterUseCase(
     private val ownedMonsterRepository: OwnedMonsterRepository,
     private val teamRepository: TeamRepository,
+    private val operationRepository: CollectionOperationRepository,
     private val assembler: MonsterViewAssembler,
     private val transactionRunner: TransactionRunner,
 ) {
     fun execute(command: ValidateTeamForEncounterCommand): TeamResult {
         val (team, playerMonsters) = transactionRunner.inNewTransaction {
+            command.lastCompletedEncounterId?.let { encounterId ->
+                val applied = operationRepository.findByTypeAndKey(
+                    operationType = CollectionOperationType.ENCOUNTER_CONSEQUENCES,
+                    operationKey = encounterId.toString(),
+                )
+                if (applied == null || applied.playerId != command.playerId) {
+                    throw EncounterSettlementPendingException(encounterId)
+                }
+            }
             val foundTeam = teamRepository.findByPlayerId(command.playerId)
             val currentVersion = foundTeam?.version ?: 0L
             if (command.expectedVersion != null && command.expectedVersion != currentVersion) {

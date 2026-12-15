@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/http/api-error";
 import { requireAccessToken } from "@/lib/http/require-access-token";
 import { gameQueryKeys } from "@/lib/query-keys";
 
-export const SETTLEMENT_POLL_INTERVAL_MS = 1_500;
+export const SETTLEMENT_POLL_INTERVAL_MS = 1_000;
 
 export function isSettlementPending(error: unknown): boolean {
 	return (

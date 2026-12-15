@@ -23,6 +23,9 @@ class IdempotencyKeyReusedException(message: String) :
 class TeamVersionConflictException(expectedVersion: Long, actualVersion: Long) :
     RuntimeException("Team version conflict: expected $expectedVersion but current version is $actualVersion")
 
+class EncounterSettlementPendingException(val encounterId: UUID) :
+    RuntimeException("Encounter '$encounterId' consequences are still being applied to your collection")
+
 class MonsterLevelConflictException(monsterId: UUID, expectedLevel: Int, actualLevel: Int) :
     RuntimeException("Monster '$monsterId' level conflict: expected $expectedLevel but current level is $actualLevel")
 

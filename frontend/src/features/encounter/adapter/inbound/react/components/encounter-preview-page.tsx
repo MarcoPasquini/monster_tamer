@@ -14,6 +14,7 @@ import { currentTeamQueryOptions } from "@/features/collection/adapter/inbound/r
 import { getTeamValidationMessage } from "@/features/collection/domain/model/team-draft";
 import {
 	getEncounterErrorMessage,
+	isSettlementInProgressConflict,
 	shouldRefreshPreview,
 } from "@/features/encounter/adapter/inbound/react/encounter-error-message";
 import { activeEncounterQueryOptions } from "@/features/encounter/adapter/inbound/react/encounter-queries";
@@ -40,6 +41,7 @@ export function EncounterPreviewPage() {
 		activeEncounterQueryOptions(useCases, initialized),
 	);
 	const requestedTeamVersion = useRef<number | null>(null);
+	const settlementRetryCount = useRef(0);
 	const team = teamQuery.data;
 	const activeEncounter = activeQuery.data?.encounter;
 
@@ -49,6 +51,9 @@ export function EncounterPreviewPage() {
 				accessToken: await requireAccessToken(useCases),
 				command,
 			}),
+		onSuccess: () => {
+			settlementRetryCount.current = 0;
+		},
 	});
 	const startMutation = useMutation({
 		mutationFn: async (command: StartEncounterCommand) =>
@@ -78,9 +83,39 @@ export function EncounterPreviewPage() {
 				await queryClient.invalidateQueries({
 					queryKey: gameQueryKeys.activeEncounter,
 				});
+			} else if (isSettlementInProgressConflict(error)) {
+				await Promise.all([
+					queryClient.invalidateQueries({ queryKey: gameQueryKeys.roster }),
+					queryClient.invalidateQueries({
+						queryKey: gameQueryKeys.currentTeam,
+					}),
+					queryClient.invalidateQueries({ queryKey: gameQueryKeys.wallet }),
+				]);
 			}
 		},
 	});
+
+	const waitingForPreviousSettlement =
+		!generateMutation.data &&
+		generateMutation.isError &&
+		isSettlementInProgressConflict(generateMutation.error) &&
+		settlementRetryCount.current < 10;
+
+	useEffect(() => {
+		if (!waitingForPreviousSettlement) {
+			return;
+		}
+		const timer = setTimeout(() => {
+			settlementRetryCount.current += 1;
+			void Promise.all([
+				queryClient.invalidateQueries({ queryKey: gameQueryKeys.roster }),
+				queryClient.invalidateQueries({ queryKey: gameQueryKeys.currentTeam }),
+				queryClient.invalidateQueries({ queryKey: gameQueryKeys.wallet }),
+			]);
+			generateMutation.mutate(createGenerateOptionsCommand());
+		}, 1_000);
+		return () => clearTimeout(timer);
+	}, [generateMutation.mutate, queryClient, waitingForPreviousSettlement]);
 
 	useEffect(() => {
 		if (
@@ -193,6 +228,13 @@ export function EncounterPreviewPage() {
 						</Button>
 					</div>
 				</section>
+			) : waitingForPreviousSettlement ? (
+				<p
+					className="border-x border-b px-5 py-16 text-center text-xs text-muted-foreground"
+					role="status"
+				>
+					Finalizing your previous encounter’s HP and collection changes…
+				</p>
 			) : generateMutation.isError && !preview ? (
 				<section className="border-x border-b px-5 py-8 sm:px-8 lg:px-10">
 					<p className="text-xs leading-6 text-destructive" role="alert">

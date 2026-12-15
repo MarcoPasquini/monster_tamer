@@ -415,7 +415,7 @@ class InternalCollectionResource(
             ),
             APIResponse(
                 responseCode = "409",
-                description = "Optimistic team version mismatch (TEAM_VERSION_CONFLICT)",
+                description = "Optimistic team version mismatch (TEAM_VERSION_CONFLICT) or previous encounter consequences still pending (ENCOUNTER_SETTLEMENT_PENDING)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(

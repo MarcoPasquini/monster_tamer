@@ -3,6 +3,7 @@ package it.uni.monstertamer.encounter.adapter.outbound.client
 import tools.jackson.databind.json.JsonMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.encounter.StubUpstreamServicesResource
+import it.uni.monstertamer.encounter.application.exception.EncounterSettlementPendingException
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException
 import it.uni.monstertamer.encounter.application.exception.TeamServiceUnavailableException
 import it.uni.monstertamer.encounter.domain.exception.DomainRuleException
@@ -112,6 +113,29 @@ class RestTeamGatewayTest {
         assertThrows(OwnershipViolationException::class.java) {
             RestTeamGateway(client, objectMapper).fetchAndValidateActiveTeam(playerId)
         }
+    }
+
+    @Test
+    fun `forwards lastCompletedEncounterId and maps 409 ENCOUNTER_SETTLEMENT_PENDING without retrying`() {
+        val playerId = UUID.randomUUID()
+        val completedEncounterId = UUID.randomUUID()
+        var capturedRequest: ValidateTeamClientRequest? = null
+        val client = StubTeamRestClient { _, request ->
+            capturedRequest = request
+            Response.status(409)
+                .entity(
+                    """{"code":"ENCOUNTER_SETTLEMENT_PENDING","title":"Previous encounter settlement is still in progress","detail":"Settlement pending"}""",
+                )
+                .build()
+        }
+
+        val exception = assertThrows(EncounterSettlementPendingException::class.java) {
+            RestTeamGateway(client, objectMapper).fetchAndValidateActiveTeam(playerId, completedEncounterId)
+        }
+
+        assertEquals(completedEncounterId.toString(), capturedRequest?.lastCompletedEncounterId)
+        assertEquals(completedEncounterId, exception.encounterId)
+        assertEquals(1, client.calls)
     }
 
     @Vetoed

@@ -66,4 +66,5 @@ data class ApplyEncounterConsequencesCommand(
 data class ValidateTeamForEncounterCommand(
     val playerId: UUID,
     val expectedVersion: Long? = null,
+    val lastCompletedEncounterId: UUID? = null,
 )
