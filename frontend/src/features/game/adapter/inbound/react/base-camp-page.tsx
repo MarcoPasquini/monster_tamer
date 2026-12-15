@@ -10,17 +10,9 @@ import {
 } from "@/features/collection/adapter/inbound/react/collection-queries";
 import { OwnedMonsterCard } from "@/features/collection/adapter/inbound/react/components/owned-monster-card";
 import type { CurrentTeam } from "@/features/collection/domain/model/owned-monster";
+import { getTeamValidationMessage } from "@/features/collection/domain/model/team-draft";
 import { walletQueryOptions } from "@/features/economy/adapter/inbound/react/economy-queries";
 import { playerProfileQueryOptions } from "@/features/player/adapter/inbound/react/player-queries";
-
-const teamValidationMessages: Record<string, string> = {
-	TEAM_EMPTY: "Select at least one monster.",
-	TEAM_TOO_LARGE: "A team can contain at most three monsters.",
-	TEAM_DUPLICATE_MONSTER: "A monster can occupy only one team slot.",
-	TEAM_MONSTER_MISSING:
-		"One of the selected monsters is no longer in your collection.",
-	TEAM_MONSTER_INELIGIBLE: "Remove or heal knocked-down monsters.",
-};
 
 export function BaseCampPage() {
 	const { useCases } = useAuth();
@@ -310,10 +302,7 @@ function TeamSummary({ team }: { team: CurrentTeam }) {
 			{team.validationErrors.length > 0 && (
 				<ul className="mt-5 space-y-2 text-xs leading-5 text-destructive">
 					{team.validationErrors.map((error) => (
-						<li key={error}>
-							{teamValidationMessages[error] ??
-								"Review the current team before an encounter."}
-						</li>
+						<li key={error}>{getTeamValidationMessage(error)}</li>
 					))}
 				</ul>
 			)}
@@ -322,6 +311,14 @@ function TeamSummary({ team }: { team: CurrentTeam }) {
 					No active team has been saved yet.
 				</p>
 			)}
+			<Button
+				variant="outline"
+				size="sm"
+				className="mt-6"
+				render={<Link to="/team" />}
+			>
+				Edit current team
+			</Button>
 		</div>
 	);
 }
