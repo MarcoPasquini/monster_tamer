@@ -75,6 +75,65 @@ export interface LostMonster {
 	level: number;
 }
 
+export type HistoryOpponentSummary = Omit<
+	HistoryOpponent,
+	"description" | "maxHp" | "attack" | "speed" | "abilities"
+>;
+
+export type HistoryTeamMemberSummary = Omit<
+	HistoryTeamMember,
+	"attack" | "speed" | "abilities"
+>;
+
+export interface MonsterHeadline {
+	ownedMonsterId: string;
+	speciesId: string;
+	speciesCode: string;
+	speciesName: string;
+	elementType: ElementType;
+	imageUrl: string;
+	level: number;
+	previousLevel: number | null;
+}
+
+export interface EncounterHistorySummary {
+	historyId: string;
+	encounterId: string;
+	settlementId: string;
+	playerId: string;
+	outcome: HistoryOutcome;
+	completedAt: string;
+	settledAt: string;
+	recordedAt: string;
+	totalTurns: number;
+	threshold: number;
+	opponent: HistoryOpponentSummary;
+	team: HistoryTeamMemberSummary[];
+	rewards: RewardSummary;
+	consequences: {
+		acquisitionOutcome: AcquisitionOutcome;
+		acquiredMonster: MonsterHeadline | null;
+		upgradedMonster: MonsterHeadline | null;
+		duplicateSpeciesId: string | null;
+		lostMonsters: MonsterHeadline[];
+		knockedDownMonsters: MonsterHeadline[];
+	};
+}
+
+export interface EncounterHistoryList {
+	entries: EncounterHistorySummary[];
+	totalCount: number;
+	limit: number;
+	offset: number;
+	hasMore: boolean;
+}
+
+export interface EncounterHistoryQuery {
+	outcome?: HistoryOutcome;
+	limit: number;
+	offset: number;
+}
+
 export interface RewardSummary {
 	totalCoins: number;
 	baseCoins: number;

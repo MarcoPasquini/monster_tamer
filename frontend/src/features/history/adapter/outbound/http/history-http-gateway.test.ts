@@ -104,6 +104,68 @@ describe("HTTP history gateway", () => {
 		expect(result.consequences.acquiredMonster?.previousLevel).toBeNull();
 	});
 
+	it("loads filtered pages and maps list snapshot assets", async () => {
+		let requestedUrl = "";
+		const gateway = createHistoryHttpGateway({
+			proxyCatalogAssets: true,
+			fetcher: async (input) => {
+				requestedUrl = String(input);
+				return Response.json({
+					entries: [
+						{
+							...historyResponse,
+							opponent: {
+								speciesId: "species-2",
+								speciesCode: "margosta",
+								speciesName: "Margosta",
+								elementType: "WATER",
+								imageUrl:
+									"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
+								level: 5,
+								threshold: 1,
+							},
+							team: historyResponse.team.map(
+								({ attack, speed, abilities, ...member }) => member,
+							),
+							consequences: {
+								...historyResponse.consequences,
+								acquiredMonster: {
+									ownedMonsterId: "monster-2",
+									speciesId: "species-2",
+									speciesCode: "margosta",
+									speciesName: "Margosta",
+									elementType: "WATER",
+									imageUrl:
+										"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
+									level: 5,
+								},
+							},
+						},
+					],
+					totalCount: 13,
+					limit: 12,
+					offset: 12,
+					hasMore: false,
+				});
+			},
+		});
+
+		const result = await gateway.getEncounterList("access-token", {
+			outcome: "VICTORY",
+			limit: 12,
+			offset: 12,
+		});
+		expect(requestedUrl).toBe(
+			"/api/v1/history/encounters?limit=12&offset=12&outcome=VICTORY",
+		);
+		expect(result.entries[0].opponent.imageUrl).toBe(
+			"/api/v1/catalog/assets/species/margosta.png",
+		);
+		expect(
+			result.entries[0].consequences.acquiredMonster?.previousLevel,
+		).toBeNull();
+	});
+
 	it("rejects malformed settled outcomes", async () => {
 		const gateway = createHistoryHttpGateway({
 			fetcher: async () =>
