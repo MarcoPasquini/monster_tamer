@@ -26,8 +26,46 @@ json_field() {
 
 db_scalar() {
     docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
-        exec -T postgres psql -U postgres -d monster_tamer -Atqc "$1"
+        exec -T postgres bash -c \
+        'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/postgres-tls/server.crt psql -h 127.0.0.1 -U postgres -d monster_tamer -Atqc "$1"' \
+        _ "$1"
 }
+
+# Verify PostgreSQL TLS enforcement and plaintext TCP rejection
+[[ "$(db_scalar "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid();")" == "t" ]] || {
+    echo "PostgreSQL smoke-test connection did not use TLS" >&2
+    exit 1
+}
+if docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
+    exec -T postgres bash -c \
+    'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=disable psql -h 127.0.0.1 -U postgres -d monster_tamer -c "SELECT 1;"' >/dev/null 2>&1; then
+    echo "PostgreSQL unexpectedly accepted a plaintext TCP connection" >&2
+    exit 1
+fi
+
+# Verify Traefik returns explicit 404 Problem Details (never 200 HTML) on internal/admin/actuator paths
+for blocked_path in \
+    "/internal/v1/collection/starters" \
+    "/internal/v1/economy/wallets/initialize" \
+    "/internal/v1/catalog/species" \
+    "/q/health/ready" \
+    "/q/metrics" \
+    "/q/openapi" \
+    "/admin/master/console/" \
+    "/realms/master/.well-known/openid-configuration"; do
+    blocked_meta="$(curl -sS -o "$TEMP_DIR/blocked.out" -w '%{http_code} %{content_type}' \
+        --cacert "$CA_CERT" "$BASE_URL$blocked_path")"
+    blocked_status="${blocked_meta%% *}"
+    blocked_ct="${blocked_meta#* }"
+    [[ "$blocked_status" == "404" && "$blocked_ct" == application/problem+json* ]] || {
+        echo "Blocked path $blocked_path returned '$blocked_meta' instead of 404 application/problem+json" >&2
+        exit 1
+    }
+    [[ "$(json_field code < "$TEMP_DIR/blocked.out")" == "RESOURCE_NOT_FOUND" ]] || {
+        echo "Blocked path $blocked_path returned unexpected error code" >&2
+        exit 1
+    }
+done
 
 python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
     --base-url "$BASE_URL" \
@@ -260,15 +298,15 @@ team_empty_status="$(curl -sS -o "$TEMP_DIR/team-empty.json" -w '%{http_code}' -
     exit 1
 }
 
-internal_public_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/collection/starters")"
-[[ "$internal_public_status" != "200" && "$internal_public_status" != "201" ]] || {
-    echo "Internal collection endpoint should not be routed publicly" >&2
+internal_public_meta="$(curl -sS -o "$TEMP_DIR/internal-public.json" -w '%{http_code} %{content_type}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/collection/starters")"
+[[ "${internal_public_meta%% *}" == "404" && "${internal_public_meta#* }" == application/problem+json* ]] || {
+    echo "Internal collection endpoint did not return 404 Problem Details publicly ($internal_public_meta)" >&2
     exit 1
 }
 
-internal_economy_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/economy/wallets/initialize")"
-[[ "$internal_economy_status" != "200" && "$internal_economy_status" != "201" ]] || {
-    echo "Internal economy endpoint should not be routed publicly" >&2
+internal_economy_meta="$(curl -sS -o "$TEMP_DIR/internal-economy.json" -w '%{http_code} %{content_type}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/economy/wallets/initialize")"
+[[ "${internal_economy_meta%% *}" == "404" && "${internal_economy_meta#* }" == application/problem+json* ]] || {
+    echo "Internal economy endpoint did not return 404 Problem Details publicly ($internal_economy_meta)" >&2
     exit 1
 }
 
@@ -305,8 +343,8 @@ print(token)
         --cacert "$CA_CERT" \
         -H "Authorization: Bearer $service_access_token" \
         "$BASE_URL/internal/v1/catalog/species")"
-    if [[ "$internal_catalog_meta" == 200*application/json* ]] || grep -Fq '"pyrokit"' "$TEMP_DIR/internal-catalog-public.out"; then
-        echo "Internal catalog endpoint should not be routed publicly ($internal_catalog_meta)" >&2
+    if [[ "${internal_catalog_meta%% *}" != "404" || "${internal_catalog_meta#* }" != application/problem+json* ]] || grep -Fq '"pyrokit"' "$TEMP_DIR/internal-catalog-public.out"; then
+        echo "Internal catalog endpoint did not return 404 Problem Details publicly ($internal_catalog_meta)" >&2
         exit 1
     fi
 
@@ -759,7 +797,8 @@ battle_monster_2_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 battle_monster_3_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 gameplay_team_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
-    exec -T postgres psql -U postgres -d monster_tamer -v ON_ERROR_STOP=1 <<SQL
+    exec -T postgres bash -c \
+    'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/postgres-tls/server.crt psql -h 127.0.0.1 -U postgres -d monster_tamer -v ON_ERROR_STOP=1' <<SQL
 INSERT INTO collection_team.owned_monsters
     (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
 VALUES
@@ -922,6 +961,47 @@ settled_encounter_id="$(json_field encounterId < "$TEMP_DIR/gameplay.json")"
 settlement_row="$(db_scalar "SELECT status || '|' || (base_reward_coins + duplicate_bonus_coins) FROM economy_progression.encounter_settlements WHERE encounter_id = '$settled_encounter_id'")"
 [[ "$settlement_row" == COMPLETED\|* ]] || { echo "Encounter settlement did not complete: $settlement_row" >&2; exit 1; }
 reward_coins="${settlement_row#*|}"
+
+# Verify public GET /api/v1/economy/settlements/{encounterId} status, ownership (403), and missing (404)
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/settlements/$settled_encounter_id" > "$TEMP_DIR/settlement-status.json"
+python3 -c '
+import json, sys
+encounter_id = sys.argv[1]
+reward_coins = int(sys.argv[2])
+data = json.load(sys.stdin)
+assert data["encounterId"] == encounter_id, data
+assert data["status"] == "COMPLETED", data
+assert data["outcome"] == "VICTORY", data
+assert data["settledAt"], data
+assert data["rewards"]["totalCoins"] == reward_coins, data
+assert data["consequences"]["acquisitionOutcome"] in ("ACQUIRED", "UPGRADED", "DUPLICATE_BONUS_ELIGIBLE"), data
+' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/settlement-status.json"
+
+settlement_foreign_status="$(curl -sS -o "$TEMP_DIR/settlement-foreign.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token_b" \
+    "$BASE_URL/api/v1/economy/settlements/$settled_encounter_id")"
+[[ "$settlement_foreign_status" == "403" && "$(json_field code < "$TEMP_DIR/settlement-foreign.json")" == "OWNERSHIP_VIOLATION" ]] || {
+    echo "Foreign settlement status check did not return 403 OWNERSHIP_VIOLATION (got $settlement_foreign_status)" >&2
+    exit 1
+}
+
+settlement_missing_status="$(curl -sS -o "$TEMP_DIR/settlement-missing.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/settlements/11111111-1111-4111-8111-111111111111")"
+[[ "$settlement_missing_status" == "404" && "$(json_field code < "$TEMP_DIR/settlement-missing.json")" == "SETTLEMENT_NOT_FOUND" ]] || {
+    echo "Missing settlement status check did not return 404 SETTLEMENT_NOT_FOUND (got $settlement_missing_status)" >&2
+    exit 1
+}
+
+foreign_quote_status="$(curl -sS -o "$TEMP_DIR/foreign-quote.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token_b" \
+    "$BASE_URL/api/v1/economy/upgrades/quote?ownedMonsterId=$upgrade_monster_id")"
+[[ "$foreign_quote_status" == "403" && "$(json_field code < "$TEMP_DIR/foreign-quote.json")" == "OWNERSHIP_VIOLATION" ]] || {
+    echo "Foreign monster upgrade quote did not return 403 OWNERSHIP_VIOLATION (got $foreign_quote_status)" >&2
+    exit 1
+}
 rewarded_balance="$(json_field rewardedBalance < "$TEMP_DIR/gameplay.json")"
 final_balance="$(json_field finalBalance < "$TEMP_DIR/gameplay.json")"
 [[ "$rewarded_balance" == "$((100 + reward_coins))" ]] || { echo "Wallet does not match the persisted US-21 reward" >&2; exit 1; }

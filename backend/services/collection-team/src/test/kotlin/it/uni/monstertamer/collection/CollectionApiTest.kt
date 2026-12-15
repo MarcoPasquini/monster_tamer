@@ -1405,6 +1405,65 @@ class CollectionApiTest {
         }
     }
 
+    @Test
+    fun `rejects unknown JSON fields with 400 MALFORMED_REQUEST and sets Cache-Control no-store on protected routes`() {
+        val playerId = UUID.randomUUID().toString()
+        val userToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
+
+        // Cache-Control: no-store on /api/v1/roster and /api/v1/teams
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
+
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/teams/current")
+            .then()
+            .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
+
+        // Unknown/tampered fields rejected with 400 MALFORMED_REQUEST on public & internal routes
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":[],"level":99}""")
+            .`when`().put("/api/v1/teams/current")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
+        given()
+            .header("Authorization", "Bearer $profileToken")
+            .header("Idempotency-Key", "unknown-field-starter")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"],"level":99}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .header("Idempotency-Key", "unknown-field-heal")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","healAmount":25,"priceCoins":0}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+    }
+
     private fun waitForHeldCatalogRequests(count: Int) {
         val baseUrl = System.getProperty(StubCatalogServerResource.CATALOG_URL_PROPERTY)
         val request = HttpRequest.newBuilder(URI.create("$baseUrl/__test/wait-held?count=$count"))

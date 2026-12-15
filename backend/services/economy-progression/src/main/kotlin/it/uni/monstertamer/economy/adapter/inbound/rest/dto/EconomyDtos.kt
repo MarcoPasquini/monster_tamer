@@ -1,5 +1,6 @@
 package it.uni.monstertamer.economy.adapter.inbound.rest.dto
 
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -79,4 +80,56 @@ data class LevelUpgradePurchaseResponse(
     val newLevel: Int,
     val successfulUpgradeCount: Int,
     val walletBalanceCoins: Long,
+)
+
+data class EncounterSettlementRewardResponse(
+    val baseCoins: Long,
+    val duplicateBonusCoins: Long,
+    val totalCoins: Long,
+)
+
+data class SettlementMonsterResponse(
+    val ownedMonsterId: UUID,
+    val speciesId: UUID,
+    val speciesCode: String,
+    val speciesName: String,
+    val elementType: String,
+    val imageUrl: String,
+    val level: Int,
+    val currentHp: Int,
+    val maxHp: Int,
+    val attack: Int,
+    val speed: Int,
+    val status: String,
+)
+
+data class SettlementLostMonsterResponse(
+    val ownedMonsterId: UUID,
+    val speciesId: UUID,
+    val speciesCode: String,
+    val speciesName: String,
+    val elementType: String,
+    val imageUrl: String,
+    val level: Int,
+)
+
+data class EncounterSettlementConsequencesResponse(
+    val acquisitionOutcome: String,
+    val acquiredMonster: SettlementMonsterResponse?,
+    val upgradedMonster: SettlementMonsterResponse?,
+    val duplicateSpeciesId: UUID?,
+    val lostMonsterIds: List<UUID>,
+    val lostMonsters: List<SettlementLostMonsterResponse>,
+    val knockedDownMonsters: List<SettlementMonsterResponse>,
+)
+
+data class EncounterSettlementStatusResponse(
+    val encounterId: UUID,
+    val settlementId: UUID,
+    val status: String,
+    val outcome: String,
+    val completedAt: Instant,
+    val settledAt: Instant?,
+    val rewards: EncounterSettlementRewardResponse?,
+    val consequences: EncounterSettlementConsequencesResponse?,
 )

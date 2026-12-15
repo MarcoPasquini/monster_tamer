@@ -43,13 +43,12 @@ class EconomySettlementPersistenceTest {
         }
 
         assertEquals(1, scalar("SELECT COUNT(*) FROM economy_progression.encounter_settlements WHERE encounter_id = '${command.encounterId}'"))
-        assertEquals(2, scalar("SELECT COUNT(*) FROM economy_progression.settlement_processed_events"))
-
         val settlementId = UUID.fromString(
             entityManager.createNativeQuery(
                 "SELECT id FROM economy_progression.encounter_settlements WHERE encounter_id = '${command.encounterId}'",
             ).singleResult.toString(),
         )
+        assertEquals(2, scalar("SELECT COUNT(*) FROM economy_progression.settlement_processed_events WHERE settlement_id = '$settlementId'"))
         val consequence = CollectionConsequenceResult(
             operationId = UUID.randomUUID(),
             acquisitionOutcome = AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE,

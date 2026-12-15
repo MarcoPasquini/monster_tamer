@@ -26,9 +26,22 @@ KC_DB_PASSWORD="$(read_secret /run/secrets/keycloak_db_password)"
 export KC_DB_PASSWORD
 
 configure_keycloak() {
-    local server=http://127.0.0.1:8080
+    local server=https://localhost:8443
     local realm=monster-tamer
     local configured=0
+    local truststore="/tmp/keycloak-home/kcadm-truststore.p12"
+    local truststore_password
+    truststore_password="$(cat /proc/sys/kernel/random/uuid)"
+
+    rm -f "$truststore"
+    keytool -importcert -noprompt \
+        -alias keycloak \
+        -file /run/secrets/keycloak_tls_cert.pem \
+        -keystore "$truststore" \
+        -storetype PKCS12 \
+        -storepass "$truststore_password" >/dev/null
+    chmod 0600 "$truststore"
+    kcadm config truststore --trustpass "$truststore_password" "$truststore"
 
     for _ in {1..90}; do
         if kcadm config credentials \
@@ -280,8 +293,7 @@ trap 'kill "$configuration_pid" "$keycloak_pid" 2>/dev/null || true' TERM INT
 
 /opt/keycloak/bin/kc.sh start --optimized \
     --import-realm \
-    --http-enabled=true \
-    --http-port=8080 \
+    --http-enabled=false \
     --https-port=8443 \
     --hostname="${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}" \
     --proxy-headers=forwarded \

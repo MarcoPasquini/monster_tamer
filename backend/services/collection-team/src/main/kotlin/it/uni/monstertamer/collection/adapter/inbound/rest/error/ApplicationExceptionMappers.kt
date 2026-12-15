@@ -1,6 +1,8 @@
 package it.uni.monstertamer.collection.adapter.inbound.rest.error
 
 import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.exc.MismatchedInputException
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException
 import it.uni.monstertamer.collection.application.exception.AuthenticationRequiredException
 import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
@@ -13,11 +15,13 @@ import it.uni.monstertamer.collection.application.exception.UnknownSpeciesExcept
 import it.uni.monstertamer.collection.domain.exception.DomainRuleException
 import it.uni.monstertamer.collection.domain.exception.DomainValidationException
 import it.uni.monstertamer.serviceauth.InsufficientScopeException
+import jakarta.annotation.Priority
 import jakarta.validation.ConstraintViolationException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.NotFoundException
+import jakarta.ws.rs.Priorities
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.Response
@@ -76,6 +80,37 @@ class ConstraintViolationExceptionMapper : ExceptionMapper<ConstraintViolationEx
 }
 
 @Provider
+@Priority(Priorities.USER - 100)
+class UnrecognizedPropertyExceptionMapper : ExceptionMapper<UnrecognizedPropertyException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: UnrecognizedPropertyException): Response = ProblemResponses.response(
+        Response.Status.BAD_REQUEST,
+        "MALFORMED_REQUEST",
+        "Malformed request",
+        "The request body contains an unsupported field",
+        uriInfo.path,
+    )
+}
+
+@Provider
+@Priority(Priorities.USER - 100)
+class MismatchedInputExceptionMapper : ExceptionMapper<MismatchedInputException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: MismatchedInputException): Response = ProblemResponses.response(
+        Response.Status.BAD_REQUEST,
+        "MALFORMED_REQUEST",
+        "Malformed request",
+        "The request body has invalid field types",
+        uriInfo.path,
+    )
+}
+
+@Provider
+@Priority(Priorities.USER - 100)
 class JsonProcessingExceptionMapper : ExceptionMapper<JsonProcessingException> {
     @Context
     lateinit var uriInfo: UriInfo

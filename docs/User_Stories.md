@@ -126,7 +126,7 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** il giocatore invia credenziali o dati personali al sistema, **quando** questi vengono trasmessi, validati e salvati, **allora** eventuali input malformati o potenzialmente pericolosi vengono respinti o neutralizzati e le credenziali e i dati sensibili non vengono mai esposti in chiaro.
 >
-> **Vincoli tecnici / Regole di dominio:** Conformità a `docs/artifacts/Requirements.pdf` (Sez. 6): comunicazioni esclusivamente su HTTPS/TLS con certificati self-signed per microservizio; validazione locale RS256 dei JWT Keycloak (firma, `iss`, `aud`, scadenza, scope `game:read`/`game:write`) e derivazione esclusiva dell'identità dal claim verificato `sub`; risposte `401 Unauthorized` per token assenti/scaduti/manomessi e `403 Forbidden` (o `404` dove previsto a tutela della riservatezza) per violazioni di scope o ownership; sanitizzazione degli input e cifratura/hashing sicuro dei dati sensibili a riposo; container eseguiti in modalità non-root.
+> **Vincoli tecnici / Regole di dominio:** Conformità a `docs/artifacts/Requirements.pdf` (Sez. 6): tutte le comunicazioni di rete (inclusi frontend/API Gateway, microservizi, Keycloak, PostgreSQL e RabbitMQ) avvengono su HTTPS/TLS con certificati dedicati; le credenziali sono protette tramite hashing sicuro gestito da Keycloak; validazione locale RS256 dei JWT Keycloak (firma, `iss`, `aud`, scadenza, scope `game:read`/`game:write`) e derivazione esclusiva dell'identità dal claim verificato `sub`; risposte `401 Unauthorized` per token assenti/scaduti/manomessi e `403 Forbidden` (`OWNERSHIP_VIOLATION`) uniforme su tutti i 5 servizi player-owned per tentativi di accesso o modifica a risorse altrui esistenti (`404 Not Found` esclusivamente per risorse inesistenti); validazione e sanitizzazione degli input con rifiuto dei campi sconosciuti (`400 MALFORMED_REQUEST`), intestazione `Cache-Control: no-store` sulle risposte API protette e container eseguiti in modalità non-root.
 >
 > **Dipendenze:** US-02
 
@@ -568,9 +568,13 @@ Questo documento costituisce l'unico backlog normativo del progetto **Monster Ta
 >
 > **Dato che** uno scontro si è concluso con esito di sconfitta, **quando** il giocatore visualizza la schermata di risultato, **allora** vede l'esito negativo, l'assenza di ricompense e lo stato aggiornato della squadra, inclusi gli eventuali mostri rimossi definitivamente o messi in knockdown.
 >
-> **Vincoli tecnici / Regole di dominio:** Esito, ricompense e conseguenze mostrati riflettono i dati autoritativi prodotti dal regolamento di fine scontro. *Estensione iterazione 2:* con l'introduzione dell'abbandono incontro (`US-26`), il riepilogo mostra anche l'esito di fuga senza ricompense e l'eventuale penalità subita.
+> **Caso 3:** Riepilogo di fuga *(estensione iterazione 2 di `US-26`)*.
 >
-> **Dipendenze:** US-13, US-24, US-25
+> **Dato che** uno scontro si è concluso per fuga del giocatore (`US-26`), **quando** il giocatore visualizza la schermata di risultato, **allora** vede l'esito di fuga, l'assenza di ricompense, lo stato aggiornato della squadra e l'eventuale mostro rimosso definitivamente o messo in knockdown per effetto della penalità di fuga.
+>
+> **Vincoli tecnici / Regole di dominio:** Modello a due fasi: al termine dello scontro `Encounter` restituisce immediatamente l'esito della battaglia (`VICTORY`, `DEFEAT` o `FLIGHT`), il numero di turni, la soglia di difficoltà, i punti vita residui di fine battaglia e la conferma di accodamento del settlement (`settlementQueued: true`); monete accreditate, esito effettivo sulla collezione (acquisizione, potenziamento o bonus duplicato) e distinzione definitiva tra rimozione permanente e knockdown diventano disponibili al completamento del settlement asincrono tramite `GET /api/v1/economy/settlements/{encounterId}` e la proiezione immutabile in `Encounter History` (`GET /api/v1/history/encounters/{encounterId}`). Esito, ricompense e conseguenze mostrati riflettono esclusivamente i dati autoritativi prodotti dal backend.
+>
+> **Dipendenze:** US-13, US-24, US-25 *(estensione iterazione 2: US-26)*
 
 > [!danger] US-24 — Gestire le ricompense alla vittoria
 > **Fase:** Funzionalità essenziali / prima consegna.

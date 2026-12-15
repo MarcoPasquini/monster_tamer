@@ -1,5 +1,6 @@
 package it.uni.monstertamer.economy.adapter.outbound.messaging
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -16,6 +17,7 @@ import jakarta.enterprise.context.ApplicationScoped
 import java.time.Instant
 import java.util.UUID
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class IntegrationEventEnvelopeV1(
     val eventId: String,
     val eventType: String,
@@ -27,8 +29,13 @@ data class IntegrationEventEnvelopeV1(
     val payload: JsonNode,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CompletedMonsterOutcomeV1(val ownedMonsterId: String, val remainingHp: Int)
+
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CompletedDefeatedOpponentV1(val speciesId: String, val level: Int)
+
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CompletedAbilitySnapshotV1(
     val id: String,
     val code: String,
@@ -39,6 +46,7 @@ data class CompletedAbilitySnapshotV1(
     val description: String,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CompletedTeamMemberSnapshotV1(
     val slotPosition: Int,
     val ownedMonsterId: String,
@@ -56,6 +64,7 @@ data class CompletedTeamMemberSnapshotV1(
     val abilities: List<CompletedAbilitySnapshotV1>,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CompletedOpponentSnapshotV1(
     val speciesId: String,
     val speciesCode: String,
@@ -71,6 +80,7 @@ data class CompletedOpponentSnapshotV1(
     val abilities: List<CompletedAbilitySnapshotV1>,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class EncounterCompletedPayloadV1(
     val encounterId: String,
     val playerId: String,

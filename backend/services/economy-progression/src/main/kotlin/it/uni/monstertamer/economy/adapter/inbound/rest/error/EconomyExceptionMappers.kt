@@ -1,25 +1,32 @@
 package it.uni.monstertamer.economy.adapter.inbound.rest.error
 
 import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.exc.MismatchedInputException
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException
 import it.uni.monstertamer.economy.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.economy.application.exception.HealPurchaseRejectedException
 import it.uni.monstertamer.economy.application.exception.HealPurchaseRetryableException
+import it.uni.monstertamer.economy.application.exception.InvalidEncounterIdException
 import it.uni.monstertamer.economy.application.exception.InvalidHealRequestException
 import it.uni.monstertamer.economy.application.exception.InvalidIdempotencyKeyException
 import it.uni.monstertamer.economy.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.economy.application.exception.InvalidPotionTierException
 import it.uni.monstertamer.economy.application.exception.InvalidUpgradeRequestException
 import it.uni.monstertamer.economy.application.exception.InvalidWalletInitializationRequestException
+import it.uni.monstertamer.economy.application.exception.SettlementNotFoundException
+import it.uni.monstertamer.economy.application.exception.SettlementOwnershipViolationException
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseInProgressException
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRejectedException
 import it.uni.monstertamer.economy.application.exception.UpgradePurchaseRetryableException
 import it.uni.monstertamer.economy.application.exception.UpgradeQuoteConflictException
 import it.uni.monstertamer.economy.application.exception.UpgradeQuoteUnavailableException
 import it.uni.monstertamer.serviceauth.InsufficientScopeException
+import jakarta.annotation.Priority
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.NotFoundException
+import jakarta.ws.rs.Priorities
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.Response
@@ -170,11 +177,17 @@ class HealPurchaseRejectedExceptionMapper : ExceptionMapper<HealPurchaseRejected
                 "The wallet balance is lower than the potion price",
                 exception.code,
             )
-            "MONSTER_NOT_FOUND", "OWNERSHIP_VIOLATION" -> PurchaseProblem(
+            "MONSTER_NOT_FOUND" -> PurchaseProblem(
                 Response.Status.NOT_FOUND.statusCode,
                 "Monster not found",
-                "The requested monster is not available in the player's collection",
+                "The requested monster does not exist",
                 "MONSTER_NOT_FOUND",
+            )
+            "OWNERSHIP_VIOLATION" -> PurchaseProblem(
+                Response.Status.FORBIDDEN.statusCode,
+                "Access denied",
+                "The requested monster does not belong to the authenticated player",
+                "OWNERSHIP_VIOLATION",
             )
             "MONSTER_KNOCKED_DOWN", "MONSTER_ALREADY_FULL_HP" -> PurchaseProblem(
                 422,
@@ -269,11 +282,17 @@ class UpgradePurchaseRejectedExceptionMapper : ExceptionMapper<UpgradePurchaseRe
                 "The wallet balance is lower than the level-up price",
                 exception.code,
             )
-            "MONSTER_NOT_FOUND", "OWNERSHIP_VIOLATION" -> PurchaseProblem(
+            "MONSTER_NOT_FOUND" -> PurchaseProblem(
                 Response.Status.NOT_FOUND.statusCode,
                 "Monster not found",
-                "The requested monster is not available in the player's collection",
+                "The requested monster does not exist",
                 "MONSTER_NOT_FOUND",
+            )
+            "OWNERSHIP_VIOLATION" -> PurchaseProblem(
+                Response.Status.FORBIDDEN.statusCode,
+                "Access denied",
+                "The requested monster does not belong to the authenticated player",
+                "OWNERSHIP_VIOLATION",
             )
             "MONSTER_LEVEL_CONFLICT" -> PurchaseProblem(
                 Response.Status.CONFLICT.statusCode,
@@ -333,6 +352,80 @@ class UpgradeQuoteUnavailableExceptionMapper : ExceptionMapper<UpgradeQuoteUnava
 }
 
 @Provider
+class InvalidEncounterIdExceptionMapper : ExceptionMapper<InvalidEncounterIdException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: InvalidEncounterIdException): Response = ProblemResponses.response(
+        status = Response.Status.BAD_REQUEST,
+        code = "VALIDATION_FAILED",
+        title = "Validation failed",
+        detail = "encounterId must be a canonical UUID",
+        path = uriInfo.path,
+        fieldErrors = mapOf(exception.field to exception.message.orEmpty()),
+    )
+}
+
+@Provider
+class SettlementNotFoundExceptionMapper : ExceptionMapper<SettlementNotFoundException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: SettlementNotFoundException): Response = ProblemResponses.response(
+        status = Response.Status.NOT_FOUND,
+        code = "SETTLEMENT_NOT_FOUND",
+        title = "Encounter settlement not found",
+        detail = "No settlement record exists for the requested encounter",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+class SettlementOwnershipViolationExceptionMapper : ExceptionMapper<SettlementOwnershipViolationException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: SettlementOwnershipViolationException): Response = ProblemResponses.response(
+        status = Response.Status.FORBIDDEN,
+        code = "OWNERSHIP_VIOLATION",
+        title = "Access denied",
+        detail = "The requested encounter settlement does not belong to the authenticated player",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+@Priority(Priorities.USER - 100)
+class UnrecognizedPropertyExceptionMapper : ExceptionMapper<UnrecognizedPropertyException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: UnrecognizedPropertyException): Response = ProblemResponses.response(
+        status = Response.Status.BAD_REQUEST,
+        code = "MALFORMED_REQUEST",
+        title = "Malformed JSON request",
+        detail = "The request body contains an unsupported field",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+@Priority(Priorities.USER - 100)
+class MismatchedInputExceptionMapper : ExceptionMapper<MismatchedInputException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: MismatchedInputException): Response = ProblemResponses.response(
+        status = Response.Status.BAD_REQUEST,
+        code = "MALFORMED_REQUEST",
+        title = "Malformed JSON request",
+        detail = "The request body has invalid field types",
+        path = uriInfo.path,
+    )
+}
+
+@Provider
+@Priority(Priorities.USER - 100)
 class JsonProcessingExceptionMapper : ExceptionMapper<JsonProcessingException> {
     @Context
     lateinit var uriInfo: UriInfo

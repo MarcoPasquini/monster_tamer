@@ -3,17 +3,29 @@ package it.uni.monstertamer.economy
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
+import it.uni.monstertamer.economy.application.port.outbound.AcquisitionOutcome
+import it.uni.monstertamer.economy.application.port.outbound.CollectionConsequenceResult
+import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlementRepository
+import it.uni.monstertamer.economy.application.usecase.IntakeEncounterSettlementUseCase
 import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
+import jakarta.inject.Inject
 import org.hamcrest.CoreMatchers.equalTo
+import org.hamcrest.CoreMatchers.nullValue
 import org.hamcrest.Matchers.emptyOrNullString
 import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import java.util.UUID
 
 @QuarkusTest
 @TestProfile(EconomyTestProfile::class)
 class EconomyApiTest {
+    @Inject
+    lateinit var intakeSettlement: IntakeEncounterSettlementUseCase
+
+    @Inject
+    lateinit var settlementRepository: EncounterSettlementRepository
     @Test
     fun `wallet starts at zero and daily bonus status previews today's and next day's reward`() {
         val playerId = UUID.randomUUID()
@@ -24,6 +36,7 @@ class EconomyApiTest {
             .`when`().get("/api/v1/economy/wallet")
             .then()
             .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
             .body("balanceCoins", equalTo(0))
 
         given()
@@ -41,6 +54,7 @@ class EconomyApiTest {
             .`when`().get("/api/v1/economy/wallet")
             .then()
             .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
             .body("balanceCoins", equalTo(0))
     }
 
@@ -243,7 +257,187 @@ class EconomyApiTest {
             .then()
             .statusCode(404)
             .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
             .body("code", equalTo("RESOURCE_NOT_FOUND"))
+    }
+
+    @Test
+    fun `unknown or tampered JSON fields on purchase requests return 400 MALFORMED_REQUEST`() {
+        val token = token()
+        val monsterId = UUID.randomUUID()
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType("application/json")
+            .body("""{"ownedMonsterId":"$monsterId","potionTier":"BASE","priceCoins":0}""")
+            .`when`().post("/api/v1/economy/purchases/heal")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType("application/json")
+            .body("""{"ownedMonsterId":"$monsterId","expectedSuccessfulUpgradeCount":0,"level":99}""")
+            .`when`().post("/api/v1/economy/purchases/upgrade")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+    }
+
+    @Test
+    fun `settlement status endpoint exposes pending and completed states and enforces auth, validation, and ownership`() {
+        val playerId = UUID.randomUUID()
+        val otherPlayerId = UUID.randomUUID()
+        val ownerToken = token(subject = playerId, scope = "game:read")
+        val otherToken = token(subject = otherPlayerId, scope = "game:read")
+        val writeOnlyToken = token(subject = playerId, scope = "game:write")
+
+        val now = Instant.parse("2026-12-12T12:00:00Z")
+        val settledTime = Instant.parse("2026-12-12T12:00:05Z")
+        val command = SettlementTestFixtures.command(playerId = playerId, opponentMaxHp = 100, threshold = 1)
+        val encounterId = command.encounterId
+        val lostMonsterId = command.teamSnapshot.first().ownedMonsterId
+        intakeSettlement.execute(command, "settlement-api-test-fingerprint", now)
+
+        // Unauthenticated -> 401
+        given()
+            .`when`().get("/api/v1/economy/settlements/$encounterId")
+            .then()
+            .statusCode(401)
+
+        // Missing game:read scope -> 403 INSUFFICIENT_SCOPE
+        given()
+            .header("Authorization", "Bearer $writeOnlyToken")
+            .`when`().get("/api/v1/economy/settlements/$encounterId")
+            .then()
+            .statusCode(403)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("INSUFFICIENT_SCOPE"))
+
+        // Invalid UUID -> 400 VALIDATION_FAILED
+        given()
+            .header("Authorization", "Bearer $ownerToken")
+            .`when`().get("/api/v1/economy/settlements/not-a-uuid")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("VALIDATION_FAILED"))
+            .body("fieldErrors.encounterId", not(emptyOrNullString()))
+
+        // Nonexistent settlement -> 404 SETTLEMENT_NOT_FOUND
+        given()
+            .header("Authorization", "Bearer $ownerToken")
+            .`when`().get("/api/v1/economy/settlements/${UUID.randomUUID()}")
+            .then()
+            .statusCode(404)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("SETTLEMENT_NOT_FOUND"))
+
+        // Another player -> 403 OWNERSHIP_VIOLATION
+        given()
+            .header("Authorization", "Bearer $otherToken")
+            .`when`().get("/api/v1/economy/settlements/$encounterId")
+            .then()
+            .statusCode(403)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("OWNERSHIP_VIOLATION"))
+
+        // Owner sees PENDING settlement with null rewards/consequences/settledAt
+        val settlementId = given()
+            .header("Authorization", "Bearer $ownerToken")
+            .`when`().get("/api/v1/economy/settlements/$encounterId")
+            .then()
+            .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
+            .body("encounterId", equalTo(encounterId.toString()))
+            .body("status", equalTo("PENDING"))
+            .body("outcome", equalTo("VICTORY"))
+            .body("completedAt", equalTo("2026-12-12T10:00:00Z"))
+            .body("settledAt", nullValue())
+            .body("rewards", nullValue())
+            .body("consequences", nullValue())
+            .extract().path<String>("settlementId")
+
+        // Advance settlement to COMPLETED with full consequences
+        val acquiredId = UUID.randomUUID()
+        val acquiredSpeciesId = command.opponentSnapshot.speciesId
+        val consequence = CollectionConsequenceResult(
+            operationId = UUID.randomUUID(),
+            acquisitionOutcome = AcquisitionOutcome.ACQUIRED,
+            rawPayloadJson = """
+                {
+                  "operationId": "${UUID.randomUUID()}",
+                  "encounterId": "$encounterId",
+                  "playerId": "$playerId",
+                  "outcome": "VICTORY",
+                  "acquisitionOutcome": "ACQUIRED",
+                  "acquiredMonster": {
+                    "id": "$acquiredId",
+                    "speciesId": "$acquiredSpeciesId",
+                    "speciesCode": "pyrokit",
+                    "speciesName": "Pyrokit",
+                    "elementType": "FIRE",
+                    "imageUrl": "/pyrokit.svg",
+                    "level": 1,
+                    "currentHp": 25,
+                    "maxHp": 100,
+                    "attack": 26,
+                    "speed": 24,
+                    "status": "AVAILABLE"
+                  },
+                  "upgradedMonster": null,
+                  "duplicateSpeciesId": null,
+                  "lostMonsterIds": ["$lostMonsterId"],
+                  "knockedDownMonsters": []
+                }
+            """.trimIndent(),
+        )
+        val applied = settlementRepository.recordCollectionApplied(
+            settlementId = UUID.fromString(settlementId),
+            consequence = consequence,
+            baseRewardCoins = 125,
+            duplicateBonusCoins = 0,
+            now = settledTime,
+        )
+        settlementRepository.complete(applied, settledTime)
+
+        // Owner sees COMPLETED settlement with settledAt, rewards, and parsed consequences
+        given()
+            .header("Authorization", "Bearer $ownerToken")
+            .`when`().get("/api/v1/economy/settlements/$encounterId")
+            .then()
+            .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
+            .body("encounterId", equalTo(encounterId.toString()))
+            .body("settlementId", equalTo(settlementId))
+            .body("status", equalTo("COMPLETED"))
+            .body("outcome", equalTo("VICTORY"))
+            .body("completedAt", equalTo("2026-12-12T10:00:00Z"))
+            .body("settledAt", equalTo("2026-12-12T12:00:05Z"))
+            .body("rewards.baseCoins", equalTo(125))
+            .body("rewards.duplicateBonusCoins", equalTo(0))
+            .body("rewards.totalCoins", equalTo(125))
+            .body("consequences.acquisitionOutcome", equalTo("ACQUIRED"))
+            .body("consequences.acquiredMonster.ownedMonsterId", equalTo(acquiredId.toString()))
+            .body("consequences.acquiredMonster.speciesCode", equalTo("pyrokit"))
+            .body("consequences.upgradedMonster", nullValue())
+            .body("consequences.duplicateSpeciesId", nullValue())
+            .body("consequences.lostMonsterIds", hasSize<Any>(1))
+            .body("consequences.lostMonsterIds[0]", equalTo(lostMonsterId.toString()))
+            .body("consequences.lostMonsters", hasSize<Any>(1))
+            .body("consequences.lostMonsters[0].speciesCode", equalTo("aquafin"))
+            .body("consequences.knockedDownMonsters", hasSize<Any>(0))
     }
 
     private fun token(

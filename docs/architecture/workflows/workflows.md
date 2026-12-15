@@ -407,6 +407,14 @@ History consumes this event rather than the initial completion event. It therefo
 
 The encounter itself remains terminal even if settlement is pending. APIs/UI must not reinterpret a pending settlement as a new battle outcome. Operational monitoring exposes old non-completed settlements and outbox backlog.
 
+### Two-phase US-23 result visibility and settlement status query
+
+`US-23` (*Visualizzare i dettagli del risultato di un incontro*) spans two phases so clients never rely on blind `404` polling against Encounter History while asynchronous settlement is in flight:
+
+1. **Immediate battle outcome (`Encounter`):** the terminal action response and `GET /api/v1/encounters/{encounterId}` immediately return the authoritative battle outcome (`VICTORY`, `DEFEAT` or `FLIGHT`), total turns, opponent threshold, final battle HP and `settlementQueued: true`.
+2. **Asynchronous settlement status (`Economy & Progression`):** clients query `GET /api/v1/economy/settlements/{encounterId}` (`@RequireGameAccess("game:read")`) to observe `status` (`PENDING`, `COLLECTION_APPLIED`, `COMPLETED`, `FAILED`), `outcome`, `completedAt`, `settledAt` (null until `COMPLETED`), `rewards` (`baseCoins`, `duplicateBonusCoins`, `totalCoins`, null until computed) and actual Collection `consequences` (`acquisitionOutcome`, acquired/upgraded monster, `duplicateSpeciesId`, `lostMonsterIds`/details, `knockedDownMonsters`, null while `PENDING`). Invalid UUIDs return `400 VALIDATION_FAILED`, missing/in-transit settlements return `404 SETTLEMENT_NOT_FOUND`, and another player's settlement returns `403 OWNERSHIP_VIOLATION`.
+3. **Immutable consolidated result (`Encounter History`):** once `EncounterSettlementCompletedV1` is consumed, `GET /api/v1/history/encounters/{encounterId}` exposes the permanent, immutable encounter summary and full snapshots.
+
 ## Encounter History recording
 
 1. History receives `EncounterSettlementCompletedV1` and validates the contract.

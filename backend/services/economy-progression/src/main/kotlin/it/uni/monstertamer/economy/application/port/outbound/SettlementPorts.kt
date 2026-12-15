@@ -99,6 +99,59 @@ data class CollectionConsequenceResult(
     val rawPayloadJson: String,
 )
 
+data class SettledMonsterSummary(
+    val ownedMonsterId: UUID,
+    val speciesId: UUID,
+    val speciesCode: String,
+    val speciesName: String,
+    val elementType: String,
+    val imageUrl: String,
+    val level: Int,
+    val currentHp: Int,
+    val maxHp: Int,
+    val attack: Int,
+    val speed: Int,
+    val status: String,
+)
+
+data class LostMonsterSummary(
+    val ownedMonsterId: UUID,
+    val speciesId: UUID,
+    val speciesCode: String,
+    val speciesName: String,
+    val elementType: String,
+    val imageUrl: String,
+    val level: Int,
+)
+
+data class SettlementConsequenceSummary(
+    val acquisitionOutcome: AcquisitionOutcome,
+    val acquiredMonster: SettledMonsterSummary?,
+    val upgradedMonster: SettledMonsterSummary?,
+    val duplicateSpeciesId: UUID?,
+    val lostMonsterIds: List<UUID>,
+    val lostMonsters: List<LostMonsterSummary>,
+    val knockedDownMonsters: List<SettledMonsterSummary>,
+)
+
+data class SettlementRewardSummary(
+    val baseCoins: Long,
+    val duplicateBonusCoins: Long,
+    val totalCoins: Long,
+)
+
+data class EncounterSettlementView(
+    val settlementId: UUID,
+    val encounterId: UUID,
+    val playerId: UUID,
+    val status: SettlementStatus,
+    val outcome: EncounterOutcome,
+    val completedAt: Instant,
+    val settledAt: Instant?,
+    val rewards: SettlementRewardSummary?,
+    val consequences: SettlementConsequenceSummary?,
+)
+
 data class EncounterSettlement(
     val id: UUID,
     val command: EncounterCompletedCommand,
@@ -144,6 +197,8 @@ interface SettlementEventPublisher {
 
 interface EncounterSettlementRepository {
     fun intake(command: EncounterCompletedCommand, requestFingerprint: String, rewardRule: EncounterRewardRule, now: Instant)
+
+    fun findByEncounterId(encounterId: UUID): EncounterSettlementView?
 
     fun claimNext(now: Instant, leaseUntil: Instant): EncounterSettlement?
 

@@ -82,6 +82,22 @@ create_certificate() {
     chmod 644 "$cert"
 }
 
+create_postgres_certificate() {
+    local key="$SECRETS_DIR/postgres-tls-key.pem"
+    local cert="$SECRETS_DIR/postgres-tls-cert.pem"
+
+    if [[ -f "$key" && -f "$cert" ]]; then
+        return
+    fi
+
+    openssl req -x509 -newkey rsa:3072 -nodes -days 3650 \
+        -keyout "$key" -out "$cert" \
+        -subj "/CN=postgres" \
+        -addext "subjectAltName=DNS:postgres,DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1
+    chmod 0444 "$key"
+    chmod 0644 "$cert"
+}
+
 import_cert_if_missing() {
     local keystore="$1"
     local password_file="$2"
@@ -106,6 +122,7 @@ import_cert_if_missing() {
     chmod 0444 "$keystore"
 }
 
+create_postgres_certificate
 create_certificate keycloak keycloak
 create_certificate player-profile profile
 create_certificate monster-catalog catalog

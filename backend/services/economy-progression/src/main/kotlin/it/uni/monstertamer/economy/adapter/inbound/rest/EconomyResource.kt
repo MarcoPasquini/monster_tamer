@@ -3,6 +3,7 @@ package it.uni.monstertamer.economy.adapter.inbound.rest
 import io.quarkus.security.Authenticated
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.ClaimDailyBonusResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.DailyBonusStatusResponse
+import it.uni.monstertamer.economy.adapter.inbound.rest.dto.EncounterSettlementStatusResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.HealPurchaseRequest
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.HealPurchaseResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.dto.LevelUpgradePurchaseRequest
@@ -13,12 +14,14 @@ import it.uni.monstertamer.economy.adapter.inbound.rest.dto.WalletResponse
 import it.uni.monstertamer.economy.adapter.inbound.rest.mapper.EconomyRestMapper
 import it.uni.monstertamer.economy.application.exception.InvalidPlayerSubjectException
 import it.uni.monstertamer.economy.application.usecase.ClaimDailyBonusUseCase
-import it.uni.monstertamer.economy.application.usecase.GetPotionOptionsUseCase
 import it.uni.monstertamer.economy.application.usecase.GetDailyBonusStatusUseCase
+import it.uni.monstertamer.economy.application.usecase.GetEncounterSettlementStatusUseCase
+import it.uni.monstertamer.economy.application.usecase.GetLevelUpgradeQuoteUseCase
+import it.uni.monstertamer.economy.application.usecase.GetPotionOptionsUseCase
 import it.uni.monstertamer.economy.application.usecase.GetWalletUseCase
 import it.uni.monstertamer.economy.application.usecase.HealOwnedMonsterUseCase
-import it.uni.monstertamer.economy.application.usecase.GetLevelUpgradeQuoteUseCase
 import it.uni.monstertamer.economy.application.usecase.PurchaseLevelUpgradeUseCase
+import it.uni.monstertamer.serviceauth.AuthConstants
 import it.uni.monstertamer.serviceauth.JwtClaims
 import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.Consumes
@@ -26,6 +29,7 @@ import jakarta.ws.rs.GET
 import jakarta.ws.rs.HeaderParam
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
+import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.core.MediaType
@@ -58,6 +62,7 @@ class EconomyResource(
     private val healOwnedMonster: HealOwnedMonsterUseCase,
     private val quoteLevelUpgrade: GetLevelUpgradeQuoteUseCase,
     private val purchaseUpgrade: PurchaseLevelUpgradeUseCase,
+    private val getEncounterSettlementStatus: GetEncounterSettlementStatusUseCase,
 ) {
     @GET
     @Path("/wallet")
@@ -127,6 +132,16 @@ class EconomyResource(
             expectedSuccessfulUpgradeCount = request?.expectedSuccessfulUpgradeCount,
             idempotencyKey = idempotencyKey,
         ),
+    )
+
+    @GET
+    @Path("/settlements/{encounterId}")
+    @RequireGameAccess(AuthConstants.SCOPE_GAME_READ)
+    @Operation(summary = "Get the settlement status, rewards, and Collection consequences for a completed encounter")
+    fun getEncounterSettlementStatus(
+        @PathParam("encounterId") encounterId: String?,
+    ): EncounterSettlementStatusResponse = EconomyRestMapper.toResponse(
+        getEncounterSettlementStatus.execute(playerId(), encounterId),
     )
 
     private fun playerId(): UUID = try {

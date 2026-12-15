@@ -100,9 +100,9 @@ Merging Collection and Team allows operations such as replacing a monster or val
 - Persist every accepted action so interrupted encounters can resume safely.
 - Initiate exactly one settlement workflow when an encounter ends.
 
-**Stories:** US-20, US-21, US-22, US-23, US-26, US-27 and US-31.
+**Stories:** US-20, US-21, US-22, US-23 (immediate battle outcome), US-26, US-27 and US-31.
 
-Encounter owns battle rules and state. It does not directly edit wallet balances or history tables.
+Encounter owns battle rules and state, returning the immediate battle outcome (`VICTORY`, `DEFEAT` or `FLIGHT`, turns, threshold, end-of-battle HP and `settlementQueued: true`). It does not directly edit wallet balances or history tables; consolidated rewards and Collection consequences for US-23 are exposed asynchronously through Economy & Progression (`GET /api/v1/economy/settlements/{encounterId}`) and Encounter History (`GET /api/v1/history/encounters/{encounterId}`).
 
 ### 5. Economy & Progression
 
@@ -114,9 +114,9 @@ Encounter owns battle rules and state. It does not directly edit wallet balances
 - Configure potion price/healing rules and orchestrate healing purchases.
 - Configure per-owned-monster paid level-up prices and orchestrate purchases.
 - Calculate victory rewards and duplicate-monster bonus coins.
-- Orchestrate encounter reward settlement with Collection & Team.
+- Orchestrate encounter reward settlement with Collection & Team and expose read-only settlement status (`GET /api/v1/economy/settlements/{encounterId}`) so clients can observe pending versus consolidated rewards and consequences.
 
-**Stories:** US-06, US-14, US-15 and US-24.
+**Stories:** US-06, US-14, US-15, US-23 (asynchronous settlement status, rewards and Collection consequences) and US-24.
 
 #### Daily bonus and streak rules
 
@@ -146,7 +146,7 @@ Claim recording, streak updating, ledger insertion and balance updating must be 
 - Return a player's history in reverse chronological order.
 - Return details only for encounters owned by the requesting player.
 
-**Stories:** US-28, US-29 and US-30.
+**Stories:** US-23 (immutable consolidated final result projection), US-28, US-29 and US-30.
 
 History is a read-optimized projection of fully settled encounters, not the source of truth for an encounter still in progress or a settlement still pending. It does not require rich tactical DDD; its primary concerns are idempotency, immutability and ownership-aware queries.
 

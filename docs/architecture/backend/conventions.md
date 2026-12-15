@@ -105,6 +105,7 @@ GET   /api/v1/economy/potions
 POST  /api/v1/economy/purchases/heal
 GET   /api/v1/economy/upgrades/quote?ownedMonsterId={ownedMonsterId}
 POST  /api/v1/economy/purchases/upgrade
+GET   /api/v1/economy/settlements/{encounterId}
 GET   /api/v1/history/encounters
 GET   /api/v1/history/encounters/{encounterId}
 GET   /api/v1/game/bootstrap
@@ -125,6 +126,8 @@ Conventions:
 - Economy's daily-bonus status `GET` is a read-only calendar query; the claim `POST` requires `Idempotency-Key`.
 - Economy's potion catalog `GET` is read-only and reports configured prices/healing. A heal-purchase `POST` accepts the tier and owned-monster ID, derives player identity from the user JWT, and requires `Idempotency-Key`; the client never supplies the amount or price.
 - Economy's upgrade quote `GET` is read-only and reports Collection's current level plus the configured next price. The upgrade `POST` requires `Idempotency-Key` and the quote's `expectedSuccessfulUpgradeCount`; that count is only a stale-quote precondition. Economy derives the price from server-owned state/configuration, while Collection owns monster validation and mutation.
+- Economy's settlement status `GET /api/v1/economy/settlements/{encounterId}` is read-only (`game:read`) and reports the asynchronous settlement lifecycle (`PENDING`, `COLLECTION_APPLIED`, `COMPLETED`, `FAILED`), `outcome`, timestamps (`completedAt`, nullable `settledAt`), nullable `rewards` and nullable actual Collection `consequences` for the authenticated owner (`400 VALIDATION_FAILED` for invalid UUIDs, `403 OWNERSHIP_VIOLATION` for another player's settlement, `404 SETTLEMENT_NOT_FOUND` when absent or still queued in Encounter's outbox).
+- All five player-owned services (`player-profile`, `collection-team`, `encounter`, `economy-progression`, `encounter-history`) enforce cross-player ownership uniformly with `403 OWNERSHIP_VIOLATION` on existing resources belonging to another player and `404` only for nonexistent resources, reject unknown JSON properties with `400 MALFORMED_REQUEST`, and emit `Cache-Control: no-store` on protected API responses.
 
 Services receive the full `/api/v1/...` path. Traefik does not strip this prefix under the baseline configuration. Keycloak OIDC endpoints use `/realms/monster-tamer/protocol/openid-connect/*`; discovery uses `/realms/monster-tamer/.well-known/openid-configuration`. Paths are forwarded unchanged.
 

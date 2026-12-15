@@ -75,6 +75,101 @@ components:
             format: date
             examples:
             - 2022-03-10
+    EncounterSettlementConsequencesResponse:
+      type: object
+      required:
+      - acquisitionOutcome
+      - lostMonsterIds
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+          enum:
+          - NONE
+          - ACQUIRED
+          - UPGRADED
+          - DUPLICATE_BONUS_ELIGIBLE
+        acquiredMonster:
+          oneOf:
+          - $ref: "#/components/schemas/SettlementMonsterResponse"
+          - type: "null"
+        upgradedMonster:
+          oneOf:
+          - $ref: "#/components/schemas/SettlementMonsterResponse"
+          - type: "null"
+        duplicateSpeciesId:
+          oneOf:
+          - $ref: "#/components/schemas/UUID"
+          - type: "null"
+        lostMonsterIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/UUID"
+        lostMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettlementLostMonsterResponse"
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettlementMonsterResponse"
+    EncounterSettlementRewardResponse:
+      type: object
+      required:
+      - baseCoins
+      - duplicateBonusCoins
+      - totalCoins
+      properties:
+        baseCoins:
+          type: integer
+          format: int64
+        duplicateBonusCoins:
+          type: integer
+          format: int64
+        totalCoins:
+          type: integer
+          format: int64
+    EncounterSettlementStatusResponse:
+      type: object
+      required:
+      - encounterId
+      - settlementId
+      - status
+      - outcome
+      - completedAt
+      properties:
+        encounterId:
+          $ref: "#/components/schemas/UUID"
+        settlementId:
+          $ref: "#/components/schemas/UUID"
+        status:
+          type: string
+          enum:
+          - PENDING
+          - COLLECTION_APPLIED
+          - COMPLETED
+          - FAILED
+        outcome:
+          type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+        settledAt:
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        rewards:
+          oneOf:
+          - $ref: "#/components/schemas/EncounterSettlementRewardResponse"
+          - type: "null"
+        consequences:
+          oneOf:
+          - $ref: "#/components/schemas/EncounterSettlementConsequencesResponse"
+          - type: "null"
     HealPurchaseRequest:
       type: object
       properties:
@@ -140,6 +235,11 @@ components:
         balanceCoins:
           type: integer
           format: int64
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2026-12-12T12:00:00Z
     LevelUpgradePurchaseRequest:
       type: object
       properties:
@@ -252,6 +352,77 @@ components:
           - "null"
           additionalProperties:
             type: string
+    SettlementLostMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          $ref: "#/components/schemas/UUID"
+        speciesId:
+          $ref: "#/components/schemas/UUID"
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+    SettlementMonsterResponse:
+      type: object
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      properties:
+        ownedMonsterId:
+          $ref: "#/components/schemas/UUID"
+        speciesId:
+          $ref: "#/components/schemas/UUID"
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
     UUID:
       type: string
       format: uuid
@@ -375,6 +546,53 @@ paths:
                 $ref: "#/components/schemas/LevelUpgradePurchaseResponse"
         "400":
           description: Bad Request
+      security:
+      - bearerAuth: []
+  /api/v1/economy/settlements/{encounterId}:
+    get:
+      summary: Get the settlement status, rewards, and Collection consequences for
+        a completed encounter
+      tags:
+      - Economy & Progression
+      parameters:
+      - name: encounterId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterSettlementStatusResponse"
+        "400":
+          description: Invalid encounterId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: Missing, expired, or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope (INSUFFICIENT_SCOPE) or settlement owned
+            by another player (OWNERSHIP_VIOLATION)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Settlement not found or still in transit (SETTLEMENT_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/upgrades/quote:
