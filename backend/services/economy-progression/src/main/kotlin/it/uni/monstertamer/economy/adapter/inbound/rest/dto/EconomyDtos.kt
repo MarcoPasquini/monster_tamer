@@ -1,5 +1,6 @@
 package it.uni.monstertamer.economy.adapter.inbound.rest.dto
 
+import org.eclipse.microprofile.openapi.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -40,11 +41,14 @@ data class ClaimDailyBonusResponse(
 )
 
 data class HealPurchaseRequest(
+    @field:Schema(description = "UUID of the owned monster to heal", format = "uuid", required = true)
     val ownedMonsterId: String? = null,
+    @field:Schema(description = "Potion tier to purchase", required = true, enumeration = ["BASE", "PRO", "ULTRA"])
     val potionTier: String? = null,
 )
 
 data class PotionOptionResponse(
+    @field:Schema(enumeration = ["BASE", "PRO", "ULTRA"])
     val tier: String,
     val priceCoins: Long,
     val healAmountHp: Int,
@@ -53,6 +57,7 @@ data class PotionOptionResponse(
 data class HealPurchaseResponse(
     val operationId: UUID,
     val ownedMonsterId: UUID,
+    @field:Schema(enumeration = ["BASE", "PRO", "ULTRA"])
     val potionTier: String,
     val coinsSpent: Long,
     val healedAmountHp: Int,
@@ -62,7 +67,9 @@ data class HealPurchaseResponse(
 )
 
 data class LevelUpgradePurchaseRequest(
+    @field:Schema(description = "UUID of the owned monster to upgrade", format = "uuid", required = true)
     val ownedMonsterId: String? = null,
+    @field:Schema(description = "Expected current count of prior paid upgrades quoted to the player", minimum = "0")
     val expectedSuccessfulUpgradeCount: Int? = null,
 )
 
@@ -95,6 +102,7 @@ data class SettlementMonsterResponse(
     val speciesId: UUID,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -103,6 +111,7 @@ data class SettlementMonsterResponse(
     val maxHp: Int,
     val attack: Int,
     val speed: Int,
+    @field:Schema(enumeration = ["AVAILABLE", "KNOCKED_DOWN"])
     val status: String,
 )
 
@@ -111,12 +120,14 @@ data class SettlementLostMonsterResponse(
     val speciesId: UUID,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
 )
 
 data class EncounterSettlementConsequencesResponse(
+    @field:Schema(enumeration = ["NONE", "ACQUIRED", "UPGRADED", "DUPLICATE_BONUS_ELIGIBLE"])
     val acquisitionOutcome: String,
     val acquiredMonster: SettlementMonsterResponse?,
     val upgradedMonster: SettlementMonsterResponse?,
@@ -129,7 +140,9 @@ data class EncounterSettlementConsequencesResponse(
 data class EncounterSettlementStatusResponse(
     val encounterId: UUID,
     val settlementId: UUID,
+    @field:Schema(enumeration = ["PENDING", "COLLECTION_APPLIED", "COMPLETED", "FAILED"])
     val status: String,
+    @field:Schema(enumeration = ["VICTORY", "DEFEAT", "FLIGHT"])
     val outcome: String,
     val completedAt: Instant,
     val settledAt: Instant?,

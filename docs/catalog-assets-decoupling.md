@@ -19,7 +19,7 @@ L'interfaccia `CatalogAssetsConfiguration` non contiene alcun indirizzo di fallb
 
 ### Sicurezza, caching e migrazione dello schema
 
-Nel browser il caricamento nativo tramite tag `<img>` o regole CSS non allega header `Authorization: Bearer`, poiché i token OAuth della SPA risiedono solo in memoria JavaScript. Trattandosi di risorse grafiche statiche globali prive di dati utente, la sola sotto-rotta `/api/v1/catalog/assets/species/{fileName}` è esposta pubblicamente in lettura (`@PermitAll` ed esenzione mirata in `CatalogScopeFilter`), protetta da validazione stretta sul nome file contro *path traversal* e servita con `Cache-Control: public, max-age=31536000, immutable`. Tutte le altre rotte di `/api/v1/catalog/*` mantengono la verifica JWT RS256 e l'obbligo dello scope `game:read`.
+Nel browser il caricamento nativo tramite tag `<img>` o regole CSS non allega header `Authorization: Bearer`, poiché i token OAuth della SPA risiedono solo in memoria JavaScript. Trattandosi di risorse grafiche statiche globali prive di dati utente, la sola sotto-rotta `/api/v1/catalog/assets/species/{fileName}` è esposta pubblicamente in lettura (`@PermitAll` su `CatalogAssetResource`), protetta da validazione stretta sul nome file contro *path traversal* e servita con `Cache-Control: public, max-age=31536000, immutable`. Tutte le altre rotte di `/api/v1/catalog/*` mantengono la verifica JWT RS256 e l'obbligo dello scope `game:read` tramite `@RequireGameAccess` di `service-auth`.
 
 Per preservare la compatibilità con i volumi PostgreSQL già inizializzati in cui le migrazioni `V1` e `V2` erano già state registrate da Flyway, l'aggiornamento dello schema è applicato in modo incrementale tramite `V3__migrate_species_image_path_to_image_key.sql`, che rimuove il precedente vincolo sul path, rinomina `image_path` in `image_key`, normalizza i record esistenti rimuovendo lo `/` iniziale e attiva il nuovo vincolo `CHECK`.
 
@@ -58,7 +58,7 @@ La tabella seguente riassume gli interventi effettuati sui singoli livelli del s
 | Frontend | Rimossa `frontend/public/species/` dal progetto React e dall'immagine NGINX. |
 | Database e persistenza | Aggiunta la migrazione Flyway `V3` (`image_path` → `image_key`) e allineati `MonsterSpeciesJpaEntity` e `CatalogPersistenceMapper`. |
 | Dominio e applicazione | Sostituito `imagePath` con `imageKey` in `MonsterSpecies` e `SpeciesResult`, aggiornando l'invariante di validazione. |
-| REST e configurazione | Introdotti `CatalogAssetResource` e `CatalogAssetsConfiguration` (*fail-fast* in `%prod`); aggiornati `CatalogScopeFilter`, `CatalogDtos` (`imageUrl`), `CatalogRestMapper`, `CatalogResource` e `application.properties`. |
+| REST e configurazione | Introdotti `CatalogAssetResource` e `CatalogAssetsConfiguration` (*fail-fast* in `%prod`); aggiornati `CatalogDtos` (`imageUrl`), `CatalogRestMapper`, `CatalogResource` (`@RequireGameAccess` da `service-auth`) e `application.properties`. |
 | Infrastruttura e verifica | Configurata `CATALOG_ASSETS_BASE_URL` in `compose.yaml`; rimossa `locateFrontendPublic()` dai test backend a favore di verifiche HTTP dirette sugli `imageUrl` (anche in `CatalogPackagedIT`), e allineati OpenAPI, `smoke-test.sh` e collezione Bruno. |
 
 ## Estensione per ASCII art fronte/retro e animazioni

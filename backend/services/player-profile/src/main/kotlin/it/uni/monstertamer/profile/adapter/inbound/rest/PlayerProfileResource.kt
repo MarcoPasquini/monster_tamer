@@ -270,7 +270,7 @@ class PlayerProfileResource(
     @Path("/search")
     @Operation(
         summary = "Search initialized players by projected username",
-        description = "Searches locally projected Keycloak usernames of initialized players (initialized=true) in player-profile using case-insensitive literal substring matching (US-28 Case 1) and returns public profile fields and relationship status. Uninitialized accounts are intentionally omitted because first-time profile/game initialization is the player's first required action, avoiding any coupling with Keycloak or auth services. Excludes the authenticated player and reports the exact totalCount matching the query.",
+        description = "Searches locally projected Keycloak usernames of initialized players (initialized=true) in player-profile using case-insensitive literal substring matching (US-33 Case 1) and returns public profile fields and relationship status. Uninitialized accounts are intentionally omitted because first-time profile/game initialization is the player's first required action, avoiding any coupling with Keycloak or auth services. Excludes the authenticated player and reports the exact totalCount matching the query.",
     )
     @APIResponses(
         value = [
@@ -297,8 +297,18 @@ class PlayerProfileResource(
         ],
     )
     fun searchPlayers(
+        @Parameter(
+            description = "Case-insensitive username substring query (2..32 characters after trim)",
+            required = true,
+            schema = Schema(type = SchemaType.STRING, minLength = 2, maxLength = 32),
+        )
         @QueryParam("query") query: String?,
-        @QueryParam("limit") limit: Int?,
+        @Parameter(
+            description = "Maximum number of matching players to return (1..50, default 20)",
+            required = false,
+            schema = Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "50", defaultValue = "20"),
+        )
+        @QueryParam("limit") limit: Int? = null,
     ): PlayerSearchResponse = ProfileRestMapper.toResponse(
         searchPlayers.execute(
             SearchPlayersQuery(

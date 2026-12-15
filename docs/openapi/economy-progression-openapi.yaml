@@ -1,16 +1,6 @@
 ---
 openapi: 3.1.0
-tags:
-- name: Economy & Progression
-- name: Internal Economy Workflows
-  description: Service-to-service economy workflow endpoints (never routed publicly
-    via Traefik)
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
   schemas:
     ClaimDailyBonusResponse:
       type: object
@@ -91,6 +81,11 @@ components:
       properties:
         acquisitionOutcome:
           type: string
+          enum:
+          - NONE
+          - ACQUIRED
+          - UPGRADED
+          - DUPLICATE_BONUS_ELIGIBLE
         acquiredMonster:
           anyOf:
           - $ref: "#/components/schemas/SettlementMonsterResponse"
@@ -156,8 +151,17 @@ components:
           $ref: "#/components/schemas/UUID"
         status:
           type: string
+          enum:
+          - PENDING
+          - COLLECTION_APPLIED
+          - COMPLETED
+          - FAILED
         outcome:
           type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
         completedAt:
           $ref: "#/components/schemas/Instant"
         settledAt:
@@ -174,15 +178,25 @@ components:
           - type: "null"
     HealPurchaseRequest:
       type: object
+      required:
+      - ownedMonsterId
+      - potionTier
       properties:
         ownedMonsterId:
           type:
           - string
           - "null"
+          description: UUID of the owned monster to heal
+          format: uuid
         potionTier:
           type:
           - string
           - "null"
+          description: Potion tier to purchase
+          enum:
+          - BASE
+          - PRO
+          - ULTRA
     HealPurchaseResponse:
       type: object
       required:
@@ -201,6 +215,10 @@ components:
           $ref: "#/components/schemas/UUID"
         potionTier:
           type: string
+          enum:
+          - BASE
+          - PRO
+          - ULTRA
         coinsSpent:
           type: integer
           format: int64
@@ -244,16 +262,23 @@ components:
       - 2022-03-10T16:15:50Z
     LevelUpgradePurchaseRequest:
       type: object
+      required:
+      - ownedMonsterId
       properties:
         ownedMonsterId:
           type:
           - string
           - "null"
+          description: UUID of the owned monster to upgrade
+          format: uuid
         expectedSuccessfulUpgradeCount:
           type:
           - integer
           - "null"
           format: int32
+          minimum: 0
+          description: Expected current count of prior paid upgrades quoted to the
+            player
     LevelUpgradePurchaseResponse:
       type: object
       required:
@@ -316,6 +341,10 @@ components:
       properties:
         tier:
           type: string
+          enum:
+          - BASE
+          - PRO
+          - ULTRA
         priceCoins:
           type: integer
           format: int64
@@ -323,6 +352,7 @@ components:
           type: integer
           format: int32
     ProblemDetails:
+      description: RFC 9457 Problem Details error response
       type: object
       required:
       - type
@@ -375,6 +405,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -406,6 +444,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -430,6 +476,9 @@ components:
           format: int32
         status:
           type: string
+          enum:
+          - AVAILABLE
+          - KNOCKED_DOWN
     UUID:
       type: string
       format: uuid
@@ -442,72 +491,157 @@ components:
         balanceCoins:
           type: integer
           format: int64
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: "Keycloak-issued RS256 JWT access token with audience monster-tamer-api/economy-progression-internal\
+        \ and required game:read, game:write, or economy:write scopes."
+      scheme: bearer
+      bearerFormat: JWT
+info:
+  description: "Authoritative player wallet, coin ledger, daily bonus claims, potion\
+    \ healing purchases, level-up pricing/upgrades, and encounter settlement service."
+  title: economy-progression-service API
+  version: 1.0.0-SNAPSHOT
+servers:
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
+security:
+- bearerAuth: []
+tags:
+- name: Economy & Progression
+  description: "Player coin wallet, daily bonus claims, potion healing purchases,\
+    \ paid level upgrades, and encounter settlement polling"
+- name: Internal Economy Workflows
+  description: Service-to-service economy workflow endpoints (never routed publicly
+    via Traefik)
 paths:
   /api/v1/economy/daily-bonus:
     get:
       summary: Get today's claim state and daily-bonus calendar data
+      description: "Returns whether today's bonus has been claimed in the configured\
+        \ game timezone, streak reward preview, and monthly claimed dates (US-06)."
       tags:
       - Economy & Progression
       responses:
         "200":
-          description: OK
+          description: Daily bonus status and monthly calendar
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DailyBonusStatusResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/daily-bonus/claim:
     post:
       summary: Claim today's daily coin bonus
+      description: Explicitly claims today's daily coin bonus (US-06). Same-day retries
+        with the same Idempotency-Key replay identically; a new same-day key when
+        already claimed returns alreadyClaimed=true without extra coins; cross-day
+        key reuse returns 409 IDEMPOTENCY_KEY_REUSED.
       tags:
       - Economy & Progression
       parameters:
-      - name: Idempotency-Key
-        in: header
+      - description: Required idempotency key for claiming today's bonus
+        name: Idempotency-Key
+        required: true
         schema:
           type:
           - string
           - "null"
-        required: true
+        in: header
       responses:
         "200":
-          description: OK
+          description: Daily bonus claimed (or idempotently replayed)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ClaimDailyBonusResponse"
+        "400":
+          description: Missing or invalid Idempotency-Key (INVALID_IDEMPOTENCY_KEY)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Idempotency-Key reused from a different game date (IDEMPOTENCY_KEY_REUSED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/potions:
     get:
       summary: Get configured potion prices and healing amounts
+      description: "Returns the available healing potion tiers (BASE, PRO, ULTRA),\
+        \ coin prices, and HP restored."
       tags:
       - Economy & Progression
       responses:
         "200":
-          description: OK
+          description: Configured healing potion catalog
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/PotionOptionResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/purchases/heal:
     post:
       summary: Purchase a potion and apply its healing to an owned monster
+      description: "Purchases a potion (US-14) to restore HP or revive a knocked-down\
+        \ monster, debiting coins and orchestrating Collection & Team with durable\
+        \ forward recovery."
       tags:
       - Economy & Progression
       parameters:
-      - name: Idempotency-Key
-        in: header
+      - description: Required idempotency key for healing potion purchase
+        name: Idempotency-Key
+        required: true
         schema:
           type:
           - string
           - "null"
-        required: true
+        in: header
       requestBody:
         content:
           application/json:
@@ -516,28 +650,75 @@ paths:
         required: true
       responses:
         "200":
-          description: OK
+          description: Potion purchased and healing applied (or replayed idempotently)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealPurchaseResponse"
         "400":
-          description: Bad Request
+          description: "Invalid request body, Idempotency-Key, ownedMonsterId, or\
+            \ potionTier"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Owned monster not found (MONSTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Idempotency-Key reused with different request parameters (IDEMPOTENCY_KEY_REUSED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: "Business rule rejection (INSUFFICIENT_FUNDS, MONSTER_ALREADY_FULL_HP,\
+            \ HEAL_PURCHASE_REJECTED)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: "Team/Collection service unavailable or purchase outcome still\
+            \ pending recovery (TEAM_SERVICE_UNAVAILABLE, PURCHASE_OUTCOME_PENDING)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/purchases/upgrade:
     post:
       summary: Purchase one level-up for an owned monster
+      description: "Purchases a paid level-up (US-15) using the progressive quote,\
+        \ debiting coins and orchestrating Collection & Team with durable forward\
+        \ recovery."
       tags:
       - Economy & Progression
       parameters:
-      - name: Idempotency-Key
-        in: header
+      - description: Required idempotency key for level-up purchase
+        name: Idempotency-Key
+        required: true
         schema:
           type:
           - string
           - "null"
-        required: true
+        in: header
       requestBody:
         content:
           application/json:
@@ -546,72 +727,199 @@ paths:
         required: true
       responses:
         "200":
-          description: OK
+          description: Level-up purchased and applied (or replayed idempotently)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/LevelUpgradePurchaseResponse"
         "400":
-          description: Bad Request
+          description: "Invalid request body, Idempotency-Key, or upgrade parameters"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Owned monster not found (MONSTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: "Stale quote, concurrent upgrade in progress, monster level\
+            \ conflict, or Idempotency-Key reused"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: "Business rule rejection (INSUFFICIENT_FUNDS, MONSTER_KNOCKED_DOWN,\
+            \ MAX_LEVEL_REACHED, MONSTER_MAX_LEVEL, MONSTER_NOT_ELIGIBLE)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: "Collection unavailable or upgrade outcome still pending recovery\
+            \ (TEAM_SERVICE_UNAVAILABLE, UPGRADE_PURCHASE_OUTCOME_PENDING)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/settlements/{encounterId}:
     get:
       summary: "Get the settlement status, rewards, and Collection consequences for\
         \ a completed encounter"
+      description: "Polls authoritative encounter settlement state, coin rewards,\
+        \ walletTransactionId, and applied Collection consequences (US-24)."
       tags:
       - Economy & Progression
       parameters:
-      - name: encounterId
-        in: path
+      - description: Completed encounter UUID
         required: true
         schema:
           type:
           - string
           - "null"
+          format: uuid
+        name: encounterId
+        in: path
       responses:
         "200":
-          description: OK
+          description: Authoritative encounter settlement status
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/EncounterSettlementStatusResponse"
+        "400":
+          description: Malformed encounterId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Encounter settlement not found (SETTLEMENT_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/upgrades/quote:
     get:
       summary: Get the authenticated player's next level-up price for an owned monster
+      description: Calculates the coin cost of the next paid level-up from the player's
+        cumulative successful paid upgrade count (US-15).
       tags:
       - Economy & Progression
       parameters:
-      - name: ownedMonsterId
-        in: query
+      - description: UUID of the owned monster to quote
+        required: true
         schema:
           type:
           - string
           - "null"
-        required: true
+          format: uuid
+        name: ownedMonsterId
+        in: query
       responses:
         "200":
-          description: OK
+          description: Current level-up price quote
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/LevelUpgradeQuoteResponse"
+        "400":
+          description: Missing or malformed ownedMonsterId (INVALID_UPGRADE_PURCHASE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Insufficient scope, disallowed audience, or OWNERSHIP_VIOLATION"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Owned monster not found (MONSTER_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: "Monster ineligible for upgrade (MONSTER_KNOCKED_DOWN, MAX_LEVEL_REACHED,\
+            \ MONSTER_MAX_LEVEL, MONSTER_NOT_ELIGIBLE)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: "Collection & Team quote lookup unavailable (UPGRADE_QUOTE_UNAVAILABLE,\
+            \ TEAM_SERVICE_UNAVAILABLE)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/wallet:
     get:
       summary: Get the authenticated player's coin balance
+      description: Returns the current authoritative coin balance of the authenticated
+        player's wallet.
       tags:
       - Economy & Progression
       responses:
         "200":
-          description: OK
+          description: Current wallet balance
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/WalletResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /internal/v1/economy/wallets/initialize:
@@ -671,11 +979,3 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
-info:
-  title: economy-progression-service API
-  version: 1.0.0-SNAPSHOT
-servers:
-- url: http://localhost:8080
-  description: Auto generated value
-- url: http://0.0.0.0:8080
-  description: Auto generated value

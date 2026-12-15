@@ -163,7 +163,8 @@ The tests and documentation must describe effectively-once state effects rather 
 For every protected resource, test:
 
 - Missing token returns `401`.
-- Invalid, expired, wrong-issuer or wrong-audience token returns `401`.
+- Missing, invalid, expired, wrong-issuer, or unrecognized-audience token returns `401`.
+- Validly verified tokens with a disallowed audience (e.g., an internal service token on a public player route or mismatched internal audience), missing required scope (`403 INSUFFICIENT_SCOPE`), or unauthorized caller `client_id` return `403`.
 - Authenticated access to another player's resource is rejected according to the `403`/`404` disclosure policy.
 - Browser-supplied player IDs cannot override verified token identity.
 - Malformed requests return `400` Problem Details.

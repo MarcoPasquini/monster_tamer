@@ -4,12 +4,14 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
+import org.eclipse.microprofile.openapi.annotations.media.Schema
 import java.time.Instant
 
 // Public request DTOs
 
 class SaveTeamRequest {
     @NotNull
+    @field:Schema(description = "Ordered list of 1..3 owned monster UUIDs forming the active team.", minItems = 1, maxItems = 3)
     var monsterIds: List<String>? = null
     var expectedVersion: Long? = null
 }
@@ -21,6 +23,7 @@ class GrantStartersRequest {
     var playerId: String? = null
 
     @NotNull
+    @field:Schema(description = "Starter species UUID(s) to grant.", minItems = 1)
     var speciesIds: List<String>? = null
 }
 
@@ -32,6 +35,7 @@ class PrevalidatePurchaseRequest {
     var ownedMonsterId: String? = null
 
     @NotBlank
+    @field:Schema(description = "Purchase operation type", enumeration = ["HEAL", "LEVEL_UPGRADE"])
     var operationType: String? = null
 
     var healAmount: Int? = null
@@ -86,10 +90,12 @@ class ApplyEncounterConsequencesRequest {
     var encounterId: String? = null
 
     @NotBlank
+    @field:Schema(description = "Authoritative encounter outcome", enumeration = ["VICTORY", "DEFEAT", "FLIGHT"])
     var outcome: String? = null
 
     @NotNull
     @Valid
+    @field:Schema(description = "Post-battle HP state of the 1..3 active team monsters", minItems = 1, maxItems = 3)
     var teamMonsters: List<BattleMonsterOutcomeDto>? = null
 
     var knockedOutOrder: List<String>? = null
@@ -112,6 +118,7 @@ data class MonsterAbilityResponse(
     val id: String,
     val code: String,
     val name: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val type: String,
     val power: Int,
     val accuracy: Int,
@@ -124,6 +131,7 @@ data class OwnedMonsterResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -131,6 +139,7 @@ data class OwnedMonsterResponse(
     val maxHp: Int,
     val attack: Int,
     val speed: Int,
+    @field:Schema(enumeration = ["AVAILABLE", "KNOCKED_DOWN"])
     val status: String,
     val inTeam: Boolean,
     val teamSlotPosition: Int?,
@@ -157,6 +166,7 @@ data class TeamResponse(
     val version: Long,
     val valid: Boolean,
     val validationErrors: List<String>,
+    @field:Schema(description = "Ordered active team slots (up to 3)", maxItems = 3)
     val slots: List<TeamSlotResponse>,
     val updatedAt: Instant?,
 )
@@ -195,6 +205,7 @@ data class UpgradedMonsterResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -203,6 +214,7 @@ data class UpgradedMonsterResponse(
     val maxHp: Int,
     val attack: Int,
     val speed: Int,
+    @field:Schema(enumeration = ["AVAILABLE", "KNOCKED_DOWN"])
     val status: String,
     val inTeam: Boolean,
     val teamSlotPosition: Int?,
@@ -215,7 +227,9 @@ data class EncounterConsequencesResponse(
     val operationId: String,
     val encounterId: String,
     val playerId: String,
+    @field:Schema(enumeration = ["VICTORY", "DEFEAT", "FLIGHT"])
     val outcome: String,
+    @field:Schema(enumeration = ["NONE", "ACQUIRED", "UPGRADED", "DUPLICATE_BONUS_ELIGIBLE"])
     val acquisitionOutcome: String,
     val acquiredMonster: OwnedMonsterResponse?,
     val upgradedMonster: UpgradedMonsterResponse?,

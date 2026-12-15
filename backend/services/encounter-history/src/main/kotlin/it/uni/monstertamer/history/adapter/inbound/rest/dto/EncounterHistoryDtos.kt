@@ -1,11 +1,13 @@
 package it.uni.monstertamer.history.adapter.inbound.rest.dto
 
+import org.eclipse.microprofile.openapi.annotations.media.Schema
 import java.time.Instant
 
 data class AbilitySnapshotResponse(
     val id: String,
     val code: String,
     val name: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val type: String,
     val power: Int,
     val accuracy: Int,
@@ -16,6 +18,7 @@ data class OpponentSummaryResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -26,6 +29,7 @@ data class OpponentDetailResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val description: String,
     val imageUrl: String,
@@ -43,6 +47,7 @@ data class TeamMemberSummaryResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -57,6 +62,7 @@ data class TeamMemberDetailResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -80,6 +86,7 @@ data class MonsterHeadlineResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -91,6 +98,7 @@ data class SettledMonsterResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -99,6 +107,7 @@ data class SettledMonsterResponse(
     val maxHp: Int,
     val attack: Int,
     val speed: Int,
+    @field:Schema(enumeration = ["AVAILABLE", "KNOCKED_DOWN"])
     val status: String,
 )
 
@@ -107,12 +116,14 @@ data class LostMonsterResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
 )
 
 data class ConsequenceListSummaryResponse(
+    @field:Schema(enumeration = ["NONE", "ACQUIRED", "UPGRADED", "DUPLICATE_BONUS_ELIGIBLE"])
     val acquisitionOutcome: String,
     val acquiredMonster: MonsterHeadlineResponse?,
     val upgradedMonster: MonsterHeadlineResponse?,
@@ -122,6 +133,7 @@ data class ConsequenceListSummaryResponse(
 )
 
 data class ConsequenceDetailResponse(
+    @field:Schema(enumeration = ["NONE", "ACQUIRED", "UPGRADED", "DUPLICATE_BONUS_ELIGIBLE"])
     val acquisitionOutcome: String,
     val acquiredMonster: SettledMonsterResponse?,
     val upgradedMonster: SettledMonsterResponse?,
@@ -135,6 +147,7 @@ data class EncounterHistorySummaryResponse(
     val encounterId: String,
     val settlementId: String,
     val playerId: String,
+    @field:Schema(enumeration = ["VICTORY", "DEFEAT", "FLIGHT"])
     val outcome: String,
     val completedAt: Instant,
     val settledAt: Instant,
@@ -142,6 +155,7 @@ data class EncounterHistorySummaryResponse(
     val totalTurns: Int,
     val threshold: Int,
     val opponent: OpponentSummaryResponse,
+    @field:Schema(minItems = 1, maxItems = 3)
     val team: List<TeamMemberSummaryResponse>,
     val rewards: RewardSummaryResponse,
     val consequences: ConsequenceListSummaryResponse,
@@ -160,6 +174,7 @@ data class EncounterHistoryDetailResponse(
     val encounterId: String,
     val settlementId: String,
     val playerId: String,
+    @field:Schema(enumeration = ["VICTORY", "DEFEAT", "FLIGHT"])
     val outcome: String,
     val completedAt: Instant,
     val settledAt: Instant,
@@ -167,6 +182,7 @@ data class EncounterHistoryDetailResponse(
     val totalTurns: Int,
     val threshold: Int,
     val opponent: OpponentDetailResponse,
+    @field:Schema(minItems = 1, maxItems = 3)
     val team: List<TeamMemberDetailResponse>,
     val rewards: RewardSummaryResponse,
     val consequences: ConsequenceDetailResponse,

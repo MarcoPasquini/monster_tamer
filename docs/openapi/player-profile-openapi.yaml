@@ -5,8 +5,9 @@ info:
     \ orchestration, and friend management service."
   title: player-profile-service API
   version: 1.0.0-SNAPSHOT
-security:
-- bearerAuth: []
+servers:
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
 components:
   schemas:
     AvatarOptionResponse:
@@ -72,6 +73,10 @@ components:
           type: string
         status:
           type: string
+          description: Friendship lifecycle state
+          enum:
+          - PENDING
+          - ACCEPTED
         requesterId:
           type: string
         addresseeId:
@@ -108,6 +113,15 @@ components:
           type: string
         elementType:
           type: string
+          description: Monster element type
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         level:
           type: integer
           format: int32
@@ -144,6 +158,14 @@ components:
           type: string
         status:
           type: string
+          description: Current initialization workflow state
+          enum:
+          - NOT_STARTED
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
         initialized:
           type: boolean
         starterSpeciesIds:
@@ -202,6 +224,7 @@ components:
           items:
             type: string
           description: Selected starter species UUID(s) from Monster Catalog.
+          minItems: 1
         displayName:
           type:
           - string
@@ -240,6 +263,13 @@ components:
           type: string
         status:
           type: string
+          description: Completed initialization workflow state
+          enum:
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
         replayed:
           type: boolean
         profile:
@@ -299,6 +329,14 @@ components:
           type: boolean
         initializationStatus:
           type: string
+          description: Current initialization workflow state
+          enum:
+          - NOT_STARTED
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
         initializedAt:
           anyOf:
           - $ref: "#/components/schemas/Instant"
@@ -325,6 +363,12 @@ components:
           $ref: "#/components/schemas/PublicPlayerSummaryResponse"
         relationshipStatus:
           type: string
+          description: Relationship state with the authenticated caller
+          enum:
+          - NONE
+          - PENDING_SENT
+          - PENDING_RECEIVED
+          - FRIENDS
         friendshipId:
           type:
           - string
@@ -446,7 +490,7 @@ components:
       bearerFormat: JWT
 tags:
 - name: Friends
-  description: Friend requests and active friend list management (US-28)
+  description: "Friend requests and active friend list management (US-33, US-34)"
 - name: Player Assets
   description: Public static avatar image assets served by Player Profile
 - name: Player Profile
@@ -1047,7 +1091,7 @@ paths:
       summary: Search initialized players by projected username
       description: "Searches locally projected Keycloak usernames of initialized players\
         \ (initialized=true) in player-profile using case-insensitive literal substring\
-        \ matching (US-28 Case 1) and returns public profile fields and relationship\
+        \ matching (US-33 Case 1) and returns public profile fields and relationship\
         \ status. Uninitialized accounts are intentionally omitted because first-time\
         \ profile/game initialization is the player's first required action, avoiding\
         \ any coupling with Keycloak or auth services. Excludes the authenticated\
@@ -1055,21 +1099,29 @@ paths:
       tags:
       - Player Profile
       parameters:
-      - name: limit
-        in: query
+      - description: "Maximum number of matching players to return (1..50, default\
+          \ 20)"
+        required: false
         schema:
+          maximum: 50
+          minimum: 1
           type:
           - integer
           - "null"
-          format: int32
-        required: true
-      - name: query
+          default: 20
+        name: limit
         in: query
+      - description: Case-insensitive username substring query (2..32 characters after
+          trim)
+        required: true
         schema:
+          maxLength: 32
+          minLength: 2
           type:
           - string
           - "null"
-        required: true
+        name: query
+        in: query
       responses:
         "200":
           description: Matching players and their relationship status with the caller
@@ -1097,8 +1149,3 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
-servers:
-- url: http://localhost:8080
-  description: Auto generated value
-- url: http://0.0.0.0:8080
-  description: Auto generated value

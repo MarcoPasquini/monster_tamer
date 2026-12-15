@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
+import org.eclipse.microprofile.openapi.annotations.media.Schema
 import java.time.Instant
 
 // Request DTOs
@@ -29,6 +30,7 @@ class ExecuteActionRequest {
 
     @NotBlank
     @Size(max = 32)
+    @field:Schema(description = "Turn action type", enumeration = ["ATTACK", "SWITCH", "FLIGHT"])
     var type: String? = null
 
     @Size(max = 64)
@@ -44,6 +46,7 @@ data class AbilitySnapshotResponse(
     val id: String,
     val code: String,
     val name: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val type: String,
     val power: Int,
     val accuracy: Int,
@@ -54,6 +57,7 @@ data class OpponentOptionResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val description: String,
     val imageUrl: String,
@@ -70,6 +74,7 @@ data class EncounterOptionsResponse(
     val playerId: String,
     val teamVersion: Long,
     val teamHarmonicLevel: Int,
+    @field:Schema(description = "Locked opponent preview (exactly 1 wild opponent)", minItems = 1, maxItems = 1)
     val options: List<OpponentOptionResponse>,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -81,6 +86,7 @@ data class BattleMonsterResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val imageUrl: String,
     val level: Int,
@@ -97,6 +103,7 @@ data class OpponentBattleResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val elementType: String,
     val description: String,
     val imageUrl: String,
@@ -112,15 +119,18 @@ data class OpponentBattleResponse(
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class TurnStepEventResponse(
+    @field:Schema(enumeration = ["MONSTER_SWITCHED", "ATTACK_EXECUTED", "FLIGHT_RESOLVED"])
     val stepType: String,
     val previousMonsterId: String? = null,
     val newActiveMonsterId: String? = null,
     val forced: Boolean? = null,
+    @field:Schema(enumeration = ["PLAYER", "OPPONENT"])
     val actor: String? = null,
     val attackerMonsterId: String? = null,
     val attackerSpeciesId: String? = null,
     val abilityId: String? = null,
     val abilityName: String? = null,
+    @field:Schema(enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"])
     val abilityType: String? = null,
     val hit: Boolean? = null,
     val damageDealt: Int? = null,
@@ -135,14 +145,18 @@ data class TurnStepEventResponse(
 data class TurnSummaryResponse(
     val sequenceNumber: Int,
     val turnNumber: Int,
+    @field:Schema(enumeration = ["ATTACK", "SWITCH", "FLIGHT"])
     val actionType: String,
     val events: List<TurnStepEventResponse>,
+    @field:Schema(enumeration = ["ACTIVE", "VICTORY", "DEFEAT", "FLIGHT"])
     val resultingStatus: String,
+    @field:Schema(enumeration = ["AWAITING_ACTION", "AWAITING_FORCED_SWITCH", "COMPLETED"])
     val resultingPhase: String,
 )
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class ImmediateOutcomeResponse(
+    @field:Schema(enumeration = ["VICTORY", "DEFEAT", "FLIGHT"])
     val outcome: String,
     val completedAt: Instant,
     val totalTurns: Int,
@@ -156,13 +170,16 @@ data class EncounterResponse(
     val encounterId: String,
     val playerId: String,
     val optionGenerationId: String,
+    @field:Schema(enumeration = ["ACTIVE", "VICTORY", "DEFEAT", "FLIGHT"])
     val status: String,
+    @field:Schema(enumeration = ["AWAITING_ACTION", "AWAITING_FORCED_SWITCH", "COMPLETED"])
     val phase: String,
     val version: Long,
     val turnNumber: Int,
     val threshold: Int,
     val activeMonsterId: String,
     val flightPenaltyMonsterId: String?,
+    @field:Schema(description = "Ordered active team monsters snapshot (1..3)", minItems = 1, maxItems = 3)
     val teamMonsters: List<BattleMonsterResponse>,
     val opponent: OpponentBattleResponse,
     val lastTurnSummary: TurnSummaryResponse?,
@@ -190,6 +207,7 @@ data class EncounterActionResponse(
 data class RecordedActionItemResponse(
     val sequenceNumber: Int,
     val commandId: String,
+    @field:Schema(enumeration = ["ATTACK", "SWITCH", "FLIGHT"])
     val actionType: String,
     val abilityId: String?,
     val targetOwnedMonsterId: String?,

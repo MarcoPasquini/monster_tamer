@@ -169,7 +169,7 @@ The wallet balance and its ledger entry must be updated in the same transaction.
 
 The current rule grants 100 coins on the first consecutive claim date and adds 25 coins for each consecutive day. On the first eligible claim, lock or atomically update the player's streak state, insert the claim and ledger entry, and update the wallet in one transaction. The unique claim constraint is the final safeguard against concurrent same-day claims.
 
-The configured game timezone defines `gameDate`; the current global default is UTC until Player Profile owns user timezone preferences. If the last streak date is the preceding game day, increment the streak; if it is earlier, reset it to one; if it is the same day, return the existing claim without further changes. The calendar status query is read-only and reports this month's claimed dates and reward previews.
+The configured game timezone defines `gameDate` (currently `ECONOMY_GAME_TIMEZONE`, default `UTC`, while Player Profile already persists each player's validated IANA `timezone` preference for future per-player integration). If the last streak date is the preceding game day, increment the streak; if it is earlier, reset it to one; if it is the same day, return the existing claim without further changes (`alreadyClaimed = true` on subsequent new idempotency keys that day). The calendar status query is read-only and reports this month's claimed dates and reward previews.
 
 **Purchase operation**
 

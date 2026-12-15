@@ -23,7 +23,7 @@ TanStack Router is preferred over React Router for this project because typed ro
 - **PostgreSQL** for authoritative state, using blocking Hibernate ORM with Panache initially.
 - **RabbitMQ** for durable asynchronous domain events, paired with transactional outboxes. Kafka is unnecessary at the expected scale.
 - **Redis only as an optional cache**, not as authoritative storage or the default event transport.
-- **SmallRye JWT** for access-token issuance and verification, with JWKS-based key distribution.
+- **Keycloak + Quarkus OIDC (`quarkus-oidc` / `quarkus-oidc-client`)** centralized via `backend/libs/service-auth` for RS256 JWKS signature verification and scoped `client_credentials` grants (Keycloak is the sole token issuer).
 - **Traefik** as the public reverse proxy and API gateway.
 
 ### Deployment
@@ -257,9 +257,12 @@ GET  /realms/monster-tamer/protocol/openid-connect/auth
 POST /realms/monster-tamer/protocol/openid-connect/token
 GET  /realms/monster-tamer/protocol/openid-connect/certs
 GET  /realms/monster-tamer/protocol/openid-connect/logout
+GET  /api/v1/players/avatars
+GET  /api/v1/players/assets/avatars/{fileName}
 GET  /api/v1/players/me
 PATCH /api/v1/players/me
 POST /api/v1/players/me/initialization
+GET  /api/v1/players/search
 GET  /api/v1/friends
 GET  /api/v1/catalog/species
 GET  /api/v1/roster/monsters
@@ -275,6 +278,7 @@ POST /api/v1/economy/daily-bonus/claim
 POST /api/v1/economy/purchases/heal
 GET  /api/v1/economy/upgrades/quote
 POST /api/v1/economy/purchases/upgrade
+GET  /api/v1/economy/settlements/{encounterId}
 GET  /api/v1/history/encounters
 GET  /api/v1/history/encounters/{encounterId}
 GET  /api/v1/game/bootstrap
@@ -330,7 +334,7 @@ Traefik owns:
 
 - TLS certificates and HTTPS redirection.
 - Host and path routing.
-- API prefix stripping where required by service routes.
+- Unchanged `/api/v1` path forwarding (Traefik never strips `/api/v1` and returns explicit `404` Problem Details for `/internal/*`, `/q/*`, `/admin/*`, `/realms/master/*`).
 - Static-frontend routing and NGINX forwarding.
 - Rate limiting, request-size limits and common security middleware.
 - Backend health-aware load balancing when multiple replicas exist.
@@ -338,7 +342,7 @@ Traefik owns:
 
 NGINX, not Traefik, handles SPA fallback: unknown non-API frontend paths return `index.html`, while `/api/*` paths never fall back to HTML. Static hashed assets receive long cache lifetimes; `index.html` receives a short or revalidated cache lifetime.
 
-Traefik labels or file configuration must remain explicit about path prefixes and whether they are stripped. A routing integration test should verify every service path, authorization-header forwarding and SPA fallback behavior.
+Traefik configuration keeps `/api/v1/...` prefixes unstripped and routes explicitly by path prefix. Integration tests verify every service path, explicit `404` blocking of non-public routes, authorization-header forwarding, and SPA fallback behavior.
 
 ## Persistence and caching interactions
 
@@ -359,7 +363,7 @@ A typical Docker Compose environment contains:
 
 - Traefik.
 - NGINX with the Vite production build.
-- Game BFF and the seven Quarkus domain services.
+- Keycloak, Game BFF, Mailpit, and the six Quarkus application domain services.
 - PostgreSQL with a persistent volume.
 - RabbitMQ with a persistent volume.
 - Optional Redis.
@@ -378,7 +382,7 @@ Use environment-specific configuration for URLs, database credentials, JWT keys 
 
 Recommended verification layers:
 
-- Frontend unit/component tests with Vitest and React Testing Library.
+- Frontend unit/component tests with the Bun test runner (`bun:test`).
 - End-to-end browser tests with Playwright through Traefik.
 - Plain domain and application unit tests plus Quarkus REST tests for ownership.
 - Architecture tests that enforce inward dependencies and prohibit cross-service domain/persistence imports.
@@ -397,7 +401,7 @@ The complete strategy is defined in `../verification/verification.md`. The essen
 3. Three.js renders authoritative server results but never determines game rules.
 4. Traefik is the only public entry point and handles gateway/transport concerns.
 5. A Quarkus Game BFF performs query aggregation only and owns no business state or command orchestration.
-6. Seven domain services correspond to bounded contexts; strategic DDD applies throughout and tactical DDD is used selectively.
+6. Six application domain services (plus Keycloak for identity and a separate Game BFF) correspond to bounded contexts; strategic DDD applies throughout and tactical DDD is used selectively.
 7. Each deployable uses pragmatic Clean Architecture with a framework-free domain and application-owned outbound ports.
 8. Domain services communicate synchronously over REST and asynchronously through versioned RabbitMQ integration events with outboxes.
 9. Cross-service initialization, purchases and settlement have one durable owner and idempotent steps rather than distributed database transactions.

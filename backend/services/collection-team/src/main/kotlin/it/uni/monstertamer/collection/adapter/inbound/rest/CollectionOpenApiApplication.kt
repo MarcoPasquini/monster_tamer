@@ -9,6 +9,7 @@ import org.eclipse.microprofile.openapi.annotations.info.Info
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
+import org.eclipse.microprofile.openapi.annotations.servers.Server
 
 @OpenAPIDefinition(
     info = Info(
@@ -16,6 +17,9 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
         version = "1.0.0-SNAPSHOT",
         description = "Manages player-owned monster instances, active teams, knockdown/healing state, and internal collection workflows.",
     ),
+    servers = [
+        Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+    ],
     security = [SecurityRequirement(name = "bearerAuth")],
     components = Components(
         schemas = [

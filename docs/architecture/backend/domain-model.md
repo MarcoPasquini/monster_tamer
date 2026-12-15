@@ -213,7 +213,7 @@ The database enforces unique idempotency references such as encounter rewards an
 
 Every new wallet starts at zero coins. The configurable daily-bonus rule (`economy.daily-bonus.base-reward-coins`, default `100`; `economy.daily-bonus.consecutive-day-increment-coins`, default `25`) grants `baseRewardCoins` on streak day 1 and adds `consecutiveDayIncrementCoins` for each additional consecutive day; a missed game date resets the streak. One application use case computes the configured game date, binds `Idempotency-Key` to `gameDate` (`409 IDEMPOTENCY_KEY_REUSED` across different game dates), sets `alreadyClaimed` (`false` on new claim or creating-key replay; `true` on subsequent keys the same day), and performs claim insertion, streak update, ledger insertion and balance update atomically. `(playerId, gameDate)` uniqueness is the final concurrent-claim safeguard.
 
-Until Player Profile provides a user timezone preference, Economy uses one configured IANA timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`). The status query is read-only and returns claim dates for the current month plus reward previews for today and the next game date; a calendar UI may consume it without making `GET` mutate state.
+Economy uses one configured global IANA game timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`); Player Profile already stores each player's validated IANA `timezone` preference for future per-player timezone propagation. The status query is read-only and returns claim dates for the current month plus reward previews for today and the next game date; a calendar UI may consume it without making `GET` mutate state.
 
 ### PurchaseOperation
 

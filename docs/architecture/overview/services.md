@@ -125,7 +125,7 @@ Encounter owns battle rules and state (validating active teams via `collection-t
 - If the previous eligible claim was earlier, the streak resets to one.
 - A repeated claim on the same day with a new `Idempotency-Key` returns the existing result with `alreadyClaimed = true` without changing the balance or streak (reusing an `Idempotency-Key` across different `gameDate`s returns `409 IDEMPOTENCY_KEY_REUSED`).
 - Reward amounts are configurable (`economy.daily-bonus.base-reward-coins`, default `100`; `economy.daily-bonus.consecutive-day-increment-coins`, default `25`). Day one grants the base reward; each additional consecutive day adds the increment to that day's reward.
-- UTC is the temporary configured game timezone until Player Profile provides an authoritative per-player timezone.
+- Economy currently uses one global game timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`); Player Profile already persists each player's validated IANA `timezone` preference for future per-player timezone integration.
 
 Claim recording, streak updating, ledger insertion and balance updating must be atomic and idempotent.
 

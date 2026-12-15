@@ -13,7 +13,7 @@ Use each source for its own purpose:
 
 1. The user's current request defines the task and its scope.
 2. `docs/User_Stories.md` defines the single normative backlog, story acceptance criteria and dependencies (`US-01` through `US-35`).
-3. `docs/loop.md` and `docs/mostri.md` explain game intent and vocabulary.
+3. `docs/loop.md` explains core game-loop intent and vocabulary.
 4. `docs/architecture` defines target ownership, contracts, consistency and verification.
 5. `README.md`, Compose configuration and source code describe what is runnable now.
 
@@ -27,7 +27,7 @@ The core loop is:
 prepare -> encounter -> result -> progress
 ```
 
-Preparation includes collection/team management, immediate healing and level-upgrade purchases, and choosing one of exactly three generated opponents. Encounter is server-authoritative, turn-based one-versus-one combat with team substitutions. Result and progress include persistent HP, monster acquisition/loss/knockdown, coins, levels and immutable history.
+Preparation includes collection/team management, immediate healing and level-upgrade purchases, and viewing the single randomly generated wild opponent preview (locked by species and threshold until an encounter starts). Encounter is server-authoritative, turn-based one-versus-one combat with team substitutions. Result and progress include persistent HP, monster acquisition/loss/knockdown, coins, levels and immutable history.
 
 The normative backlog divides work into essential/first-delivery, second-iteration/final, and optional features. Priority labels do not authorize implementing unrelated stories in the same change.
 

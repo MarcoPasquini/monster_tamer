@@ -23,6 +23,7 @@ architecture/
 │   ├── monster-catalog.md
 │   ├── collection-team.md
 │   ├── encounter.md
+│   ├── economy-progression.md
 │   └── encounter-history.md
 ├── edge/                     # Public gateway, frontend delivery and BFF
 │   └── edge.md
@@ -76,9 +77,12 @@ architecture/
     Collection & Team schema (`collection_team`), Clean Architecture layout, REST/internal endpoints, JWT/scope/ownership enforcement, knockdown/healing rules, Monster Catalog integration, and test guide.
 
 14. **[Encounter Service](backend/encounter.md)**
-    Encounter bounded context, anti-reroll opponent preview, harmonic-mean level scaling, deterministic integer combat & STAB formulas, turn state machine (`AWAITING_ACTION` / `AWAITING_FORCED_SWITCH`), PostgreSQL schema, and `EncounterCompletedV1` transactional outbox over RabbitMQ AMQPS/TLS.
+    Encounter bounded context, anti-reroll opponent preview, harmonic-mean level scaling, deterministic integer combat & STAB formulas, turn state machine (`AWAITING_ACTION` / `AWAITING_FORCED_SWITCH`), chronological KO tracking, PostgreSQL schema, and `EncounterCompletedV1` transactional outbox over RabbitMQ AMQPS/TLS.
 
-15. **[Encounter History Service](backend/encounter-history.md)**
+15. **[Economy & Progression Service](backend/economy-progression.md)**
+    Economy schema (`economy_progression`), zero-initialized wallet initialization, configurable daily bonuses & streaks, durable potion-healing & paid level-up orchestration, durable `US-24` settlement orchestration (`GET /api/v1/economy/settlements/{encounterId}`), and `EncounterSettlementCompletedV1` transactional outbox.
+
+16. **[Encounter History Service](backend/encounter-history.md)**
     Immutable settled-encounter projection (`encounter_history` schema), `EncounterSettlementCompletedV1` RabbitMQ AMQPS consumer with idempotency (`processed_events` + unique `encounterId`) and DLQ, JWT `sub`/scope ownership enforcement, RFC 9457 errors, and test guide.
 
 ## Document ownership
@@ -115,6 +119,7 @@ To avoid contradictory documentation, use each document for its stated purpose:
 ## Related project documentation
 
 - `../loop.md` — game-loop requirements and explanation.
-- `../mostri.md` — monster/game domain notes.
-- `../stack.md` — high-level stack notes.
+- `../User_Stories.md` — normative backlog (`US-01` through `US-35`), acceptance criteria, and dependencies.
+- `../catalog-assets-decoupling.md` — Monster Catalog SVG/PNG/WebP sprite and versioned ASCII animation asset design.
+- `../deployment.md` — CI/CD, secrets provisioning, and production Compose deployment guide.
 - `../todo.md` — project tasks; completed architecture documentation does not imply implementation completion.

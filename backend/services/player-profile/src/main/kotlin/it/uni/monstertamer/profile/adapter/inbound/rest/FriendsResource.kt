@@ -43,7 +43,7 @@ import org.jboss.resteasy.reactive.RestResponse
 @Path("/api/v1/friends")
 @RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
-@Tag(name = "Friends", description = "Friend requests and active friend list management (US-28)")
+@Tag(name = "Friends", description = "Friend requests and active friend list management (US-33, US-34)")
 @SecurityRequirement(name = "bearerAuth")
 class FriendsResource(
     private val playerResolver: AuthenticatedPlayerResolver,

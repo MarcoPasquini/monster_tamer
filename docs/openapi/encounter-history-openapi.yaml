@@ -5,6 +5,9 @@ info:
     by the authenticated player.
   title: encounter-history-service API
   version: 1.0.0-SNAPSHOT
+servers:
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
 security:
 - bearerAuth: []
 components:
@@ -28,6 +31,14 @@ components:
           type: string
         type:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         power:
           type: integer
           format: int32
@@ -48,6 +59,11 @@ components:
       properties:
         acquisitionOutcome:
           type: string
+          enum:
+          - NONE
+          - ACQUIRED
+          - UPGRADED
+          - DUPLICATE_BONUS_ELIGIBLE
         acquiredMonster:
           anyOf:
           - $ref: "#/components/schemas/SettledMonsterResponse"
@@ -80,6 +96,11 @@ components:
       properties:
         acquisitionOutcome:
           type: string
+          enum:
+          - NONE
+          - ACQUIRED
+          - UPGRADED
+          - DUPLICATE_BONUS_ELIGIBLE
         acquiredMonster:
           anyOf:
           - $ref: "#/components/schemas/MonsterHeadlineResponse"
@@ -128,6 +149,10 @@ components:
           type: string
         outcome:
           type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
         completedAt:
           $ref: "#/components/schemas/Instant"
         settledAt:
@@ -146,6 +171,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TeamMemberDetailResponse"
+          maxItems: 3
+          minItems: 1
         rewards:
           $ref: "#/components/schemas/RewardSummaryResponse"
         consequences:
@@ -202,6 +229,10 @@ components:
           type: string
         outcome:
           type: string
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
         completedAt:
           $ref: "#/components/schemas/Instant"
         settledAt:
@@ -220,6 +251,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TeamMemberSummaryResponse"
+          maxItems: 3
+          minItems: 1
         rewards:
           $ref: "#/components/schemas/RewardSummaryResponse"
         consequences:
@@ -250,6 +283,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -276,6 +317,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -310,6 +359,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         description:
           type: string
         imageUrl:
@@ -352,6 +409,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -439,6 +504,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -463,6 +536,9 @@ components:
           format: int32
         status:
           type: string
+          enum:
+          - AVAILABLE
+          - KNOCKED_DOWN
     TeamMemberDetailResponse:
       type: object
       required:
@@ -494,6 +570,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -546,6 +630,14 @@ components:
           type: string
         elementType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         imageUrl:
           type: string
         level:
@@ -581,28 +673,37 @@ paths:
       parameters:
       - description: "Maximum number of entries to return (1..100, default 20)"
         required: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type:
+          - integer
+          - "null"
+          default: 20
         name: limit
         in: query
-        schema:
-          type:
-          - string
-          - "null"
       - description: "Zero-based offset for pagination (>= 0, default 0)"
         required: false
+        schema:
+          minimum: 0
+          type:
+          - integer
+          - "null"
+          default: 0
         name: offset
         in: query
-        schema:
-          type:
-          - string
-          - "null"
       - description: "Optional encounter outcome filter (VICTORY, DEFEAT, FLIGHT)"
         required: false
-        name: outcome
-        in: query
         schema:
           type:
           - string
           - "null"
+          enum:
+          - VICTORY
+          - DEFEAT
+          - FLIGHT
+        name: outcome
+        in: query
       responses:
         "200":
           description: Paginated list of settled encounter history entries
@@ -640,10 +741,11 @@ paths:
       parameters:
       - description: UUID of the settled encounter
         required: true
-        name: encounterId
-        in: path
         schema:
           type: string
+          format: uuid
+        name: encounterId
+        in: path
       responses:
         "200":
           description: Detailed immutable encounter history entry
@@ -677,8 +779,3 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
-servers:
-- url: http://localhost:8080
-  description: Auto generated value
-- url: http://0.0.0.0:8080
-  description: Auto generated value

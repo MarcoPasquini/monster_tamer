@@ -2,9 +2,11 @@ package it.uni.monstertamer.economy.adapter.inbound.rest.error
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.ws.rs.core.Response
+import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.jboss.logging.MDC
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@Schema(name = "ProblemDetails", description = "RFC 9457 Problem Details error response")
 data class ProblemDetails(
     val type: String,
     val title: String,
@@ -18,6 +20,8 @@ data class ProblemDetails(
 )
 
 object ProblemResponses {
+    const val PROBLEM_JSON = "application/problem+json"
+
     fun response(
         status: Response.Status,
         code: String,

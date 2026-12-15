@@ -103,6 +103,14 @@ class BffApiTest {
 
     @Test
     fun `openapi is exposed`() {
-        given().`when`().get("/q/openapi").then().statusCode(200)
+        given()
+            .accept("application/yaml")
+            .`when`().get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .body(org.hamcrest.Matchers.containsString("https://localhost:8443"))
+            .body(org.hamcrest.Matchers.containsString("ProblemDetails"))
+            .body(org.hamcrest.Matchers.containsString("bearerAuth"))
+            .body(org.hamcrest.Matchers.containsString("/api/v1/game/{resource}"))
     }
 }

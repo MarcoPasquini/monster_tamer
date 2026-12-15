@@ -126,7 +126,7 @@ GET /api/v1/game/bootstrap
 GET /api/v1/game/preparation
 ```
 
-The BFF is not a new domain service and is not counted among the six application domain services.
+The BFF is not a new domain service and is not counted among the six application domain services. Its exported baseline OpenAPI 3.1 contract snapshot (unimplemented `/api/v1/game/*` placeholder returning `404`/`405` Problem Details and `/api/*` fallback) is stored in [game-bff-openapi.yaml](../../openapi/game-bff-openapi.yaml).
 
 ### BFF responsibilities
 
@@ -187,7 +187,7 @@ The actual initialization command is sent to Player Profile, not implemented by 
 
 ### Daily bonus
 
-Bootstrap may report whether a daily claim exists. It must not claim the bonus because `GET` is safe and retryable. After login, the frontend invokes `POST /api/v1/economy/daily-bonus/claim` when automatic-on-login behavior is desired, or the player claims explicitly. The claim's natural daily idempotency makes repeated invocation safe.
+Bootstrap may report whether a daily claim exists (`claimedToday`) and the current monthly calendar status. It must never claim the bonus because `GET` is safe and retryable. Login alone does not auto-claim the bonus (`US-06` *Ricevere il bonus giornaliero di monete*): the player explicitly invokes `POST /api/v1/economy/daily-bonus/claim` with an `Idempotency-Key` (protected by both per-day key fingerprinting and `(playerId, gameDate)` uniqueness, returning `alreadyClaimed = true` on subsequent new keys the same day).
 
 ### Active encounter
 

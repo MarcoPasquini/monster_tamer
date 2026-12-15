@@ -1,0 +1,124 @@
+---
+openapi: 3.1.0
+components:
+  schemas:
+    ProblemDetails:
+      description: RFC 9457 Problem Details error response
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: Keycloak-issued RS256 JWT access token with audience monster-tamer-api
+        and scope game:read.
+      scheme: bearer
+      bearerFormat: JWT
+info:
+  description: "Stateless Game BFF baseline; game screen aggregation remains planned,\
+    \ and unmatched routes or unsupported HTTP methods return RFC 9457 Problem Details."
+  title: game-bff API
+  version: 1.0.0-SNAPSHOT
+servers:
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
+tags:
+- name: API Fallback
+  description: Problem Details fallback handler for unmapped /api paths
+- name: Game BFF
+  description: Authenticated Game BFF baseline routes (screen aggregation endpoints
+    remain planned)
+paths:
+  /api/v1/game/{resource}:
+    get:
+      summary: Unimplemented Game BFF route placeholder
+      description: "Game BFF screen aggregation is not yet implemented; authenticated\
+        \ GET requests under /api/v1/game return 404 Problem Details, and non-GET\
+        \ requests return 405 METHOD_NOT_ALLOWED."
+      tags:
+      - Game BFF
+      parameters:
+      - description: Requested sub-path under /api/v1/game
+        required: true
+        name: resource
+        in: path
+        schema:
+          type: string
+          pattern: .*
+      responses:
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Game BFF route not implemented yet (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "405":
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/{resource}:
+    get:
+      summary: Fallback handler for unknown API paths
+      description: "Returns RFC 9457 Problem Details (404 RESOURCE_NOT_FOUND for GET,\
+        \ 405 METHOD_NOT_ALLOWED for other HTTP methods)."
+      tags:
+      - API Fallback
+      parameters:
+      - description: Unknown sub-path under /api
+        required: true
+        name: resource
+        in: path
+        schema:
+          type: string
+          pattern: .*
+      responses:
+        "404":
+          description: Requested API resource does not exist (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "405":
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
