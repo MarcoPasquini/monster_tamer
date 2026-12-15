@@ -69,9 +69,14 @@ class PlayerProfilePersistenceTest {
     @Test
     fun `flyway seeds active avatars and drops legacy factions table in player_profile schema`() {
         val avatars = avatarRepository.findAllActive()
-        assertEquals(6, avatars.size)
-        assertEquals("tamer-ember", avatars.first().code)
+        assertEquals(4, avatars.size)
+        assertEquals(
+            listOf("moon-traveler", "mushroom-scout", "cactus-ranger", "kettle-explorer"),
+            avatars.map { it.code },
+        )
         assertTrue(avatars.all { it.imageKey.startsWith("avatars/") && it.imageKey.endsWith(".png") })
+        assertNull(avatarRepository.findActiveById(UUID.fromString("61111111-1111-4111-8111-000000000005")))
+        assertNull(avatarRepository.findActiveById(UUID.fromString("61111111-1111-4111-8111-000000000006")))
 
         val factionsTableExists = entityManager.createNativeQuery(
             """

@@ -739,16 +739,18 @@ def call(token, method, path, body=None, key=None, expected=(200,)):
 
 
 avatars = call(token_a, "GET", "/api/v1/players/avatars")["avatars"]
-assert len(avatars) == 6
+assert len(avatars) == 4
+assert [a["code"] for a in avatars] == ["moon-traveler", "mushroom-scout", "cactus-ranger", "kettle-explorer"]
 assert all(
     a["imageKey"].endswith(".png") and a["imageUrl"].startswith(base_url + "/api/v1/players/assets/avatars/")
     for a in avatars
 )
-with urllib.request.urlopen(urllib.request.Request(avatars[0]["imageUrl"], method="GET"), context=context) as asset_resp:
-    assert asset_resp.status == 200
-    assert asset_resp.headers.get("Content-Type", "").startswith("image/png")
-    assert asset_resp.headers.get("Cache-Control") == "public, max-age=31536000, immutable"
-    assert asset_resp.read(8) == b"\x89PNG\r\n\x1a\n"
+for avatar in avatars:
+    with urllib.request.urlopen(urllib.request.Request(avatar["imageUrl"], method="GET"), context=context) as asset_resp:
+        assert asset_resp.status == 200
+        assert asset_resp.headers.get("Content-Type", "").startswith("image/png")
+        assert asset_resp.headers.get("Cache-Control") == "public, max-age=31536000, immutable"
+        assert asset_resp.read(8) == b"\x89PNG\r\n\x1a\n"
 call(token_a, "GET", "/api/v1/players/factions", expected=(404,))
 
 me_before = call(token_a, "GET", "/api/v1/players/me")

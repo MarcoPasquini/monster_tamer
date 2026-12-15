@@ -149,7 +149,8 @@ Flyway manages schema `player_profile` under `src/main/resources/db/migration/`:
 - **`V3__harden_game_initialization_workflow.sql`**: adds `requested_profile_json JSONB` (deferred profile patch), `lease_token UUID` (fencing token), `next_attempt_at TIMESTAMPTZ` (scheduled backoff), `wallet_operation_id UUID` (persisted Economy initialization operation ID), and partial recovery index `idx_game_initializations_recovery`.
 - **`V4__add_projected_username.sql`**: adds `username VARCHAR(128)` and `normalized_username VARCHAR(128)` to `player_profiles` with `chk_player_profiles_username_non_blank`, `chk_player_profiles_username_sync`, and index `idx_player_profiles_normalized_username` supporting local US-33 username discovery without calling Keycloak.
 - **`V5__remove_factions.sql`**: roll-forward migration stripping any legacy `factionId` key from `game_initializations.requested_profile_json` and dropping `player_profiles.faction_id` and the `player_profile.factions` table.
-- **`V6__update_avatar_png_asset_keys.sql`**: updates the six active seeded `avatars` `image_key` values to `.png` (`avatars/tamer-ember.png`, `avatars/tamer-tide.png`, `avatars/tamer-grove.png`, `avatars/tamer-volt.png`, `avatars/tamer-stone.png`, `avatars/tamer-frost.png`) matching bundled PNG files under `profile-assets/avatars/`.
+- **`V6__update_avatar_png_asset_keys.sql`**: updates the six legacy seeded `avatars` `image_key` values to `.png`.
+- **`V7__replace_avatar_catalog_assets.sql`**: replaces the active avatar catalog with the four character PNGs (`moon-traveler`, `mushroom-scout`, `cactus-ranger`, `kettle-explorer` under `profile-assets/avatars/`), deactivates the two legacy remaining avatar rows (`active = FALSE`), and clears any legacy `player_profiles.avatar_id` references to those two deactivated rows.
 
 ## REST Endpoints
 

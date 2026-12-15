@@ -15,6 +15,7 @@ import org.hamcrest.CoreMatchers.containsString
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.CoreMatchers.notNullValue
 import org.hamcrest.CoreMatchers.nullValue
+import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.greaterThanOrEqualTo
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.hasSize
@@ -199,7 +200,11 @@ class PlayerProfileApiTest {
             .`when`().get("/api/v1/players/avatars")
             .then()
             .statusCode(200)
-            .body("avatars", hasSize<Any>(6))
+            .body("avatars", hasSize<Any>(4))
+            .body(
+                "avatars.code",
+                contains("moon-traveler", "mushroom-scout", "cactus-ranger", "kettle-explorer"),
+            )
             .extract().jsonPath()
 
         val avatarId = avatarsJson.getString("avatars[0].id")
@@ -208,8 +213,8 @@ class PlayerProfileApiTest {
         assertTrue(avatarImageKeys.all { it.startsWith("avatars/") && it.endsWith(".png") })
         assertTrue(avatarImageUrls.all { it.contains("/api/v1/players/assets/avatars/") && it.endsWith(".png") })
         assertEquals(
-            "https://cdn.monsters.example.com/avatars/tamer-ember.png",
-            ProfileRestMapper.resolveAssetUrl("https://cdn.monsters.example.com/", "avatars/tamer-ember.png"),
+            "https://cdn.monsters.example.com/avatars/moon-traveler.png",
+            ProfileRestMapper.resolveAssetUrl("https://cdn.monsters.example.com/", "avatars/moon-traveler.png"),
         )
 
         // Every active avatar imageUrl is served publicly with 200 image/png and immutable Cache-Control
@@ -358,6 +363,15 @@ class PlayerProfileApiTest {
         given()
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
+            .body("""{"avatarId":"61111111-1111-4111-8111-000000000005"}""")
+            .`when`().patch("/api/v1/players/me")
+            .then()
+            .statusCode(422)
+            .body("code", equalTo("INVALID_AVATAR"))
+
+        given()
+            .header("Authorization", "Bearer $tokenA")
+            .contentType(ContentType.JSON)
             .body("""{"factionId":"${UUID.randomUUID()}"}""")
             .`when`().patch("/api/v1/players/me")
             .then()
@@ -461,7 +475,7 @@ class PlayerProfileApiTest {
             .body("replayed", equalTo(false))
             .body("profile.initialized", equalTo(true))
             .body("profile.displayName", equalTo("Red Tamer"))
-            .body("profile.avatar.code", equalTo("tamer-ember"))
+            .body("profile.avatar.code", equalTo("moon-traveler"))
             .body("grantedStarters", hasSize<Any>(1))
             .body("walletOperationId", notNullValue())
             .body("walletBalanceCoins", equalTo(0))

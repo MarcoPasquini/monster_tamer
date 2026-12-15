@@ -57,17 +57,17 @@ import java.util.UUID
 class ProfileAndFriendshipUseCasesTest {
     private val avatar1 = AvatarOption(
         id = UUID.fromString("61111111-1111-4111-8111-000000000001"),
-        code = "tamer-ember",
-        name = "Ember Tamer",
-        imageKey = "avatars/tamer-ember.png",
+        code = "moon-traveler",
+        name = "Moon Traveler",
+        imageKey = "avatars/moon-traveler.png",
         active = true,
         sortOrder = 1,
     )
     private val avatar2 = AvatarOption(
         id = UUID.fromString("61111111-1111-4111-8111-000000000002"),
-        code = "tamer-tide",
-        name = "Tide Tamer",
-        imageKey = "avatars/tamer-tide.png",
+        code = "mushroom-scout",
+        name = "Mushroom Scout",
+        imageKey = "avatars/mushroom-scout.png",
         active = true,
         sortOrder = 2,
     )
