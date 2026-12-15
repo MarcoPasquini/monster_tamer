@@ -4,6 +4,7 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import it.uni.monstertamer.history.application.usecase.RecordEncounterHistoryUseCase
+import it.uni.monstertamer.history.domain.model.RewardSummary
 import jakarta.inject.Inject
 import org.hamcrest.CoreMatchers.containsString
 import org.hamcrest.CoreMatchers.equalTo
@@ -205,8 +206,63 @@ class EncounterHistoryApiTest {
             .statusCode(200)
             .body("rewards.totalCoins", equalTo(175))
             .body("rewards.duplicateBonusCoins", equalTo(75))
+            .body("rewards.walletTransactionId", equalTo(playerBVictory.rewards.walletTransactionId.toString()))
             .body("consequences.acquisitionOutcome", equalTo("DUPLICATE_BONUS_ELIGIBLE"))
             .body("consequences.duplicateSpeciesId", equalTo(TestHistoryFixtures.PYROKIT_SPECIES_ID.toString()))
+
+        // Flight detail returns null walletTransactionId and penalized remainingHp == 0
+        given()
+            .header("Authorization", "Bearer $tokenA")
+            .`when`().get("/api/v1/history/encounters/${flightNew.encounterId}")
+            .then()
+            .statusCode(200)
+            .body("outcome", equalTo("FLIGHT"))
+            .body("rewards.totalCoins", equalTo(0))
+            .body("rewards.walletTransactionId", nullValue())
+            .body("team[0].remainingHp", equalTo(0))
+            .body("consequences.knockedDownMonsters[0].currentHp", equalTo(0))
+
+        // Upgraded monster + 64-bit Long coin rewards expose previousLevel and int64 values on list & detail endpoints
+        val playerC = UUID.randomUUID()
+        val tokenC = TestJwtTokens.signedToken(playerId = playerC, scope = "game:read")
+        val largeUpgradeCmd = TestHistoryFixtures.victoryUpgradedCommand(
+            playerId = playerC,
+            completedAt = Instant.parse("2026-12-10T12:00:00Z"),
+        ).let { base ->
+            base.copy(
+                rewards = RewardSummary(
+                    totalCoins = 3_000_000_120L,
+                    baseCoins = 3_000_000_120L,
+                    duplicateBonusCoins = 0L,
+                    walletTransactionId = base.rewards.walletTransactionId,
+                ),
+            )
+        }
+        recordEncounterHistoryUseCase.execute(largeUpgradeCmd)
+
+        given()
+            .header("Authorization", "Bearer $tokenC")
+            .`when`().get("/api/v1/history/encounters")
+            .then()
+            .statusCode(200)
+            .body("entries", hasSize<Any>(1))
+            .body("entries[0].rewards.totalCoins", equalTo(3_000_000_120L))
+            .body("entries[0].rewards.baseCoins", equalTo(3_000_000_120L))
+            .body("entries[0].rewards.walletTransactionId", equalTo(largeUpgradeCmd.rewards.walletTransactionId.toString()))
+            .body("entries[0].consequences.acquisitionOutcome", equalTo("UPGRADED"))
+            .body("entries[0].consequences.upgradedMonster.level", equalTo(8))
+            .body("entries[0].consequences.upgradedMonster.previousLevel", equalTo(5))
+
+        given()
+            .header("Authorization", "Bearer $tokenC")
+            .`when`().get("/api/v1/history/encounters/${largeUpgradeCmd.encounterId}")
+            .then()
+            .statusCode(200)
+            .body("rewards.totalCoins", equalTo(3_000_000_120L))
+            .body("rewards.baseCoins", equalTo(3_000_000_120L))
+            .body("rewards.walletTransactionId", equalTo(largeUpgradeCmd.rewards.walletTransactionId.toString()))
+            .body("consequences.upgradedMonster.level", equalTo(8))
+            .body("consequences.upgradedMonster.previousLevel", equalTo(5))
 
         // Unknown encounterId returns 404 HISTORY_ENTRY_NOT_FOUND
         given()

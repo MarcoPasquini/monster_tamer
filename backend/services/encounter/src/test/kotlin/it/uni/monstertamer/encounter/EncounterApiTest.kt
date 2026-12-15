@@ -84,7 +84,7 @@ class EncounterApiTest {
             .statusCode(403)
             .body("code", equalTo("INSUFFICIENT_SCOPE"))
 
-        // Write-only token rejected on read endpoints AND on /options and /encounters (which read team + catalog)
+        // Write-only token rejected on read endpoints AND on /options and /encounters (which read catalog via propagated user JWT)
         val writeOnlyToken = TestJwtTokens.signedToken(scope = "game:write")
         for (path in getPaths) {
             given()

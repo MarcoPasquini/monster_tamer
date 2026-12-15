@@ -75,7 +75,7 @@ Dependencies strictly point inward and are enforced at build time by `EncounterH
 
 ### 1. Immutable Snapshots & Outcome Consistency (`US-28`, `US-29`)
 
-Because catalog definitions, owned monsters, teams, and wallets evolve after an encounter completes (and permanently lost monsters are deleted from `collection_team`), `EncounterHistoryEntry` stores self-contained immutable snapshots of the opponent, the team used (1–3 slots sorted by `slotPosition`), final coin rewards, and actual monster consequences (acquired, upgraded with optional `previousLevel`, duplicate species bonus, permanently lost, and knocked-down monsters).
+Because catalog definitions, owned monsters, teams, and wallets evolve after an encounter completes (and permanently lost monsters are deleted from `collection_team`), `EncounterHistoryEntry` stores self-contained immutable snapshots of the opponent, the team used (1–3 slots sorted by `slotPosition`), final 64-bit (`Long` / `int64`) coin rewards (including `walletTransactionId` when `totalCoins > 0`, `null` when `0`), and actual monster consequences (acquired, upgraded with `previousLevel`, duplicate species bonus, permanently lost, and knocked-down monsters).
 
 Both the domain model (`EncounterHistoryEntry`) and PostgreSQL `CHECK` constraints enforce outcome consistency:
 
@@ -127,6 +127,7 @@ Representative envelope shape (emitted by `economy-progression`):
       "totalCoins": 120,
       "baseCoins": 120,
       "duplicateBonusCoins": 0,
+      "walletTransactionId": "uuid-or-null",
       "ruleVersion": 1
     },
     "consequences": {
@@ -151,7 +152,7 @@ Representative envelope shape (emitted by `economy-progression`):
 
 ## Database Schema & Constraints
 
-Flyway manages schema `encounter_history` via `src/main/resources/db/migration/V1__create_encounter_history_tables.sql` and `V2__add_processed_events_payload_hash.sql`:
+Flyway manages schema `encounter_history` via `src/main/resources/db/migration/V1__create_encounter_history_tables.sql`, `V2__add_processed_events_payload_hash.sql`, and `V3__widen_history_coin_columns_to_bigint.sql` (widening `coins_earned`, `base_coins`, and `duplicate_bonus_coins` to `BIGINT` / 64-bit `Long` aligned with Economy):
 
 - **`encounter_history_entries`**:
   - `uq_encounter_history_entries_encounter_id (encounter_id)` and `uq_encounter_history_entries_settlement_id (settlement_id)` enforce one immutable record per settled encounter.

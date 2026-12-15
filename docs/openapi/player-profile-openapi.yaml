@@ -16,6 +16,7 @@ components:
       - code
       - name
       - imageKey
+      - imageUrl
       properties:
         id:
           type: string
@@ -24,6 +25,8 @@ components:
         name:
           type: string
         imageKey:
+          type: string
+        imageUrl:
           type: string
     AvatarsListResponse:
       type: object
@@ -265,6 +268,7 @@ components:
       type: object
       required:
       - playerId
+      - username
       - displayName
       - avatar
       - timezone
@@ -277,6 +281,10 @@ components:
       properties:
         playerId:
           type: string
+        username:
+          type:
+          - string
+          - "null"
         displayName:
           type:
           - string
@@ -439,6 +447,8 @@ components:
 tags:
 - name: Friends
   description: Friend requests and active friend list management (US-28)
+- name: Player Assets
+  description: Public static avatar image assets served by Player Profile
 - name: Player Profile
   description: "Player profile, avatars, player search, and game initialization"
 paths:
@@ -525,7 +535,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
-          description: Player attempted to friend themselves (CANNOT_FRIEND_SELF)
+          description: Sender has not completed game initialization (PLAYER_NOT_INITIALIZED)
+            or attempted to friend themselves (CANNOT_FRIEND_SELF)
           content:
             application/problem+json:
               schema:
@@ -781,6 +792,39 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
+  /api/v1/players/assets/avatars/{fileName}:
+    get:
+      summary: Download a static player avatar image asset
+      description: "Serves a service-owned avatar image (PNG, SVG, or WebP) with immutable\
+        \ caching headers."
+      tags:
+      - Player Assets
+      parameters:
+      - description: Static avatar image file name
+        required: true
+        name: fileName
+        in: path
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Avatar image bytes
+          content:
+            image/png: {}
+            image/svg+xml: {}
+            image/webp: {}
+        "400":
+          description: Invalid avatar asset file name (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Avatar asset not found (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
   /api/v1/players/avatars:
     get:
       summary: List available player avatars

@@ -4,6 +4,7 @@ import it.uni.monstertamer.serviceauth.AuthConstants
 import it.uni.monstertamer.serviceauth.InsufficientScopeException
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
+import jakarta.ws.rs.NotAllowedException
 import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.core.Context
@@ -24,6 +25,30 @@ class NotFoundExceptionMapper : ExceptionMapper<NotFoundException> {
         "The requested API resource does not exist",
         uriInfo.path,
     )
+}
+
+@Provider
+class NotAllowedExceptionMapper : ExceptionMapper<NotAllowedException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: NotAllowedException): Response {
+        val response = ProblemResponses.response(
+            Response.Status.METHOD_NOT_ALLOWED,
+            "METHOD_NOT_ALLOWED",
+            "Method not allowed",
+            "The HTTP method is not supported for this endpoint",
+            uriInfo.path,
+        )
+        val allowHeader = exception.response?.getHeaderString("Allow")
+        return if (!allowHeader.isNullOrBlank()) {
+            Response.fromResponse(response)
+                .header("Allow", allowHeader)
+                .build()
+        } else {
+            response
+        }
+    }
 }
 
 @Provider

@@ -100,9 +100,9 @@ Merging Collection and Team allows operations such as replacing a monster or val
 - Persist every accepted action so interrupted encounters can resume safely.
 - Initiate exactly one settlement workflow when an encounter ends.
 
-**Stories:** US-20, US-21, US-22, US-23 (immediate battle outcome), US-26, US-27 and US-31.
+**Stories:** US-20, US-21, US-22, US-23 (*Visualizzare i dettagli del risultato di un incontro* — immediate battle outcome), US-25 (*Gestire la perdita o il knockdown dei mostri sconfitti* — chronological KO ordering), US-26 (*Abbandonare un incontro* — flight penalty zeroing penalized HP), US-27 and US-31.
 
-Encounter owns battle rules and state, returning the immediate battle outcome (`VICTORY`, `DEFEAT` or `FLIGHT`, turns, threshold, end-of-battle HP and `settlementQueued: true`). It does not directly edit wallet balances or history tables; consolidated rewards and Collection consequences for US-23 are exposed asynchronously through Economy & Progression (`GET /api/v1/economy/settlements/{encounterId}`) and Encounter History (`GET /api/v1/history/encounters/{encounterId}`).
+Encounter owns battle rules and state (validating active teams via `collection-team`'s `POST /internal/v1/collection/teams/validate` with its `encounter` Keycloak `client_credentials` token), returning the immediate battle outcome (`VICTORY`, `DEFEAT` or `FLIGHT`, turns, threshold, end-of-battle HP and `settlementQueued: true`). It does not directly edit wallet balances or history tables; consolidated rewards (including `walletTransactionId`) and Collection consequences (including `upgradedMonster.previousLevel`) for `US-23` are exposed asynchronously through Economy & Progression (`GET /api/v1/economy/settlements/{encounterId}`) and Encounter History (`GET /api/v1/history/encounters/{encounterId}`).
 
 ### 5. Economy & Progression
 
@@ -123,8 +123,8 @@ Encounter owns battle rules and state, returning the immediate battle outcome (`
 - An explicit bonus claim creates one claim record and credits the wallet; login alone does not claim.
 - If the previous eligible claim was on the preceding game day, the streak increases by one.
 - If the previous eligible claim was earlier, the streak resets to one.
-- A repeated claim on the same day returns the existing result without changing the balance or streak.
-- Day one grants 100 coins; each additional consecutive day adds 25 coins to that day's reward.
+- A repeated claim on the same day with a new `Idempotency-Key` returns the existing result with `alreadyClaimed = true` without changing the balance or streak (reusing an `Idempotency-Key` across different `gameDate`s returns `409 IDEMPOTENCY_KEY_REUSED`).
+- Reward amounts are configurable (`economy.daily-bonus.base-reward-coins`, default `100`; `economy.daily-bonus.consecutive-day-increment-coins`, default `25`). Day one grants the base reward; each additional consecutive day adds the increment to that day's reward.
 - UTC is the temporary configured game timezone until Player Profile provides an authoritative per-player timezone.
 
 Claim recording, streak updating, ledger insertion and balance updating must be atomic and idempotent.

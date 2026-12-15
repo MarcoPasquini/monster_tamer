@@ -657,6 +657,28 @@ class CollectionApiTest {
             .body("upgradedMonster.maxHp", equalTo(aquafinLvl6.maxHp))
             .body("upgradedMonster.currentHp", equalTo(155))
 
+        // Idempotent replay of the UPGRADED consequences request preserves upgradedMonster.previousLevel
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"$encounter4",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80}],
+                  "defeatedOpponent":{"speciesId":"$aquafinId","level":6}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("acquisitionOutcome", equalTo("UPGRADED"))
+            .body("upgradedMonster.level", equalTo(6))
+            .body("upgradedMonster.previousLevel", equalTo(1))
+
         // Verify m4 still exists in roster
         given()
             .header("Authorization", "Bearer $userToken")
@@ -1212,6 +1234,50 @@ class CollectionApiTest {
             .body("lostMonsterIds", hasSize<Any>(1))
             .body("lostMonsterIds[0]", equalTo(m4))
             .body("knockedDownMonsters", hasSize<Any>(0))
+
+        // Invalid knockedOutOrder payloads return 400 VALIDATION_FAILED
+        val invalidKoPayloads = listOf(
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["$m1","$m1"]}""",
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":40}],"knockedOutOrder":["$m1"],"defeatedOpponent":{"speciesId":"$puffpawId","level":1}}""",
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["${UUID.randomUUID()}"]}""",
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"FLIGHT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["$m1"],"flightPenaltyMonsterId":"$m1"}""",
+        )
+        for (invalidPayload in invalidKoPayloads) {
+            given()
+                .header("Authorization", "Bearer $economyToken")
+                .contentType(ContentType.JSON)
+                .body(invalidPayload)
+                .`when`().post("/internal/v1/collection/encounters/consequences")
+                .then()
+                .statusCode(400)
+                .contentType("application/problem+json")
+                .body("code", equalTo("VALIDATION_FAILED"))
+        }
+
+        // Omitting knockedOutOrder falls back deterministically to teamMonsters order ([m3, m1], 3 monsters -> both knocked down)
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"DEFEAT",
+                  "teamMonsters":[
+                    {"ownedMonsterId":"$m3","remainingHp":0},
+                    {"ownedMonsterId":"$m1","remainingHp":0}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("lostMonsterIds", hasSize<Any>(0))
+            .body("knockedDownMonsters", hasSize<Any>(2))
+            .body("knockedDownMonsters[0].id", equalTo(m3))
+            .body("knockedDownMonsters[1].id", equalTo(m1))
     }
 
     @Test

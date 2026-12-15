@@ -6,22 +6,32 @@ import jakarta.ws.rs.container.ContainerRequestContext
 import jakarta.ws.rs.container.ContainerRequestFilter
 import jakarta.ws.rs.container.ContainerResponseContext
 import jakarta.ws.rs.container.ContainerResponseFilter
+import jakarta.ws.rs.container.PreMatching
 import jakarta.ws.rs.ext.Provider
 import org.jboss.logging.MDC
 import java.util.UUID
 
 @Provider
-@Priority(Priorities.HEADER_DECORATOR)
+@PreMatching
+@Priority(Priorities.AUTHENTICATION - 100)
 class CorrelationIdFilter : ContainerRequestFilter, ContainerResponseFilter {
     override fun filter(requestContext: ContainerRequestContext) {
-        val supplied = requestContext.getHeaderString(CORRELATION_HEADER)
-        MDC.put(CORRELATION_KEY, supplied?.takeIf { CORRELATION_VALUE.matches(it) } ?: UUID.randomUUID().toString())
+        val correlationId = resolveCorrelationId(requestContext)
+        requestContext.setProperty(CORRELATION_KEY, correlationId)
+        MDC.put(CORRELATION_KEY, correlationId)
     }
 
     override fun filter(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext) {
-        val correlationId = MDC.get(CORRELATION_KEY)?.toString() ?: UUID.randomUUID().toString()
+        val correlationId = MDC.get(CORRELATION_KEY)?.toString()
+            ?: requestContext.getProperty(CORRELATION_KEY)?.toString()
+            ?: resolveCorrelationId(requestContext)
         responseContext.headers.putSingle(CORRELATION_HEADER, correlationId)
         MDC.remove(CORRELATION_KEY)
+    }
+
+    private fun resolveCorrelationId(requestContext: ContainerRequestContext): String {
+        val supplied = requestContext.getHeaderString(CORRELATION_HEADER)
+        return supplied?.takeIf { CORRELATION_VALUE.matches(it) } ?: UUID.randomUUID().toString()
     }
 
     companion object {

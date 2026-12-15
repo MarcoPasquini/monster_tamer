@@ -5,7 +5,7 @@
 The **Encounter** service (`backend/services/encounter`, Maven artifact `encounter-service`, Kotlin package `it.uni.monstertamer.encounter`, PostgreSQL schema `encounter`) is the authoritative owner of:
 
 1. **Single-opponent encounter previews (`EncounterOptionSet`)**: anti-reroll generation of one wild opponent for a valid player team, scaling level from the active team's rounded (`HALF_UP`) 1-harmonic mean plus a configured difficulty `threshold` (`[0..+2]`, clamped to `1..100`).
-2. **Turn-based 1v1 battles (`Encounter`, `BattleMonster`, `EncounterActionRecord`)**: immutable participant snapshots, deterministic integer damage with accuracy and Same-Type Attack Bonus (`STAB`), speed-based turn ordering, voluntary vs. post-KO forced switches, and probabilistic flight (`58%` living-monster penalty roll).
+2. **Turn-based 1v1 battles (`Encounter`, `BattleMonster`, `EncounterActionRecord`)**: immutable participant snapshots, deterministic integer damage with accuracy and Same-Type Attack Bonus (`STAB`), speed-based turn ordering, chronological `knockedOutMonsterIds` tracking across multi-KO turns (`US-25`), voluntary vs. post-KO forced switches, and probabilistic flight (`58%` living-monster penalty roll immediately setting any penalized monster to `0 HP` / `alive = false`, `US-26`).
 3. **Crash/reconnection safety & settlement initiation**: atomic action persistence with optimistic `expectedVersion` + `(encounterId, commandId)` idempotency, active-encounter lookup (`GET /api/v1/encounters/active`), and transactional outbox publication of `EncounterCompletedV1` (`encounter.completed.v1`) to RabbitMQ over AMQPS/TLS (`5671`).
 
 `encounter-service` owns battle rules and state only; it never directly mutates wallet balances, roster tables, or encounter history entries.
@@ -88,7 +88,7 @@ it.uni.monstertamer.encounter/
 Dependencies strictly point inward:
 - `domain` imports only Kotlin/Java standard library types and `it.uni.monstertamer.stats` (zero Quarkus, Jakarta, Hibernate, Jackson, or RabbitMQ imports).
 - `application` depends only on `domain`, outbound port interfaces, CDI `@ApplicationScoped`, and JTA `@Transactional`.
-- `adapter` implements REST, Panache/PostgreSQL persistence, Quarkus REST gateways (`Monster Catalog` and `Collection & Team`), and RabbitMQ AMQPS outbox relay.
+- `adapter` implements REST, Panache/PostgreSQL persistence, Quarkus REST gateways (`CatalogRestClient` propagating the user's verified `@AccessToken` with `game:read` to Monster Catalog, and `TeamRestClient` authenticating via `@OidcClientFilter` `client_id=encounter` + `scope=collection:read` to `POST /internal/v1/collection/teams/validate` on Collection & Team with `playerId` derived from the verified user JWT), and RabbitMQ AMQPS outbox relay. Note `POST /api/v1/encounters/options` and `POST /api/v1/encounters` require both `game:read` and `game:write` because Monster Catalog calls still propagate the player's JWT.
 
 ## Domain Rules & Policies
 
@@ -111,9 +111,9 @@ Dependencies strictly point inward:
   - Wild opponent chooses uniformly at random among its snapshot abilities.
   - Higher `speed` moves first; equal `speed` resolves deterministically in favor of the player. If the first strike reduces the defender to `0 HP`, the second combatant does not execute an attack.
 - **Battle phases (`EncounterPhase`)**:
-  - `AWAITING_ACTION`: accepts `ATTACK(abilityId)`, voluntary `SWITCH(targetOwnedMonsterId)` (executes with priority before the opponent's attack for that turn), and `FLIGHT` (`58%` penalty roll via `FlightPenaltyPolicy`, selecting `flightPenaltyMonsterId` uniformly among **living** team monsters).
+  - `AWAITING_ACTION`: accepts `ATTACK(abilityId)`, voluntary `SWITCH(targetOwnedMonsterId)` (executes with priority before the opponent's attack for that turn), and `FLIGHT` (`58%` penalty roll via `FlightPenaltyPolicy`, selecting `flightPenaltyMonsterId` uniformly among **living** team monsters and immediately setting that monster's `currentHp = 0` / `alive = false` in `Encounter` state, responses, and `teamSnapshot` while leaving `knockedOutOrder` for combat KOs only).
   - `AWAITING_FORCED_SWITCH`: entered when the player's active monster reaches `0 HP` and at least one bench monster remains alive (`currentHp > 0`). Accepts **only** `SWITCH(targetOwnedMonsterId)` into a living bench monster with **no** free opponent strike, advancing to the next turn in `AWAITING_ACTION`.
-  - `COMPLETED`: terminal phase when `status` reaches `VICTORY`, `DEFEAT`, or `FLIGHT`.
+  - `COMPLETED`: terminal phase when `status` reaches `VICTORY`, `DEFEAT`, or `FLIGHT`. Chronological player KO IDs (`knockedOutMonsterIds`, deduplicated in exact knockout order and persisted in `state_payload` / `state_after_payload` JSONB) are emitted as `knockedOutOrder` in `EncounterCompletedV1` so Collection evaluates multi-KO consequences in battle order (`US-25` *Gestire la perdita o il knockdown dei mostri sconfitti*).
 
 ## Database Schema & Constraints
 

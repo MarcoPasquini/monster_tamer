@@ -281,7 +281,7 @@ class CollectionUseCasesTest {
         )
         assertEquals(AcquisitionOutcome.UPGRADED, kdUpgradeWin.acquisitionOutcome)
         assertEquals(5, kdUpgradeWin.upgradedMonster!!.level)
-        assertEquals(1, kdUpgradeWin.upgradedMonster.previousLevel)
+        assertEquals(2, kdUpgradeWin.upgradedMonster.previousLevel)
         assertEquals(MonsterStatus.KNOCKED_DOWN, kdUpgradeWin.upgradedMonster.status)
         assertEquals(0, kdUpgradeWin.upgradedMonster.currentHp)
     }
@@ -731,6 +731,103 @@ class CollectionUseCasesTest {
         assertEquals(listOf(m2.id), result.knockedDownMonsters.map { it.id })
         assertEquals(3, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
         assertEquals(MonsterStatus.KNOCKED_DOWN, getMonster.execute(GetOwnedMonsterQuery(playerA, m2.id)).status)
+    }
+
+    @Test
+    fun `omitting knockedOutOrder falls back to teamMonsters order and invalid knockedOutOrder is rejected`() {
+        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-fb", listOf(pyrokitId))).monsters[0]
+        val m2 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
+                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+            ),
+        ).acquiredMonster!!
+        val m3 = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
+                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+            ),
+        ).acquiredMonster!!
+        applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
+                defeatedOpponent = DefeatedOpponentInput(voltclawId, 1),
+            ),
+        )
+        saveTeam.execute(SaveTeamCommand(playerA, listOf(m1.id, m2.id, m3.id), expectedVersion = 0L))
+
+        // Invalid knockedOutOrder variants are rejected with DomainValidationException before mutating state
+        assertThrows(DomainValidationException::class.java) {
+            applyConsequences.execute(
+                ApplyEncounterConsequencesCommand(
+                    playerId = playerA,
+                    encounterId = UUID.randomUUID(),
+                    outcome = EncounterOutcome.DEFEAT,
+                    teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 0), BattleMonsterOutcomeInput(m2.id, 0)),
+                    knockedOutOrder = listOf(m1.id, m1.id),
+                ),
+            )
+        }
+        assertThrows(DomainValidationException::class.java) {
+            applyConsequences.execute(
+                ApplyEncounterConsequencesCommand(
+                    playerId = playerA,
+                    encounterId = UUID.randomUUID(),
+                    outcome = EncounterOutcome.VICTORY,
+                    teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 0), BattleMonsterOutcomeInput(m2.id, 25)),
+                    knockedOutOrder = listOf(m2.id),
+                    defeatedOpponent = DefeatedOpponentInput(puffpawId, 1),
+                ),
+            )
+        }
+        assertThrows(DomainValidationException::class.java) {
+            applyConsequences.execute(
+                ApplyEncounterConsequencesCommand(
+                    playerId = playerA,
+                    encounterId = UUID.randomUUID(),
+                    outcome = EncounterOutcome.DEFEAT,
+                    teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 0)),
+                    knockedOutOrder = listOf(UUID.randomUUID()),
+                ),
+            )
+        }
+        assertThrows(DomainValidationException::class.java) {
+            applyConsequences.execute(
+                ApplyEncounterConsequencesCommand(
+                    playerId = playerA,
+                    encounterId = UUID.randomUUID(),
+                    outcome = EncounterOutcome.FLIGHT,
+                    teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 0), BattleMonsterOutcomeInput(m2.id, 30)),
+                    knockedOutOrder = listOf(m1.id),
+                    flightPenaltyMonsterId = m1.id,
+                ),
+            )
+        }
+
+        // Omitting knockedOutOrder evaluates remainingHp == 0 entries in teamMonsters order ([m2, m1])
+        val fallbackResult = applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = UUID.randomUUID(),
+                outcome = EncounterOutcome.DEFEAT,
+                teamMonsters = listOf(
+                    BattleMonsterOutcomeInput(m2.id, 0),
+                    BattleMonsterOutcomeInput(m1.id, 0),
+                    BattleMonsterOutcomeInput(m3.id, 50),
+                ),
+            ),
+        )
+        assertEquals(listOf(m2.id), fallbackResult.lostMonsterIds)
+        assertEquals(listOf(m1.id), fallbackResult.knockedDownMonsters.map { it.id })
     }
 
     @Test

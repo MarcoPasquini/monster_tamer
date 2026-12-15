@@ -31,6 +31,12 @@ components:
           - "null"
           items:
             $ref: "#/components/schemas/BattleMonsterOutcomeDto"
+        knockedOutOrder:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
         flightPenaltyMonsterId:
           type:
           - string
@@ -148,7 +154,7 @@ components:
           - type: "null"
         upgradedMonster:
           anyOf:
-          - $ref: "#/components/schemas/OwnedMonsterResponse"
+          - $ref: "#/components/schemas/UpgradedMonsterResponse"
           - type: "null"
         duplicateSpeciesId:
           type:
@@ -509,6 +515,80 @@ components:
           format: int32
         monster:
           $ref: "#/components/schemas/OwnedMonsterResponse"
+    UpgradedMonsterResponse:
+      type: object
+      required:
+      - id
+      - playerId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - previousLevel
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      - inTeam
+      - teamSlotPosition
+      - abilities
+      - acquiredAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+        playerId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+        inTeam:
+          type: boolean
+        teamSlotPosition:
+          type:
+          - integer
+          - "null"
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityResponse"
+        acquiredAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
     ValidateTeamRequest:
       type: object
       required:
@@ -703,7 +783,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
           description: "Team composition violates domain rules (TEAM_EMPTY, TEAM_TOO_LARGE,\
-            \ TEAM_DUPLICATE_MONSTER, TEAM_MONSTER_MISSING, TEAM_MONSTER_INELIGIBLE)"
+            \ TEAM_DUPLICATE_MONSTER, TEAM_MONSTER_NOT_FOUND, TEAM_MONSTER_INELIGIBLE)"
           content:
             application/problem+json:
               schema:
@@ -809,7 +889,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
-          description: "Domain rule violation (MONSTER_KNOCKED_DOWN, TEAM_MONSTER_MISSING,\
+          description: "Domain rule violation (MONSTER_KNOCKED_DOWN, TEAM_MONSTER_NOT_FOUND,\
             \ UNKNOWN_SPECIES, INVALID_MONSTER_LEVEL)"
           content:
             application/problem+json:

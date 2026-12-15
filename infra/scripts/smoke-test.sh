@@ -7,6 +7,7 @@ CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
 COLLECTION_CLIENT_SECRET_FILE="${COLLECTION_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/collection-team-client-secret}"
 ECONOMY_CLIENT_SECRET_FILE="${ECONOMY_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/economy-service-client-secret}"
 PROFILE_CLIENT_SECRET_FILE="${PROFILE_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/player-profile-client-secret}"
+ENCOUNTER_CLIENT_SECRET_FILE="${ENCOUNTER_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/encounter-service-client-secret}"
 REDIRECT_URI="http://localhost:3000/auth/callback"
 CLIENT_ID="monster-tamer-web"
 PASSWORD="correct-horse"
@@ -46,6 +47,7 @@ fi
 # Verify Traefik returns explicit 404 Problem Details (never 200 HTML) on internal/admin/actuator paths
 for blocked_path in \
     "/internal/v1/collection/starters" \
+    "/internal/v1/collection/teams/validate" \
     "/internal/v1/economy/wallets/initialize" \
     "/internal/v1/catalog/species" \
     "/q/health/ready" \
@@ -189,6 +191,21 @@ bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
 [[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
 [[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
 
+bff_method_status="$(curl -sS -o "$TEMP_DIR/bff-method.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    -X POST "$BASE_URL/api/v1/game/bootstrap")"
+[[ "$bff_method_status" == "405" && "$(json_field code < "$TEMP_DIR/bff-method.json")" == "METHOD_NOT_ALLOWED" ]] || {
+    echo "POST to BFF bootstrap returned $bff_method_status instead of 405 METHOD_NOT_ALLOWED" >&2
+    exit 1
+}
+
+bff_fallback_method_status="$(curl -sS -o "$TEMP_DIR/bff-fallback-method.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -X POST "$BASE_URL/api/v1/not-a-service")"
+[[ "$bff_fallback_method_status" == "405" && "$(json_field code < "$TEMP_DIR/bff-fallback-method.json")" == "METHOD_NOT_ALLOWED" ]] || {
+    echo "POST to public BFF fallback returned $bff_fallback_method_status instead of 405 METHOD_NOT_ALLOWED" >&2
+    exit 1
+}
+
 unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
 
@@ -215,13 +232,35 @@ claim_key="$(openssl rand -hex 16)"
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
     -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-claim.json"
-[[ "$(json_field coinsGranted < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus amount was not 100" >&2; exit 1; }
-[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus was not credited to the wallet" >&2; exit 1; }
+python3 -c '
+import json, sys
+claim = json.load(sys.stdin)
+assert claim["alreadyClaimed"] is False, claim
+assert claim["coinsGranted"] == 100, claim
+assert claim["walletBalanceCoins"] == 100, claim
+' < "$TEMP_DIR/daily-bonus-claim.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
     -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-retry.json"
-[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-retry.json")" == "100" ]] || { echo "Daily bonus idempotent retry changed the balance" >&2; exit 1; }
+python3 -c '
+import json, sys
+retry = json.load(sys.stdin)
+assert retry["alreadyClaimed"] is False, retry
+assert retry["walletBalanceCoins"] == 100, retry
+' < "$TEMP_DIR/daily-bonus-retry.json"
+
+claim_key_second="$(openssl rand -hex 16)"
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key_second" \
+    -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-second.json"
+python3 -c '
+import json, sys
+second = json.load(sys.stdin)
+assert second["alreadyClaimed"] is True, second
+assert second["coinsGranted"] == 100, second
+assert second["walletBalanceCoins"] == 100, second
+' < "$TEMP_DIR/daily-bonus-second.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/economy/wallet" > "$TEMP_DIR/claimed-wallet.json"
@@ -494,6 +533,43 @@ assert {"collection:read", "collection:write"}.issubset(scopes), claims
 ' < "$TEMP_DIR/economy-service-token.json"
 fi
 
+if [[ -f "$ENCOUNTER_CLIENT_SECRET_FILE" ]]; then
+    encounter_client_secret="$(cat "$ENCOUNTER_CLIENT_SECRET_FILE")"
+    printf 'user = "encounter:%s"\n' "$encounter_client_secret" | \
+        curl -sS --fail-with-body --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=collection:read' \
+            "$TOKEN_ENDPOINT" > "$TEMP_DIR/encounter-service-token.json"
+    python3 -c '
+import base64, json, sys, uuid
+body = json.load(sys.stdin)
+assert body["token_type"] == "Bearer", body
+assert "refresh_token" not in body, body
+payload = body["access_token"].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(payload))
+uuid.UUID(claims["sub"])
+assert claims["client_id"] == "encounter", claims
+aud = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
+assert "collection-team-internal" in aud and "economy-progression-internal" not in aud, claims
+scopes = set(claims["scope"].split())
+assert "collection:read" in scopes and "collection:write" not in scopes, claims
+' < "$TEMP_DIR/encounter-service-token.json"
+
+    encounter_bad_scope="$(printf 'user = "encounter:%s"\n' "$encounter_client_secret" | \
+        curl -sS -o "$TEMP_DIR/encounter-bad-scope.json" -w '%{http_code}' \
+            --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=collection:write' \
+            "$TOKEN_ENDPOINT")"
+    [[ "$encounter_bad_scope" == "400" && "$(json_field error < "$TEMP_DIR/encounter-bad-scope.json")" == "invalid_scope" ]] || {
+        echo "Unauthorized scope on encounter client did not return 400 invalid_scope (got $encounter_bad_scope)" >&2
+        exit 1
+    }
+fi
+
 sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
 [[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }
 grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Catalog species image is not SVG" >&2; exit 1; }
@@ -646,44 +722,56 @@ def call(token, method, path, body=None, key=None, expected=(200,)):
 
 avatars = call(token_a, "GET", "/api/v1/players/avatars")["avatars"]
 assert len(avatars) == 6
+assert all(
+    a["imageKey"].endswith(".png") and a["imageUrl"].startswith(base_url + "/api/v1/players/assets/avatars/")
+    for a in avatars
+)
+with urllib.request.urlopen(urllib.request.Request(avatars[0]["imageUrl"], method="GET"), context=context) as asset_resp:
+    assert asset_resp.status == 200
+    assert asset_resp.headers.get("Content-Type", "").startswith("image/png")
+    assert asset_resp.headers.get("Cache-Control") == "public, max-age=31536000, immutable"
+    assert asset_resp.read(8) == b"\x89PNG\r\n\x1a\n"
 call(token_a, "GET", "/api/v1/players/factions", expected=(404,))
 
 me_before = call(token_a, "GET", "/api/v1/players/me")
-assert me_before["playerId"] == player_a and me_before["initialized"] is False and me_before["version"] == 0
+assert me_before["playerId"] == player_a and me_before["username"] == name_a
+assert me_before["initialized"] is False and me_before["version"] == 0
 
 # Identity is derived strictly from JWT sub (ignoring client-supplied playerId)
 me_spoof = call(token_a, "GET", f"/api/v1/players/me?playerId={player_b}")
 assert me_spoof["playerId"] == player_a
 
-# GET /api/v1/players/me is strictly read-only: player C is not searchable or invitable before initialization
+# GET /api/v1/players/me is strictly read-only: player C is not searchable, and uninitialized sender cannot invite (422)
 me_c = call(token_c, "GET", "/api/v1/players/me")
 assert me_c["playerId"] == player_c and me_c["version"] == 0
 inactive_search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_c))
 assert inactive_search["totalCount"] == 0
-inactive_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
-assert inactive_invite["code"] == "PLAYER_NOT_FOUND"
+inactive_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(422,))
+assert inactive_invite["code"] == "PLAYER_NOT_INITIALIZED"
 
-# US-04 profile customization projects preferred_username locally
+# US-04 profile customization projects preferred_username locally and supports Unicode accented display names
+unicode_name_a = f"Nicolò_{name_a[-6:]}"
 updated_a = call(
     token_a,
     "PATCH",
     "/api/v1/players/me",
     {
-        "displayName": f"Tamer_{name_a[-6:]}",
+        "displayName": unicode_name_a,
         "avatarId": avatars[0]["id"],
         "timezone": "UTC",
         "expectedVersion": 0,
     },
 )
-assert updated_a["version"] == 1 and updated_a["avatar"]["id"] == avatars[0]["id"]
+assert updated_a["version"] == 1 and updated_a["username"] == name_a and updated_a["displayName"] == unicode_name_a
+assert updated_a["avatar"]["id"] == avatars[0]["id"] and updated_a["avatar"]["imageUrl"] == avatars[0]["imageUrl"]
 
-# Player C PATCH without initialization keeps initialized=False, so player C stays intentionally hidden from search/invites
+# Player C PATCH without initialization keeps initialized=False, so player C stays hidden and cannot send invites
 patched_c = call(token_c, "PATCH", "/api/v1/players/me", {"timezone": "UTC"})
 assert patched_c["initialized"] is False
 patched_uninit_search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_c))
 assert patched_uninit_search["totalCount"] == 0 and len(patched_uninit_search["players"]) == 0
-patched_uninit_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
-assert patched_uninit_invite["code"] == "PLAYER_NOT_FOUND"
+patched_uninit_invite = call(token_c, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_a}, expected=(422,))
+assert patched_uninit_invite["code"] == "PLAYER_NOT_INITIALIZED"
 
 # Invalid display name and removed factionId field are rejected
 bad_name = call(token_a, "PATCH", "/api/v1/players/me", {"displayName": "<script>"}, expected=(400,))
@@ -719,9 +807,16 @@ init_body = {
 }
 init_res = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=init_key, expected=(201,))
 assert init_res["status"] == "COMPLETED" and init_res["replayed"] is False
-assert init_res["profile"]["initialized"] is True and init_res["walletBalanceCoins"] == 0
+assert init_res["profile"]["initialized"] is True and init_res["profile"]["username"] == name_b
+assert init_res["walletBalanceCoins"] == 0
 assert init_res["walletOperationId"] is not None
 assert len(init_res["grantedStarters"]) == 1 and init_res["grantedStarters"][0]["speciesCode"] == "pyrokit"
+
+# Initialized sender cannot invite uninitialized target (404), and uninitialized sender still fails (422) even when target is initialized
+uninit_target_invite = call(token_b, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
+assert uninit_target_invite["code"] == "PLAYER_NOT_FOUND"
+uninit_sender_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_b}, expected=(422,))
+assert uninit_sender_invite["code"] == "PLAYER_NOT_INITIALIZED"
 
 # Player C completes initialization without setting displayName so player C becomes discoverable by projected username
 init_c = call(
@@ -756,30 +851,30 @@ assert search_c["players"][0]["player"]["username"] == name_c and search_c["play
 search_limited = call(token_a, "GET", "/api/v1/players/search?query=smoke&limit=1")
 assert len(search_limited["players"]) == 1 and search_limited["totalCount"] >= 2
 
-# Initialized player C can now be invited and cancelled
-req_c = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
+# Initialized player C can now be invited by initialized player B and cancelled
+req_c = call(token_b, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
 assert req_c["otherPlayer"]["username"] == name_c
-call(token_a, "DELETE", f"/api/v1/friends/requests/{req_c['friendshipId']}", expected=(204,))
+call(token_b, "DELETE", f"/api/v1/friends/requests/{req_c['friendshipId']}", expected=(204,))
 
-# Full friend lifecycle A <-> B with idempotent accept retry and ownership check
-req = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_b}, expected=(201,))
+# Full friend lifecycle B <-> C with idempotent accept retry and ownership check (keeps A uninitialized for SQL roster seeding)
+req = call(token_b, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
 friendship_id = req["friendshipId"]
-sender_accept = call(token_a, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
+sender_accept = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
 assert sender_accept["code"] == "OWNERSHIP_VIOLATION"
 
-accepted = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
+accepted = call(token_c, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
 assert accepted["status"] == "ACCEPTED"
-accepted_retry = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
+accepted_retry = call(token_c, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
 assert accepted_retry["status"] == "ACCEPTED" and accepted_retry["acceptedAt"] == accepted["acceptedAt"]
-sender_accept_after = call(token_a, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
+sender_accept_after = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
 assert sender_accept_after["code"] == "OWNERSHIP_VIOLATION"
 
-overview_a = call(token_a, "GET", "/api/v1/friends")
-assert len(overview_a["friends"]) == 1 and overview_a["friends"][0]["otherPlayer"]["playerId"] == player_b
-assert overview_a["friends"][0]["otherPlayer"]["username"] == name_b
-call(token_a, "DELETE", f"/api/v1/friends/{player_b}", expected=(204,))
 overview_b = call(token_b, "GET", "/api/v1/friends")
-assert len(overview_b["friends"]) == 0
+assert len(overview_b["friends"]) == 1 and overview_b["friends"][0]["otherPlayer"]["playerId"] == player_c
+assert overview_b["friends"][0]["otherPlayer"]["username"] == name_c
+call(token_b, "DELETE", f"/api/v1/friends/{player_c}", expected=(204,))
+overview_c = call(token_c, "GET", "/api/v1/friends")
+assert len(overview_c["friends"]) == 0
 PY
 
 # Verify Economy wallet initialization actually persisted a row in economy_progression.wallets for player B
@@ -966,8 +1061,8 @@ reward_coins="${settlement_row#*|}"
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/economy/settlements/$settled_encounter_id" > "$TEMP_DIR/settlement-status.json"
-python3 -c '
-import json, sys
+settlement_wallet_tx_id="$(python3 -c '
+import json, sys, uuid
 encounter_id = sys.argv[1]
 reward_coins = int(sys.argv[2])
 data = json.load(sys.stdin)
@@ -976,8 +1071,12 @@ assert data["status"] == "COMPLETED", data
 assert data["outcome"] == "VICTORY", data
 assert data["settledAt"], data
 assert data["rewards"]["totalCoins"] == reward_coins, data
+tx_id = data["rewards"]["walletTransactionId"]
+assert tx_id, data
+uuid.UUID(tx_id)
 assert data["consequences"]["acquisitionOutcome"] in ("ACQUIRED", "UPGRADED", "DUPLICATE_BONUS_ELIGIBLE"), data
-' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/settlement-status.json"
+print(tx_id)
+' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/settlement-status.json")"
 
 settlement_foreign_status="$(curl -sS -o "$TEMP_DIR/settlement-foreign.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H "Authorization: Bearer $access_token_b" \
@@ -1049,13 +1148,15 @@ python3 -c '
 import json, sys
 encounter_id = sys.argv[1]
 reward_coins = int(sys.argv[2])
+expected_wallet_tx_id = sys.argv[3]
 detail = json.load(sys.stdin)
 assert detail["encounterId"] == encounter_id, detail
 assert detail["outcome"] == "VICTORY", detail
 assert detail["rewards"]["totalCoins"] == reward_coins, detail
+assert detail["rewards"]["walletTransactionId"] == expected_wallet_tx_id, detail
 assert len(detail["team"]) == 3, detail
 assert detail["opponent"]["abilities"], detail
-' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/history-detail.json"
+' "$settled_encounter_id" "$reward_coins" "$settlement_wallet_tx_id" < "$TEMP_DIR/history-detail.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \

@@ -45,6 +45,24 @@ class RestCollectionPurchaseGatewayTest {
         assertEquals(100, result.currentHp)
         assertEquals(100, result.maxHp)
         assertEquals("MONSTER_ALREADY_FULL_HP", result.rejectionCode)
+
+        val blankCodeClient = StubCollectionTeamClient(
+            onPrevalidate = { _, _ ->
+                Response.ok(
+                    CollectionPrevalidationResponse(
+                        eligible = false,
+                        ownedMonsterId = monsterId.toString(),
+                        currentLevel = 4,
+                        currentHp = 100,
+                        maxHp = 100,
+                        code = "   ",
+                    ),
+                ).build()
+            },
+        )
+        val blankResult = RestCollectionPurchaseGateway(blankCodeClient).prevalidateHeal(playerId, monsterId, 25)
+        assertEquals(false, blankResult.eligible)
+        assertEquals(null, blankResult.rejectionCode)
     }
 
     @Test

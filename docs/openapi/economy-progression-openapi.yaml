@@ -21,6 +21,7 @@ components:
       - walletBalanceCoins
       - nextGameDate
       - nextDayRewardCoins
+      - alreadyClaimed
       properties:
         gameDate:
           $ref: "#/components/schemas/LocalDate"
@@ -38,6 +39,8 @@ components:
         nextDayRewardCoins:
           type: integer
           format: int64
+        alreadyClaimed:
+          type: boolean
     DailyBonusStatusResponse:
       type: object
       required:
@@ -79,33 +82,33 @@ components:
       type: object
       required:
       - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
       - lostMonsterIds
       - lostMonsters
       - knockedDownMonsters
       properties:
         acquisitionOutcome:
           type: string
-          enum:
-          - NONE
-          - ACQUIRED
-          - UPGRADED
-          - DUPLICATE_BONUS_ELIGIBLE
         acquiredMonster:
-          oneOf:
+          anyOf:
           - $ref: "#/components/schemas/SettlementMonsterResponse"
           - type: "null"
         upgradedMonster:
-          oneOf:
+          anyOf:
           - $ref: "#/components/schemas/SettlementMonsterResponse"
           - type: "null"
         duplicateSpeciesId:
-          oneOf:
+          anyOf:
           - $ref: "#/components/schemas/UUID"
           - type: "null"
         lostMonsterIds:
           type: array
           items:
-            $ref: "#/components/schemas/UUID"
+            type: string
+            format: uuid
+            pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
         lostMonsters:
           type: array
           items:
@@ -120,6 +123,7 @@ components:
       - baseCoins
       - duplicateBonusCoins
       - totalCoins
+      - walletTransactionId
       properties:
         baseCoins:
           type: integer
@@ -130,6 +134,10 @@ components:
         totalCoins:
           type: integer
           format: int64
+        walletTransactionId:
+          anyOf:
+          - $ref: "#/components/schemas/UUID"
+          - type: "null"
     EncounterSettlementStatusResponse:
       type: object
       required:
@@ -138,6 +146,9 @@ components:
       - status
       - outcome
       - completedAt
+      - settledAt
+      - rewards
+      - consequences
       properties:
         encounterId:
           $ref: "#/components/schemas/UUID"
@@ -145,29 +156,20 @@ components:
           $ref: "#/components/schemas/UUID"
         status:
           type: string
-          enum:
-          - PENDING
-          - COLLECTION_APPLIED
-          - COMPLETED
-          - FAILED
         outcome:
           type: string
-          enum:
-          - VICTORY
-          - DEFEAT
-          - FLIGHT
         completedAt:
           $ref: "#/components/schemas/Instant"
         settledAt:
-          oneOf:
+          anyOf:
           - $ref: "#/components/schemas/Instant"
           - type: "null"
         rewards:
-          oneOf:
+          anyOf:
           - $ref: "#/components/schemas/EncounterSettlementRewardResponse"
           - type: "null"
         consequences:
-          oneOf:
+          anyOf:
           - $ref: "#/components/schemas/EncounterSettlementConsequencesResponse"
           - type: "null"
     HealPurchaseRequest:
@@ -239,7 +241,7 @@ components:
       type: string
       format: date-time
       examples:
-      - 2026-12-12T12:00:00Z
+      - 2022-03-10T16:15:50Z
     LevelUpgradePurchaseRequest:
       type: object
       properties:
@@ -409,6 +411,11 @@ components:
         level:
           type: integer
           format: int32
+        previousLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
         currentHp:
           type: integer
           format: int32
@@ -550,8 +557,8 @@ paths:
       - bearerAuth: []
   /api/v1/economy/settlements/{encounterId}:
     get:
-      summary: Get the settlement status, rewards, and Collection consequences for
-        a completed encounter
+      summary: "Get the settlement status, rewards, and Collection consequences for\
+        \ a completed encounter"
       tags:
       - Economy & Progression
       parameters:
@@ -559,8 +566,9 @@ paths:
         in: path
         required: true
         schema:
-          type: string
-          format: uuid
+          type:
+          - string
+          - "null"
       responses:
         "200":
           description: OK
@@ -568,31 +576,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EncounterSettlementStatusResponse"
-        "400":
-          description: Invalid encounterId UUID (VALIDATION_FAILED)
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "401":
-          description: Missing, expired, or invalid JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "403":
-          description: Insufficient scope (INSUFFICIENT_SCOPE) or settlement owned
-            by another player (OWNERSHIP_VIOLATION)
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
-        "404":
-          description: Settlement not found or still in transit (SETTLEMENT_NOT_FOUND)
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
   /api/v1/economy/upgrades/quote:

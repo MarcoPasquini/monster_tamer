@@ -402,13 +402,13 @@ components:
       properties:
         totalCoins:
           type: integer
-          format: int32
+          format: int64
         baseCoins:
           type: integer
-          format: int32
+          format: int64
         duplicateBonusCoins:
           type: integer
-          format: int32
+          format: int64
         walletTransactionId:
           type:
           - string

@@ -147,7 +147,7 @@ class EncounterPersistenceMapper(
             teamSnapshot = teamSnapshot,
             opponentSnapshot = opponentSnapshot,
             teamMonsters = teamMonsters,
-            knockedOutMonsterIds = battleState.knockedOutMonsterIds.map(UUID::fromString),
+            knockedOutMonsterIds = battleState.knockedOutMonsterIds.orEmpty().map(UUID::fromString),
             opponent = OpponentBattleState(snapshot = opponentSnapshot, currentHp = battleState.opponentCurrentHp),
             typeEffectiveness = TypeEffectivenessLookup(effectivenessMap),
             lastTurnSummary = lastSummary,

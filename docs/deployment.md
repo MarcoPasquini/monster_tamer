@@ -56,7 +56,7 @@ ssh monster-tamer-deploy upload < deploy.tar.gz
 rm deploy.tar.gz
 ```
 
-CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images—including the three confidential Keycloak service-client secrets (`collection-team-client-secret`, `economy-service-client-secret`, and `player-profile-client-secret`, mounted into Keycloak for startup synchronization and into each respective calling service as `/run/secrets/oidc_client_secret`). Generation is idempotent and runs as the deploy user. On startup and upgrade, PostgreSQL runs `infra/postgres/postgres-entrypoint.sh` -> `infra/postgres/provision-roles.sh` before reporting healthy (`keycloak`, `player-profile`, `monster-catalog`, `collection-team`, `encounter`, `economy-progression`, and `encounter-history` wait on `postgres: service_healthy`), and CD also runs `provision-roles.sh` idempotently before recreating application containers. Provisioning creates any missing service role/schema (`CREATE ROLE` / `CREATE SCHEMA IF NOT EXISTS`), converges schema ownership and `search_path`, and applies rotated database passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`) on existing `postgres-data` volumes without manual SQL steps. Do not delete `postgres-data` while preserving accounts. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
+CD checks every required secret and automatically generates missing files with a disposable JDK container before pulling application images—including the four confidential Keycloak service-client secrets (`collection-team-client-secret`, `economy-service-client-secret`, `player-profile-client-secret`, and `encounter-service-client-secret`, mounted into Keycloak for startup synchronization and into each respective calling service as `/run/secrets/oidc_client_secret`). Generation is idempotent and runs as the deploy user. On startup and upgrade, PostgreSQL runs `infra/postgres/postgres-entrypoint.sh` -> `infra/postgres/provision-roles.sh` before reporting healthy (`keycloak`, `player-profile`, `monster-catalog`, `collection-team`, `encounter`, `economy-progression`, and `encounter-history` wait on `postgres: service_healthy`), and CD also runs `provision-roles.sh` idempotently before recreating application containers. Provisioning creates any missing service role/schema (`CREATE ROLE` / `CREATE SCHEMA IF NOT EXISTS`), converges schema ownership and `search_path`, and applies rotated database passwords (`ALTER ROLE ... WITH LOGIN PASSWORD`) on existing `postgres-data` volumes without manual SQL steps. Do not delete `postgres-data` while preserving accounts. The host directory remains `0700`; secret files use `0444`, matching Docker secret defaults so non-root containers can read bind-mounted files on Linux.
 
 To generate or repair missing files manually, run:
 
@@ -73,8 +73,9 @@ Create `/srv/public-apps/monster-tamer/.env` with the externally visible HTTPS U
 KEYCLOAK_PUBLIC_URL=https://monsters.example.com
 KEYCLOAK_WEB_REDIRECT_URI=https://monsters.example.com/auth/callback
 KEYCLOAK_WEB_LOGOUT_REDIRECT_URI=https://monsters.example.com/
-# Optional override when hosting catalog assets on a separate CDN/bucket (defaults to ${KEYCLOAK_PUBLIC_URL}/api/v1/catalog/assets):
+# Optional override when hosting catalog/profile assets on a separate CDN/bucket (defaults to ${KEYCLOAK_PUBLIC_URL}/api/v1/catalog/assets and .../api/v1/players/assets):
 # CATALOG_ASSETS_BASE_URL=https://cdn.monsters.example.com
+# PROFILE_ASSETS_BASE_URL=https://cdn.monsters.example.com/players
 HTTP_PORT=80
 HTTPS_PORT=8443
 ```

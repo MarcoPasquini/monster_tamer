@@ -188,6 +188,256 @@ class EncounterSettlementCompletedV1ContractTest {
     }
 
     @Test
+    fun `parses upgradedMonster previousLevel and zero-reward flight penalty snapshots from economy wire payloads`() {
+        val upgradeEventId = UUID.randomUUID()
+        val upgradeSettlementId = UUID.randomUUID()
+        val upgradeEncounterId = UUID.randomUUID()
+        val playerId = UUID.randomUUID()
+        val teamMonsterId = UUID.randomUUID()
+        val upgradedId = UUID.randomUUID()
+        val walletTransactionId = UUID.randomUUID()
+
+        val upgradedPayload = """
+            {
+              "eventId": "$upgradeEventId",
+              "eventType": "encounter.settlement.completed.v1",
+              "eventVersion": 1,
+              "occurredAt": "2026-12-12T10:05:05Z",
+              "aggregateId": "$upgradeSettlementId",
+              "correlationId": "corr-upgrade-wire",
+              "causationId": "${UUID.randomUUID()}",
+              "payload": {
+                "settlementId": "$upgradeSettlementId",
+                "encounterId": "$upgradeEncounterId",
+                "playerId": "$playerId",
+                "completedAt": "2026-12-12T10:05:00Z",
+                "outcome": "VICTORY",
+                "totalTurns": 4,
+                "threshold": 2,
+                "reward": {
+                  "baseCoins": 180,
+                  "duplicateBonusCoins": 0,
+                  "totalCoins": 180,
+                  "ruleVersion": 1,
+                  "walletTransactionId": "$walletTransactionId"
+                },
+                "teamSnapshot": [
+                  {
+                    "slotPosition": 1,
+                    "ownedMonsterId": "$teamMonsterId",
+                    "speciesId": "${TestHistoryFixtures.AQUAFIN_SPECIES_ID}",
+                    "speciesCode": "aquafin",
+                    "speciesName": "Aquafin",
+                    "elementType": "WATER",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                    "level": 5,
+                    "initialHp": 135,
+                    "remainingHp": 100,
+                    "maxHp": 135,
+                    "attack": 32,
+                    "speed": 34,
+                    "abilities": [
+                      {
+                        "id": "${TestHistoryFixtures.AQUA_JET_ID}",
+                        "code": "aqua-jet",
+                        "name": "Aqua Jet",
+                        "type": "WATER",
+                        "power": 55,
+                        "accuracy": 100,
+                        "description": "High-speed water strike."
+                      }
+                    ]
+                  }
+                ],
+                "opponentSnapshot": {
+                  "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
+                  "speciesCode": "pyrokit",
+                  "speciesName": "Pyrokit",
+                  "elementType": "FIRE",
+                  "description": "An agile ember fox.",
+                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                  "level": 6,
+                  "threshold": 2,
+                  "maxHp": 140,
+                  "attack": 38,
+                  "speed": 35,
+                  "abilities": [
+                    {
+                      "id": "${TestHistoryFixtures.EMBER_CLAW_ID}",
+                      "code": "ember-claw",
+                      "name": "Ember Claw",
+                      "type": "FIRE",
+                      "power": 45,
+                      "accuracy": 100,
+                      "description": "Fiery claw slash."
+                    }
+                  ]
+                },
+                "consequences": {
+                  "operationId": "${UUID.randomUUID()}",
+                  "encounterId": "$upgradeEncounterId",
+                  "playerId": "$playerId",
+                  "outcome": "VICTORY",
+                  "acquisitionOutcome": "UPGRADED",
+                  "acquiredMonster": null,
+                  "upgradedMonster": {
+                    "id": "$upgradedId",
+                    "playerId": "$playerId",
+                    "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
+                    "speciesCode": "pyrokit",
+                    "speciesName": "Pyrokit",
+                    "elementType": "FIRE",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                    "level": 6,
+                    "previousLevel": 3,
+                    "currentHp": 120,
+                    "maxHp": 140,
+                    "attack": 38,
+                    "speed": 35,
+                    "status": "AVAILABLE",
+                    "inTeam": false,
+                    "teamSlotPosition": null,
+                    "abilities": [],
+                    "acquiredAt": "2026-12-12T09:00:00Z",
+                    "updatedAt": "2026-12-12T10:05:04Z"
+                  },
+                  "duplicateSpeciesId": null,
+                  "lostMonsterIds": [],
+                  "knockedDownMonsters": []
+                }
+              }
+            }
+        """.trimIndent()
+
+        val parsedUpgrade = parser.parse(upgradedPayload)
+        assertEquals(6, parsedUpgrade.consequences.upgradedMonster?.level)
+        assertEquals(3, parsedUpgrade.consequences.upgradedMonster?.previousLevel)
+        assertEquals(walletTransactionId, parsedUpgrade.rewards.walletTransactionId)
+
+        val flightEventId = UUID.randomUUID()
+        val flightSettlementId = UUID.randomUUID()
+        val flightEncounterId = UUID.randomUUID()
+        val flightPayload = """
+            {
+              "eventId": "$flightEventId",
+              "eventType": "encounter.settlement.completed.v1",
+              "eventVersion": 1,
+              "occurredAt": "2026-12-12T10:10:02Z",
+              "aggregateId": "$flightSettlementId",
+              "correlationId": "corr-flight-wire",
+              "causationId": "${UUID.randomUUID()}",
+              "payload": {
+                "settlementId": "$flightSettlementId",
+                "encounterId": "$flightEncounterId",
+                "playerId": "$playerId",
+                "completedAt": "2026-12-12T10:10:00Z",
+                "outcome": "FLIGHT",
+                "totalTurns": 1,
+                "threshold": 1,
+                "reward": {
+                  "baseCoins": 0,
+                  "duplicateBonusCoins": 0,
+                  "totalCoins": 0,
+                  "ruleVersion": 1,
+                  "walletTransactionId": null
+                },
+                "teamSnapshot": [
+                  {
+                    "slotPosition": 1,
+                    "ownedMonsterId": "$teamMonsterId",
+                    "speciesId": "${TestHistoryFixtures.AQUAFIN_SPECIES_ID}",
+                    "speciesCode": "aquafin",
+                    "speciesName": "Aquafin",
+                    "elementType": "WATER",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                    "level": 5,
+                    "initialHp": 135,
+                    "remainingHp": 0,
+                    "maxHp": 135,
+                    "attack": 32,
+                    "speed": 34,
+                    "abilities": [
+                      {
+                        "id": "${TestHistoryFixtures.AQUA_JET_ID}",
+                        "code": "aqua-jet",
+                        "name": "Aqua Jet",
+                        "type": "WATER",
+                        "power": 55,
+                        "accuracy": 100,
+                        "description": "High-speed water strike."
+                      }
+                    ]
+                  }
+                ],
+                "opponentSnapshot": {
+                  "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
+                  "speciesCode": "pyrokit",
+                  "speciesName": "Pyrokit",
+                  "elementType": "FIRE",
+                  "description": "An agile ember fox.",
+                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                  "level": 6,
+                  "threshold": 1,
+                  "maxHp": 140,
+                  "attack": 38,
+                  "speed": 35,
+                  "abilities": [
+                    {
+                      "id": "${TestHistoryFixtures.EMBER_CLAW_ID}",
+                      "code": "ember-claw",
+                      "name": "Ember Claw",
+                      "type": "FIRE",
+                      "power": 45,
+                      "accuracy": 100,
+                      "description": "Fiery claw slash."
+                    }
+                  ]
+                },
+                "consequences": {
+                  "operationId": "${UUID.randomUUID()}",
+                  "encounterId": "$flightEncounterId",
+                  "playerId": "$playerId",
+                  "outcome": "FLIGHT",
+                  "acquisitionOutcome": "NONE",
+                  "acquiredMonster": null,
+                  "upgradedMonster": null,
+                  "duplicateSpeciesId": null,
+                  "lostMonsterIds": [],
+                  "knockedDownMonsters": [
+                    {
+                      "id": "$teamMonsterId",
+                      "playerId": "$playerId",
+                      "speciesId": "${TestHistoryFixtures.AQUAFIN_SPECIES_ID}",
+                      "speciesCode": "aquafin",
+                      "speciesName": "Aquafin",
+                      "elementType": "WATER",
+                      "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                      "level": 5,
+                      "currentHp": 0,
+                      "maxHp": 135,
+                      "attack": 32,
+                      "speed": 34,
+                      "status": "KNOCKED_DOWN",
+                      "inTeam": true,
+                      "teamSlotPosition": 1,
+                      "abilities": [],
+                      "acquiredAt": "2026-12-12T09:00:00Z",
+                      "updatedAt": "2026-12-12T10:10:02Z"
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val parsedFlight = parser.parse(flightPayload)
+        assertEquals(0L, parsedFlight.rewards.totalCoins)
+        assertEquals(null, parsedFlight.rewards.walletTransactionId)
+        assertEquals(0, parsedFlight.team.single().remainingHp)
+        assertEquals(0, parsedFlight.consequences.knockedDownMonsters.single().currentHp)
+    }
+
+    @Test
     fun `rejects malformed JSON unsupported eventVersion wrong eventType mismatched aggregateId and invalid payloads`() {
         assertThrows(InvalidIntegrationEventException::class.java) {
             parser.parse("{not-valid-json")

@@ -44,6 +44,7 @@ object KeycloakTestTokens {
         val audiences = (listOf(userAudience) + additionalAudiences).distinct().joinToString(",")
         return mapOf(
             "quarkus.keycloak.devservices.enabled" to "false",
+            "quarkus.oidc.devservices.enabled" to "false",
             "quarkus.oidc.discovery-enabled" to "false",
             "quarkus.oidc.public-key" to publicKeyBase64(),
             "quarkus.oidc.token.issuer" to issuer,

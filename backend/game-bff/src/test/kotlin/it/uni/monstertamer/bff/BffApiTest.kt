@@ -69,6 +69,39 @@ class BffApiTest {
     }
 
     @Test
+    fun `unsupported HTTP methods on game and fallback routes return 405 METHOD_NOT_ALLOWED Problem Details`() {
+        val token = KeycloakTestTokens.userToken()
+        val methods = listOf("POST", "PUT", "DELETE")
+
+        for (method in methods) {
+            val bootstrapCorrelation = "bff-405-boot-$method"
+            given()
+                .header("Authorization", "Bearer $token")
+                .header("X-Correlation-ID", bootstrapCorrelation)
+                .request(method, "/api/v1/game/bootstrap")
+                .then()
+                .statusCode(405)
+                .contentType("application/problem+json")
+                .header("X-Correlation-ID", equalTo(bootstrapCorrelation))
+                .body("status", equalTo(405))
+                .body("code", equalTo("METHOD_NOT_ALLOWED"))
+                .body("correlationId", equalTo(bootstrapCorrelation))
+
+            val fallbackCorrelation = "bff-405-fb-$method"
+            given()
+                .header("X-Correlation-ID", fallbackCorrelation)
+                .request(method, "/api/unknown")
+                .then()
+                .statusCode(405)
+                .contentType("application/problem+json")
+                .header("X-Correlation-ID", equalTo(fallbackCorrelation))
+                .body("status", equalTo(405))
+                .body("code", equalTo("METHOD_NOT_ALLOWED"))
+                .body("correlationId", equalTo(fallbackCorrelation))
+        }
+    }
+
+    @Test
     fun `openapi is exposed`() {
         given().`when`().get("/q/openapi").then().statusCode(200)
     }

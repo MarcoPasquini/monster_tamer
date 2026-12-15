@@ -49,6 +49,7 @@ case "$action" in
             collection-team-client-secret
             economy-service-client-secret
             player-profile-client-secret
+            encounter-service-client-secret
             profile-db-password
             profile-tls-keystore.p12
             profile-tls-keystore-password

@@ -76,6 +76,66 @@ configure_keycloak() {
         kcadm update "clients/$client_id" -r "$realm" -s "secret=$service_secret"
     }
 
+    ensure_encounter_service_client() {
+        local existing_id
+        existing_id="$(kcadm get clients -r "$realm" -q "clientId=encounter" --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+        if [[ -n "$existing_id" ]]; then
+            return 0
+        fi
+        kcadm create clients -r "$realm" -f - >/dev/null <<'EOF'
+{
+  "clientId": "encounter",
+  "name": "Encounter service",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": false,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": true,
+  "authorizationServicesEnabled": false,
+  "fullScopeAllowed": false,
+  "attributes": {
+    "client_credentials.use_refresh_token": "false",
+    "oauth2.device.authorization.grant.enabled": "false",
+    "oidc.ciba.grant.enabled": "false"
+  },
+  "defaultClientScopes": [],
+  "optionalClientScopes": ["collection:read"],
+  "protocolMappers": [
+    {
+      "name": "subject",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-usermodel-property-mapper",
+      "config": {
+        "user.attribute": "id",
+        "claim.name": "sub",
+        "jsonType.label": "String",
+        "id.token.claim": "true",
+        "access.token.claim": "true",
+        "introspection.token.claim": "true",
+        "userinfo.token.claim": "true"
+      }
+    },
+    {
+      "name": "client-id",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-hardcoded-claim-mapper",
+      "config": {
+        "claim.name": "client_id",
+        "claim.value": "encounter",
+        "jsonType.label": "String",
+        "id.token.claim": "false",
+        "access.token.claim": "true",
+        "introspection.token.claim": "true"
+      }
+    }
+  ]
+}
+EOF
+    }
+
+    ensure_encounter_service_client
     sync_service_client_secret collection-team /run/secrets/collection_team_client_secret
     sync_service_client_secret economy-progression /run/secrets/economy_service_client_secret
     sync_service_client_secret player-profile /run/secrets/player_profile_client_secret
