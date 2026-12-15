@@ -555,7 +555,7 @@ services:
     networks: [backend]
 
   traefik:
-    image: traefik:v3.6.7
+    image: traefik:v3.8.1
     restart: unless-stopped
     read_only: true
     tmpfs:
