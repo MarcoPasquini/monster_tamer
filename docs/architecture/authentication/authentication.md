@@ -21,7 +21,7 @@ Browser SPA -> Traefik -> Keycloak hosted authentication
 
 The `monster-tamer` realm provides Keycloak-hosted registration and authentication.
 
-- Registration requires a unique username, unique email address and password.
+- Registration requires a unique username, unique email address and password. The realm's Declarative User Profile keeps `firstName` and `lastName` optional and admin-only so they are not requested on the registration form.
 - The login identifier accepts either username or email.
 - Passwords require 12–72 characters, must not contain the username/email, and cannot reuse the previous five passwords.
 - Email addresses are collected for account identification and recovery without a confirmation step. Password recovery uses the realm's SMTP configuration; local Compose uses Mailpit on the private network.
@@ -140,7 +140,7 @@ Non-secret defaults live in the versioned realm JSON and Compose. Deployment sup
 - SMTP settings and, when authentication is enabled, its password.
 - Google/Facebook client IDs and secrets when those providers are enabled.
 
-Backups must include the `keycloak` schema and every authoritative gameplay schema. Realm JSON import is baseline provisioning, not a replacement for database backups. Because imports skip an existing realm, the Keycloak entrypoint reconciles the web client's API-audience, `subject` and `username` protocol mappers on every startup so persistent realms receive the current token contract. Client-secret rotation, SMTP credentials and Keycloak signing-key rotation are operational procedures and must not print secret values.
+Backups must include the `keycloak` schema and every authoritative gameplay schema. Realm JSON import is baseline provisioning, not a replacement for database backups. Because imports skip an existing realm, the Keycloak entrypoint reconciles the Declarative User Profile (`users/profile`) and the web client's API-audience, `subject` and `username` protocol mappers on every startup so persistent realms receive the current registration and token contracts. Client-secret rotation, SMTP credentials and Keycloak signing-key rotation are operational procedures and must not print secret values.
 
 Resource servers disable `OidcProvider` verification logging because its underlying JOSE errors can include the complete compact JWT. Traefik drops both `RequestPath` and `RequestURI` from access logs so OAuth authorization codes, transaction state and other query values are not retained; method, status, router and timing remain available for diagnosis.
 
@@ -150,8 +150,8 @@ The automated coverage includes:
 
 - Frontend state, nonce, PKCE, callback, in-memory token, refresh and RP-logout behavior.
 - Resource-server missing/invalid/expired/wrong-issuer/wrong-audience tokens and scope/ownership behavior.
-- `service-auth` audience/scope/caller checks, config-interceptor precedence, service-token caching, user-token propagation, and a live Keycloak Testcontainers integration test (`KeycloakOidcIntegrationIT`) importing `infra/keycloak/realm/monster-tamer.json` to exercise real OIDC discovery, PKCE login, refresh-token rotation/replay rejection, and scoped `client_credentials` audience isolation.
-- Production-like discovery, hosted account onboarding, token exchange, refresh and protected API access through Traefik. The smoke account's required actions are completed by the test harness; interactive TOTP enrollment/challenges require separate verification.
+- `service-auth` audience/scope/caller checks, config-interceptor precedence, service-token caching, user-token propagation, and a live Keycloak Testcontainers integration test (`KeycloakOidcIntegrationIT`) importing `infra/keycloak/realm/monster-tamer.json` to exercise Declarative User Profile registration without `firstName`/`lastName`, duplicate/invalid registration rejection, TOTP enrollment and challenge (invalid and valid OTP), wrong-credential login rejection, real OIDC discovery, PKCE login, refresh-token rotation/replay rejection, and scoped `client_credentials` audience isolation.
+- Production-like discovery, hosted account onboarding without `firstName`/`lastName`, duplicate/invalid registration and wrong-credential login rejection, password-recovery SMTP delivery verified through Mailpit, token exchange, refresh and protected API access through Traefik. The smoke account's required actions are completed by the test harness; TOTP enrollment and login challenge are covered in `KeycloakOidcIntegrationIT`.
 - Tampered bearer tokens and OAuth callback/query values are absent from resource-server and Traefik logs.
 
 Live Google/Facebook sign-in requires provider test applications and exact public callback registration. Provider-independent tests must not claim those external flows passed without those credentials.
