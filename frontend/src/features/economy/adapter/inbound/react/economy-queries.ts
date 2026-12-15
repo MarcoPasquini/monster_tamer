@@ -32,3 +32,26 @@ export function walletQueryOptions(auth: AuthUseCases, enabled = true) {
 		enabled,
 	});
 }
+
+export function upgradeQuoteQueryOptions(
+	auth: AuthUseCases,
+	ownedMonsterId: string,
+) {
+	return queryOptions({
+		queryKey: gameQueryKeys.upgradeQuote(ownedMonsterId),
+		queryFn: () =>
+			requireAccessToken(auth).then((accessToken) =>
+				economyGateway.getUpgradeQuote(accessToken, ownedMonsterId),
+			),
+	});
+}
+
+export function purchaseAffectedQueryKeys(ownedMonsterId: string) {
+	return [
+		gameQueryKeys.ownedMonster(ownedMonsterId),
+		gameQueryKeys.roster,
+		gameQueryKeys.currentTeam,
+		gameQueryKeys.wallet,
+		gameQueryKeys.upgradeQuote(ownedMonsterId),
+	] as const;
+}

@@ -6,6 +6,7 @@ import { useAuth } from "@/features/auth/adapter/inbound/react/auth-provider";
 import { getHealingErrorMessage } from "@/features/economy/adapter/inbound/react/economy-error-message";
 import {
 	potionOptionsQueryOptions,
+	purchaseAffectedQueryKeys,
 	walletQueryOptions,
 } from "@/features/economy/adapter/inbound/react/economy-queries";
 import { economyGateway } from "@/features/economy/config/economy";
@@ -60,14 +61,11 @@ export function HealingPanel({ monster }: HealingPanelProps) {
 		healMutation.data?.walletBalanceCoins ?? walletQuery.data?.balanceCoins;
 
 	async function refreshAffectedState() {
-		await Promise.all([
-			queryClient.invalidateQueries({
-				queryKey: gameQueryKeys.ownedMonster(monster.id),
-			}),
-			queryClient.invalidateQueries({ queryKey: gameQueryKeys.roster }),
-			queryClient.invalidateQueries({ queryKey: gameQueryKeys.currentTeam }),
-			queryClient.invalidateQueries({ queryKey: gameQueryKeys.wallet }),
-		]);
+		await Promise.all(
+			purchaseAffectedQueryKeys(monster.id).map((queryKey) =>
+				queryClient.invalidateQueries({ queryKey }),
+			),
+		);
 	}
 
 	return (

@@ -37,6 +37,23 @@ export const healPurchaseResponseSchema = z.object({
 	walletBalanceCoins: z.number().int().nonnegative(),
 });
 
+export const upgradeQuoteResponseSchema = z.object({
+	ownedMonsterId: z.string(),
+	currentLevel: z.number().int().positive(),
+	priceCoins: z.number().int().positive(),
+	successfulUpgradeCount: z.number().int().nonnegative(),
+	pricingRuleVersion: z.string().min(1),
+});
+
+export const upgradePurchaseResponseSchema = z.object({
+	operationId: z.string(),
+	ownedMonsterId: z.string(),
+	coinsSpent: z.number().int().positive(),
+	newLevel: z.number().int().positive(),
+	successfulUpgradeCount: z.number().int().positive(),
+	walletBalanceCoins: z.number().int().nonnegative(),
+});
+
 export const claimDailyBonusResponseSchema = z.object({
 	gameDate: gameDateSchema,
 	streakDays: z.number().int().positive(),

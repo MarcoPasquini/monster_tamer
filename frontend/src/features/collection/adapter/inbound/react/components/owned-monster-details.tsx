@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { speciesStyle } from "@/features/catalog/adapter/inbound/react/components/species-theme";
 import type { OwnedMonster } from "@/features/collection/domain/model/owned-monster";
 import { HealingPanel } from "@/features/economy/adapter/inbound/react/components/healing-panel";
+import { UpgradePanel } from "@/features/economy/adapter/inbound/react/components/upgrade-panel";
 
 interface OwnedMonsterDetailsProps {
 	monster?: OwnedMonster;
@@ -162,6 +163,7 @@ function MonsterRecord({ monster }: { monster: OwnedMonster }) {
 				</section>
 
 				<HealingPanel monster={monster} />
+				<UpgradePanel monster={monster} />
 
 				<section className="mt-9" aria-labelledby="owned-abilities-title">
 					<h3

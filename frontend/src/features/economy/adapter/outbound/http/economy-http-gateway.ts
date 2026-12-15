@@ -8,6 +8,11 @@ import type {
 	HealPurchaseResult,
 	PotionOption,
 } from "@/features/economy/domain/model/healing";
+import type {
+	UpgradePurchase,
+	UpgradePurchaseResult,
+	UpgradeQuote,
+} from "@/features/economy/domain/model/upgrade";
 import type { Wallet } from "@/features/economy/domain/model/wallet";
 import type { Fetcher } from "@/lib/http/game-request";
 import { gameRequest } from "@/lib/http/game-request";
@@ -16,6 +21,8 @@ import {
 	dailyBonusStatusResponseSchema,
 	healPurchaseResponseSchema,
 	potionOptionsResponseSchema,
+	upgradePurchaseResponseSchema,
+	upgradeQuoteResponseSchema,
 	walletResponseSchema,
 } from "./dto/economy-dto";
 
@@ -32,6 +39,11 @@ interface HealOwnedMonsterRequest {
 interface ClaimDailyBonusRequest {
 	accessToken: string;
 	claim: DailyBonusClaim;
+}
+
+interface UpgradeOwnedMonsterRequest {
+	accessToken: string;
+	purchase: UpgradePurchase;
 }
 
 export function createEconomyHttpGateway({
@@ -79,6 +91,35 @@ export function createEconomyHttpGateway({
 					potionTier: purchase.potionTier,
 				},
 				schema: healPurchaseResponseSchema,
+			}),
+		getUpgradeQuote: (
+			accessToken: string,
+			ownedMonsterId: string,
+		): Promise<UpgradeQuote> =>
+			gameRequest({
+				accessToken,
+				baseUrl,
+				fetcher,
+				path: `/api/v1/economy/upgrades/quote?ownedMonsterId=${encodeURIComponent(ownedMonsterId)}`,
+				schema: upgradeQuoteResponseSchema,
+			}),
+		upgradeOwnedMonster: ({
+			accessToken,
+			purchase,
+		}: UpgradeOwnedMonsterRequest): Promise<UpgradePurchaseResult> =>
+			gameRequest({
+				accessToken,
+				baseUrl,
+				fetcher,
+				path: "/api/v1/economy/purchases/upgrade",
+				method: "POST",
+				headers: { "Idempotency-Key": purchase.idempotencyKey },
+				body: {
+					ownedMonsterId: purchase.ownedMonsterId,
+					expectedSuccessfulUpgradeCount:
+						purchase.expectedSuccessfulUpgradeCount,
+				},
+				schema: upgradePurchaseResponseSchema,
 			}),
 		claimDailyBonus: ({
 			accessToken,
