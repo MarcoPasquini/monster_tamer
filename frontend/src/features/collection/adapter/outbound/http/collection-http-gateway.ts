@@ -12,6 +12,12 @@ import { resolveCatalogAssetUrl } from "@/lib/http/catalog-assets";
 import type { Fetcher } from "@/lib/http/game-request";
 import { gameRequest } from "@/lib/http/game-request";
 
+export interface SaveCurrentTeamRequest {
+	accessToken: string;
+	monsterIds: string[];
+	expectedVersion: number;
+}
+
 interface CollectionHttpGatewayConfig {
 	baseUrl?: string;
 	proxyCatalogAssets?: boolean;
@@ -25,6 +31,16 @@ export function createCollectionHttpGateway({
 }: CollectionHttpGatewayConfig = {}) {
 	const resolveImage = (imageUrl: string) =>
 		resolveCatalogAssetUrl(imageUrl, proxyCatalogAssets);
+	const mapTeam = (team: CurrentTeam): CurrentTeam => ({
+		...team,
+		slots: team.slots.map((slot) => ({
+			...slot,
+			monster: {
+				...slot.monster,
+				imageUrl: resolveImage(slot.monster.imageUrl),
+			},
+		})),
+	});
 
 	return {
 		async listRoster(accessToken: string): Promise<Roster> {
@@ -64,16 +80,23 @@ export function createCollectionHttpGateway({
 				path: "/api/v1/teams/current",
 				schema: teamResponseSchema,
 			});
-			return {
-				...team,
-				slots: team.slots.map((slot) => ({
-					...slot,
-					monster: {
-						...slot.monster,
-						imageUrl: resolveImage(slot.monster.imageUrl),
-					},
-				})),
-			};
+			return mapTeam(team);
+		},
+		async saveCurrentTeam({
+			accessToken,
+			monsterIds,
+			expectedVersion,
+		}: SaveCurrentTeamRequest): Promise<CurrentTeam> {
+			const team = await gameRequest({
+				accessToken,
+				baseUrl,
+				fetcher,
+				path: "/api/v1/teams/current",
+				method: "PUT",
+				body: { monsterIds, expectedVersion },
+				schema: teamResponseSchema,
+			});
+			return mapTeam(team);
 		},
 	};
 }

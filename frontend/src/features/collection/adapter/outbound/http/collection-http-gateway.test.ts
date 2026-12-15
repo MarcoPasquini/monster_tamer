@@ -81,6 +81,33 @@ describe("HTTP collection gateway", () => {
 		expect(team.slots[0].monster.speciesName).toBe("Pyrokit");
 	});
 
+	it("saves the ordered draft against the loaded team version", async () => {
+		let requestedInit: RequestInit | undefined;
+		const gateway = createCollectionHttpGateway({
+			proxyCatalogAssets: false,
+			fetcher: async (_input, init) => {
+				requestedInit = init;
+				return Response.json({
+					version: 5,
+					valid: true,
+					validationErrors: [],
+					slots: [{ slotPosition: 1, monster: ownedMonsterResponse }],
+				});
+			},
+		});
+
+		const result = await gateway.saveCurrentTeam({
+			accessToken: "access-token",
+			monsterIds: ["monster-1"],
+			expectedVersion: 4,
+		});
+		expect(requestedInit?.method).toBe("PUT");
+		expect(requestedInit?.body).toBe(
+			'{"monsterIds":["monster-1"],"expectedVersion":4}',
+		);
+		expect(result.version).toBe(5);
+	});
+
 	it("rejects unknown monster status values", async () => {
 		const gateway = createCollectionHttpGateway({
 			fetcher: async () =>

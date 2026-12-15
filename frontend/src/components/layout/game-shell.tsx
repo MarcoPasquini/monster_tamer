@@ -28,7 +28,7 @@ export function GameShell({ children }: GameShellProps) {
 	return (
 		<div className="min-h-svh bg-background text-foreground">
 			<header className="flex min-h-20 flex-wrap items-center justify-between gap-4 border-b px-4 py-4 sm:px-8 lg:px-12">
-				<div className="flex items-center gap-5 sm:gap-9">
+				<div className="flex w-full flex-wrap items-center gap-5 sm:w-auto sm:gap-9">
 					<Link
 						to="/"
 						className="flex items-center gap-3"
@@ -55,7 +55,10 @@ export function GameShell({ children }: GameShellProps) {
 							Tamer
 						</span>
 					</Link>
-					<nav className="flex items-center gap-1" aria-label="Game navigation">
+					<nav
+						className="order-3 flex w-full items-center gap-1 sm:order-none sm:w-auto"
+						aria-label="Game navigation"
+					>
 						<Link
 							to="/"
 							activeOptions={{ exact: true }}
@@ -74,6 +77,15 @@ export function GameShell({ children }: GameShellProps) {
 							}}
 						>
 							Collection
+						</Link>
+						<Link
+							to="/team"
+							className="px-2 py-2 text-[0.5625rem] tracking-[0.12em] text-muted-foreground uppercase hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring sm:px-3"
+							activeProps={{
+								className: "text-foreground underline underline-offset-8",
+							}}
+						>
+							Team
 						</Link>
 						<Link
 							to="/catalog"
