@@ -64,7 +64,7 @@ A new local operation that reverses a previously committed effect, such as a wal
 1. Keycloak's hosted registration form validates the required username, email and password policy.
 2. Keycloak securely hashes the password with the configured realm algorithm.
 3. Unique username/email rules resolve concurrent registration attempts.
-4. Email verification and TOTP configuration are required actions. Registration creates no gameplay resources.
+4. TOTP configuration is a required action. Registration creates no gameplay resources.
 
 Registration and first-time game initialization are separate operations. This keeps credential creation independent from starter and wallet availability.
 

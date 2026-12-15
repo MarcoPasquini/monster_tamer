@@ -17,7 +17,7 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, Keycloak, PostgreSQL, R
 - **Frontend** (`frontend`): React single-page application served by unprivileged Nginx, using Keycloak-hosted authentication and in-memory tokens.
 - **PostgreSQL**: persistent service-owned `keycloak`, `player_profile`, `monster_catalog`, `collection_team`, `encounter`, `economy_progression`, and `encounter_history` schemas provisioned idempotently on startup via `infra/postgres/postgres-entrypoint.sh` and `infra/postgres/provision-roles.sh`.
 - **RabbitMQ**: durable topic event broker (`monster-tamer.events`) running in user mode with self-signed AMQPS TLS (`5671`).
-- **Mailpit**: private-network SMTP capture for local email verification and password-recovery testing.
+- **Mailpit**: private-network SMTP capture for local password-recovery testing.
 - **Traefik**: the only public entry point, with HTTPS, unchanged paths, rate/body limits, security headers, and internal health-aware routing.
 
 ## Prerequisites
@@ -56,7 +56,7 @@ Run the complete HTTPS/OIDC smoke test:
 ./infra/scripts/smoke-test.sh
 ```
 
-The smoke accounts are verified/provisioned through Keycloak administration; interactive email confirmation, TOTP enrollment and live social providers require separate verification. The smoke test exercises hosted onboarding, username/email login, S256 PKCE token exchange, JWT-authenticated Player Profile, Catalog, Collection, Encounter, Economy, Encounter History, and BFF access, Keycloak `client_credentials` token issuance and per-scope audience isolation across all three confidential service clients, real end-to-end game initialization (`player-profile` -> `collection-team` + `economy-progression`), local projected-username discovery, cross-player `403 OWNERSHIP_VIOLATION` and US-28 friend lifecycle checks, static species asset checks, battle/settlement/history/purchase workflows, refresh scope narrowing and replay rejection, JWKS/discovery checks, and absence of bearer-token or OAuth-query leakage in application/gateway logs.
+The smoke accounts are provisioned through Keycloak administration; interactive TOTP enrollment and live social providers require separate verification. The smoke test exercises hosted onboarding, username/email login, S256 PKCE token exchange, JWT-authenticated Player Profile, Catalog, Collection, Encounter, Economy, Encounter History, and BFF access, Keycloak `client_credentials` token issuance and per-scope audience isolation across all three confidential service clients, real end-to-end game initialization (`player-profile` -> `collection-team` + `economy-progression`), local projected-username discovery, cross-player `403 OWNERSHIP_VIOLATION` and US-28 friend lifecycle checks, static species asset checks, battle/settlement/history/purchase workflows, refresh scope narrowing and replay rejection, JWKS/discovery checks, and absence of bearer-token or OAuth-query leakage in application/gateway logs.
 
 Test upgrading an existing pre-Profile/pre-Collection/pre-Encounter/pre-Economy/pre-History PostgreSQL volume in place (startup role/schema provisioning across all seven roles/schemas, idempotent rerun, and password rotation):
 
@@ -76,7 +76,7 @@ The named `postgres-data` volume is preserved. Do not use `down -v` unless inten
 
 1. The SPA generates fresh OAuth `state`, OIDC `nonce`, and an S256 PKCE verifier.
 2. It redirects to `/realms/monster-tamer/protocol/openid-connect/auth` for the public `monster-tamer-web` client.
-3. Keycloak hosts registration and login. Registration requires unique username and email fields plus a password; login accepts username or email. Email verification and TOTP setup are required actions.
+3. Keycloak hosts registration and login. Registration requires unique username and email fields plus a password; login accepts username or email. TOTP setup is a required action, and no email confirmation is required.
 4. The SPA callback validates `state`, exchanges the single-use code at `/realms/monster-tamer/protocol/openid-connect/token`, and validates the ID-token nonce and subject.
 5. Access, refresh, and ID tokens remain in memory. Refresh is single-flight and rotates tokens. Reload uses `prompt=none` with the Keycloak SSO session; logout uses the realm's RP-Initiated Logout endpoint.
 6. All six domain services and Game BFF share `service-auth` to verify the Keycloak RS256 signature through OIDC/JWKS, validate the public issuer and `monster-tamer-api` audience, enforce `game:read`/`game:write` via `@RequireGameAccess`, and derive player identity (`sub`, `preferred_username`, `scopes`) via `JwtClaims` / `AuthenticatedPlayerResolver`.

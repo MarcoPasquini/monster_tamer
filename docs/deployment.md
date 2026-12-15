@@ -72,7 +72,7 @@ Create `/srv/public-apps/monster-tamer/.env` with the externally visible HTTPS U
 ```dotenv
 KEYCLOAK_PUBLIC_URL=https://monsters.example.com
 KEYCLOAK_WEB_REDIRECT_URI=https://monsters.example.com/auth/callback
-KEYCLOAK_WEB_LOGOUT_REDIRECT_URI=https://monsters.example.com/login
+KEYCLOAK_WEB_LOGOUT_REDIRECT_URI=https://monsters.example.com/
 # Optional override when hosting catalog assets on a separate CDN/bucket (defaults to ${KEYCLOAK_PUBLIC_URL}/api/v1/catalog/assets):
 # CATALOG_ASSETS_BASE_URL=https://cdn.monsters.example.com
 HTTP_PORT=80
@@ -138,6 +138,6 @@ Do not use `docker compose down -v`: the `postgres-data` volume contains Keycloa
 
 Keycloak reads its bootstrap admin, database, service-client and optional provider credentials from `.local/secrets`. `KEYCLOAK_ADMIN_USERNAME` defaults to `admin`; the admin console and master realm are not publicly routed.
 
-Local Compose sends email to the private Mailpit service, which captures messages for development and does not deliver them to real inboxes. Production requires an external transactional email provider with SMTP support. Set `KEYCLOAK_SMTP_HOST`, `KEYCLOAK_SMTP_PORT`, `KEYCLOAK_SMTP_FROM`, TLS options and, when required, `KEYCLOAK_SMTP_AUTH=true`, `KEYCLOAK_SMTP_USERNAME` and `.local/secrets/keycloak-smtp-password`. Until those settings are supplied, email verification and password recovery remain local-only capabilities.
+Local Compose sends email to the private Mailpit service, which captures messages for development and does not deliver them to real inboxes. Production requires an external transactional email provider with SMTP support. Set `KEYCLOAK_SMTP_HOST`, `KEYCLOAK_SMTP_PORT`, `KEYCLOAK_SMTP_FROM`, TLS options and, when required, `KEYCLOAK_SMTP_AUTH=true`, `KEYCLOAK_SMTP_USERNAME` and `.local/secrets/keycloak-smtp-password`. Until those settings are supplied, password recovery remains a local-only capability.
 
 Google/Facebook sign-in is enabled only when `KEYCLOAK_GOOGLE_CLIENT_ID` or `KEYCLOAK_FACEBOOK_CLIENT_ID` and the matching `.local/secrets/google-client-secret` or `facebook-client-secret` are present. Register each provider's exact Keycloak broker callback in the provider console. Keep provider credentials out of Git, frontend configuration and logs.

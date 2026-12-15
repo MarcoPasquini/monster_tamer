@@ -27,7 +27,7 @@ Domain tests run without Quarkus, a database, RabbitMQ or a web server. They use
 
 ### Keycloak
 
-Exercise the real realm's hosted registration with required unique username/email, login with either identifier, password policy, email verification and TOTP enrollment/challenge. Exercise Authorization Code + PKCE, exact redirect/state/nonce handling, single-use codes, standard OAuth errors, JWT/JWKS claims, refresh rotation/replay, SSO reload and RP-Initiated Logout. Verify optional social-provider activation without exposing provider secrets.
+Exercise the real realm's hosted registration with required unique username/email, login with either identifier, password policy and TOTP enrollment/challenge. Confirm registration does not require email verification. Exercise Authorization Code + PKCE, exact redirect/state/nonce handling, single-use codes, standard OAuth errors, JWT/JWKS claims, refresh rotation/replay, SSO reload and RP-Initiated Logout. Verify optional social-provider activation without exposing provider secrets.
 
 ### Player Profile
 
@@ -240,7 +240,7 @@ Verify:
 The essential browser/API journey is:
 
 1. Register through Keycloak with username, email and password.
-2. Verify email, configure TOTP, log in with username or email and receive a JWT through Authorization Code + PKCE.
+2. Configure TOTP, log in with username or email and receive a JWT through Authorization Code + PKCE.
 3. Initialize the game with starter content.
 4. Claim the daily bonus.
 5. Save a valid team.
