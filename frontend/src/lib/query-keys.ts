@@ -8,4 +8,5 @@ export const gameQueryKeys = {
 	currentTeam: ["collection", "team", "current"] as const,
 	wallet: ["economy", "wallet"] as const,
 	dailyBonus: ["economy", "daily-bonus"] as const,
+	potions: ["economy", "potions"] as const,
 };

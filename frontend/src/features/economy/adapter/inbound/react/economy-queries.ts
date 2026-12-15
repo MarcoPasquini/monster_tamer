@@ -16,6 +16,15 @@ export function dailyBonusStatusQueryOptions(
 	});
 }
 
+export function potionOptionsQueryOptions(auth: AuthUseCases) {
+	return queryOptions({
+		queryKey: gameQueryKeys.potions,
+		queryFn: () =>
+			requireAccessToken(auth).then(economyGateway.getPotionOptions),
+		staleTime: 5 * 60 * 1000,
+	});
+}
+
 export function walletQueryOptions(auth: AuthUseCases, enabled = true) {
 	return queryOptions({
 		queryKey: gameQueryKeys.wallet,

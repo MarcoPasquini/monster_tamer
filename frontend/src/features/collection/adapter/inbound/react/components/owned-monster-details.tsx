@@ -4,6 +4,7 @@ import { SectionError } from "@/components/feedback/section-error";
 import { Button } from "@/components/ui/button";
 import { speciesStyle } from "@/features/catalog/adapter/inbound/react/components/species-theme";
 import type { OwnedMonster } from "@/features/collection/domain/model/owned-monster";
+import { HealingPanel } from "@/features/economy/adapter/inbound/react/components/healing-panel";
 
 interface OwnedMonsterDetailsProps {
 	monster?: OwnedMonster;
@@ -72,7 +73,7 @@ export function OwnedMonsterDetails({
 							</Button>
 						</div>
 					) : monster ? (
-						<MonsterRecord monster={monster} />
+						<MonsterRecord key={monster.id} monster={monster} />
 					) : null}
 				</Dialog.Popup>
 			</Dialog.Portal>
@@ -159,6 +160,8 @@ function MonsterRecord({ monster }: { monster: OwnedMonster }) {
 						</div>
 					</dl>
 				</section>
+
+				<HealingPanel monster={monster} />
 
 				<section className="mt-9" aria-labelledby="owned-abilities-title">
 					<h3
