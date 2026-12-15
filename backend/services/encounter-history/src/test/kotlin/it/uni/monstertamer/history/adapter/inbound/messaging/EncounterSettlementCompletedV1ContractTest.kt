@@ -1,8 +1,8 @@
 package it.uni.monstertamer.history.adapter.inbound.messaging
 
 import tools.jackson.databind.ObjectMapper
-import tools.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+import tools.jackson.databind.cfg.DateTimeFeature
+import tools.jackson.databind.json.JsonMapper
 import it.uni.monstertamer.history.TestHistoryFixtures
 import it.uni.monstertamer.history.application.exception.InvalidIntegrationEventException
 import it.uni.monstertamer.history.domain.model.EncounterOutcome
@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class EncounterSettlementCompletedV1ContractTest {
-    private val objectMapper: ObjectMapper = ObjectMapper()
-        .findAndRegisterModules()
-        .registerModule(JavaTimeModule())
-        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+    private val objectMapper: ObjectMapper = JsonMapper.builder()
+        .findAndAddModules()
+        .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+        .build()
 
     private val parser = EncounterSettlementCompletedV1Parser(objectMapper)
 

@@ -175,7 +175,7 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
 
             val body = objectMapper.readTree(exchange.requestBody.readAllBytes())
             val playerId = body.path("playerId").asText()
-            val speciesIds = body.path("speciesIds").map { it.asText() }
+            val speciesIds = body.path("speciesIds").values().map { it.asText() }
             if (speciesIds.any { it == UNKNOWN_SPECIES_ID }) {
                 sendJson(
                     exchange,
@@ -390,7 +390,7 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
         val claims = decodeJwtClaims(auth.removePrefix("Bearer ").trim(), objectMapper) ?: return false
         val audNode = claims.path("aud")
         val audiences = if (audNode.isArray) {
-            audNode.map { it.asText() }.toSet()
+            audNode.values().map { it.asText() }.toSet()
         } else {
             setOf(audNode.asText())
         }

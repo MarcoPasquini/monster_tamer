@@ -185,7 +185,7 @@ class EconomyMessagingTest {
             put("aggregateId", command.encounterId.toString())
             put("correlationId", command.correlationId)
             put("causationId", command.causationId)
-            set<tools.jackson.databind.node.ObjectNode>(
+            set(
                 "payload",
                 objectMapper.readTree(contractMapper.encodeCommand(command)),
             )

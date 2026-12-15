@@ -176,7 +176,7 @@ class PlayerProfileApiTest {
 
         val root = objectMapper.readTree(openApiJson)
         val patchSchema = root.path("components").path("schemas").path("UpdateMyProfileRequest")
-        val propertyNames = patchSchema.path("properties").fieldNames().asSequence().toSet()
+        val propertyNames = patchSchema.path("properties").propertyNames().toSet()
 
         assertEquals(
             setOf("displayName", "avatarId", "timezone", "expectedVersion"),

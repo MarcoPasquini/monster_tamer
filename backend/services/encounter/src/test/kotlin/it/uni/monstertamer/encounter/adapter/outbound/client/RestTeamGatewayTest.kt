@@ -1,6 +1,6 @@
 package it.uni.monstertamer.encounter.adapter.outbound.client
 
-import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.encounter.StubUpstreamServicesResource
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException
@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class RestTeamGatewayTest {
-    private val objectMapper = ObjectMapper().findAndRegisterModules()
+    private val objectMapper = JsonMapper.builder().findAndAddModules().build()
 
     @AfterEach
     fun clearMdc() {

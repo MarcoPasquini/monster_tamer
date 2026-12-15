@@ -1,7 +1,9 @@
 package it.uni.monstertamer.collection.adapter.outbound.persistence.mapper
 
 import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectWriter
 import tools.jackson.databind.SerializationFeature
+import tools.jackson.databind.cfg.DateTimeFeature
 import it.uni.monstertamer.collection.application.port.outbound.OperationPayloadCodec
 import jakarta.enterprise.context.ApplicationScoped
 import java.security.MessageDigest
@@ -10,12 +12,12 @@ import java.security.MessageDigest
 class JacksonOperationPayloadCodec(
     private val objectMapper: ObjectMapper,
 ) : OperationPayloadCodec {
-    private val fingerprintMapper: ObjectMapper = objectMapper.copy()
-        .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
-        .configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false)
+    private val fingerprintWriter: ObjectWriter = objectMapper.writer()
+        .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+        .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
 
     override fun fingerprint(payload: Any): String {
-        val json = fingerprintMapper.writeValueAsBytes(payload)
+        val json = fingerprintWriter.writeValueAsBytes(payload)
         val digest = MessageDigest.getInstance("SHA-256").digest(json)
         return digest.joinToString("") { "%02x".format(it) }
     }

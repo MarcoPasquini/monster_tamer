@@ -1,7 +1,7 @@
 package it.uni.monstertamer.economy.adapter.outbound.client
 
 import tools.jackson.databind.DeserializationFeature
-import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.economy.application.exception.CollectionPurchaseRejectedException
 import it.uni.monstertamer.economy.application.exception.CollectionUnavailableException
@@ -202,9 +202,10 @@ class RestCollectionPurchaseGatewayTest {
 
     @Test
     fun `outbound Collection response DTOs ignore extra fields when fail-on-unknown-properties is enabled`() {
-        val strictMapper = ObjectMapper()
-            .findAndRegisterModules()
+        val strictMapper = JsonMapper.builder()
+            .findAndAddModules()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true)
+            .build()
 
         val prevalidation = strictMapper.readValue(
             """{"eligible":true,"ownedMonsterId":"${UUID.randomUUID()}","currentLevel":5,"currentHp":80,"maxHp":100,"extra":"ignored"}""",

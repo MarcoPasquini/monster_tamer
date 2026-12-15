@@ -1703,7 +1703,7 @@ class CollectionApiTest {
     }
 
     private fun stubCatalogRequests(): List<String> =
-        stubCatalogModeState().path("requests").map { it.asText() }
+        stubCatalogModeState().path("requests").values().map { it.asText() }
 
     private fun stubCatalogTokenRequests(): Int =
         stubCatalogModeState().path("tokenRequests").asInt()
