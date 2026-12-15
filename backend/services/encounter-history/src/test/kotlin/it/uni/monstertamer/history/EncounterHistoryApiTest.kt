@@ -149,7 +149,7 @@ class EncounterHistoryApiTest {
             .body("entries[0].encounterId", equalTo(victoryOld.encounterId.toString()))
             .body("entries[0].rewards.totalCoins", equalTo(120))
             .body("entries[0].consequences.acquisitionOutcome", equalTo("ACQUIRED"))
-            .body("entries[0].consequences.acquiredMonster.speciesCode", equalTo("pyrokit"))
+            .body("entries[0].consequences.acquiredMonster.speciesCode", equalTo("polve"))
 
         // Outcome filter returns only FLIGHT entries
         given()
@@ -174,7 +174,7 @@ class EncounterHistoryApiTest {
             .body("playerId", equalTo(playerA.toString()))
             .body("outcome", equalTo("VICTORY"))
             .body("totalTurns", equalTo(4))
-            .body("opponent.speciesName", equalTo("Pyrokit"))
+            .body("opponent.speciesName", equalTo("Polve"))
             .body("opponent.description", equalTo("An agile ember fox."))
             .body("opponent.abilities", hasSize<Any>(1))
             .body("team", hasSize<Any>(2))
@@ -208,7 +208,7 @@ class EncounterHistoryApiTest {
             .body("rewards.duplicateBonusCoins", equalTo(75))
             .body("rewards.walletTransactionId", equalTo(playerBVictory.rewards.walletTransactionId.toString()))
             .body("consequences.acquisitionOutcome", equalTo("DUPLICATE_BONUS_ELIGIBLE"))
-            .body("consequences.duplicateSpeciesId", equalTo(TestHistoryFixtures.PYROKIT_SPECIES_ID.toString()))
+            .body("consequences.duplicateSpeciesId", equalTo(TestHistoryFixtures.POLVE_SPECIES_ID.toString()))
 
         // Flight detail returns null walletTransactionId and penalized remainingHp == 0
         given()

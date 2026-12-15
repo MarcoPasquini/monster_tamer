@@ -44,11 +44,11 @@ class CollectionApiTest {
     @Inject
     lateinit var ownedMonsterRepository: OwnedMonsterRepository
 
-    private val pyrokitId = "51111111-1111-4111-8111-000000000001"
-    private val aquafinId = "51111111-1111-4111-8111-000000000003"
-    private val sproutlingId = "51111111-1111-4111-8111-000000000005"
-    private val voltclawId = "51111111-1111-4111-8111-000000000007"
-    private val puffpawId = "51111111-1111-4111-8111-000000000012"
+    private val polveId = "51111111-1111-4111-8111-000000000003"
+    private val margostaId = "51111111-1111-4111-8111-000000000013"
+    private val falenaId = "51111111-1111-4111-8111-000000000002"
+    private val fixatoreId = "51111111-1111-4111-8111-000000000011"
+    private val biancaId = "51111111-1111-4111-8111-000000000004"
 
     @BeforeEach
     fun resetEnvironment() {
@@ -83,7 +83,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "too-many-starters")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerA","speciesIds":["$pyrokitId","$aquafinId"]}""")
+            .body("""{"playerId":"$playerA","speciesIds":["$polveId","$margostaId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(400)
@@ -92,7 +92,7 @@ class CollectionApiTest {
             .body("fieldErrors.speciesIds", notNullValue())
 
         // Grant single starter monster idempotently (inbound token has only collection:write; catalog uses OIDC client_credentials)
-        val starterPayload = """{"playerId":"$playerA","speciesIds":["$pyrokitId"]}"""
+        val starterPayload = """{"playerId":"$playerA","speciesIds":["$polveId"]}"""
         val init1 = given()
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-a-1")
@@ -106,9 +106,9 @@ class CollectionApiTest {
             .body("playerId", equalTo(playerA))
             .body("monsters", hasSize<Any>(1))
             .body("monsters[0].level", equalTo(1))
-            .body("monsters[0].currentHp", equalTo(95))
-            .body("monsters[0].maxHp", equalTo(95))
-            .body("monsters[0].imageUrl", equalTo("http://localhost:8081/api/v1/catalog/assets/species/pyrokit.svg"))
+            .body("monsters[0].currentHp", equalTo(90))
+            .body("monsters[0].maxHp", equalTo(90))
+            .body("monsters[0].imageUrl", equalTo("http://localhost:8081/api/v1/catalog/assets/species/polve.png"))
             .extract().response()
 
         val tokenRequestsAfterInit = stubCatalogTokenRequests()
@@ -124,8 +124,8 @@ class CollectionApiTest {
                   "playerId":"$playerA",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"VICTORY",
-                  "teamMonsters":[{"ownedMonsterId":"$monsterA1","remainingHp":95}],
-                  "defeatedOpponent":{"speciesId":"$aquafinId","level":1}
+                  "teamMonsters":[{"ownedMonsterId":"$monsterA1","remainingHp":90}],
+                  "defeatedOpponent":{"speciesId":"$margostaId","level":1}
                 }
                 """.trimIndent(),
             )
@@ -164,7 +164,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-a-1")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerA","speciesIds":["$sproutlingId"]}""")
+            .body("""{"playerId":"$playerA","speciesIds":["$falenaId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(409)
@@ -176,7 +176,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-a-2")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerA","speciesIds":["$sproutlingId"]}""")
+            .body("""{"playerId":"$playerA","speciesIds":["$falenaId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(409)
@@ -188,7 +188,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-b-1")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerB","speciesIds":["$sproutlingId"]}""")
+            .body("""{"playerId":"$playerB","speciesIds":["$falenaId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(201)
@@ -332,7 +332,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "init-flow")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then().statusCode(201).extract().jsonPath().getString("monsters[0].id")
 
@@ -345,8 +345,8 @@ class CollectionApiTest {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"VICTORY",
-                  "teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],
-                  "defeatedOpponent":{"speciesId":"$aquafinId","level":1}
+                  "teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":90}],
+                  "defeatedOpponent":{"speciesId":"$margostaId","level":1}
                 }
                 """.trimIndent(),
             )
@@ -362,8 +362,8 @@ class CollectionApiTest {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"VICTORY",
-                  "teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],
-                  "defeatedOpponent":{"speciesId":"$sproutlingId","level":1}
+                  "teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":90}],
+                  "defeatedOpponent":{"speciesId":"$falenaId","level":1}
                 }
                 """.trimIndent(),
             )
@@ -377,9 +377,9 @@ class CollectionApiTest {
             .`when`().put("/api/v1/teams/current")
             .then().statusCode(200)
 
-        // 1. Victory against new species (voltclaw lvl 5) -> captures at 25% maxHp, persists battle HP
-        val voltclawLvl5 = MonsterStatScalingPolicy.scale(BaseStats(88, 25, 30), 5)
-        val expectedCaptureHp = (voltclawLvl5.maxHp * 25) / 100
+        // 1. Victory against new species (fixatore lvl 5) -> captures at 25% maxHp, persists battle HP
+        val fixatoreLvl5 = MonsterStatScalingPolicy.scale(BaseStats(95, 25, 27), 5)
+        val expectedCaptureHp = (fixatoreLvl5.maxHp * 25) / 100
         val encounter1 = UUID.randomUUID().toString()
 
         val win1 = given()
@@ -397,7 +397,7 @@ class CollectionApiTest {
                     {"ownedMonsterId":"$m2","remainingHp":20},
                     {"ownedMonsterId":"$m3","remainingHp":25}
                   ],
-                  "defeatedOpponent":{"speciesId":"$voltclawId","level":5}
+                  "defeatedOpponent":{"speciesId":"$fixatoreId","level":5}
                 }
                 """.trimIndent(),
             )
@@ -406,9 +406,9 @@ class CollectionApiTest {
             .statusCode(200)
             .body("acquisitionOutcome", equalTo("ACQUIRED"))
             .body("acquiredMonster.level", equalTo(5))
-            .body("acquiredMonster.maxHp", equalTo(voltclawLvl5.maxHp))
-            .body("acquiredMonster.attack", equalTo(voltclawLvl5.attack))
-            .body("acquiredMonster.speed", equalTo(voltclawLvl5.speed))
+            .body("acquiredMonster.maxHp", equalTo(fixatoreLvl5.maxHp))
+            .body("acquiredMonster.attack", equalTo(fixatoreLvl5.attack))
+            .body("acquiredMonster.speed", equalTo(fixatoreLvl5.speed))
             .body("acquiredMonster.currentHp", equalTo(expectedCaptureHp))
             .extract().response()
         val m4 = win1.jsonPath().getString("acquiredMonster.id")
@@ -450,7 +450,7 @@ class CollectionApiTest {
             .contentType(ContentType.JSON)
             .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":100}""")
             .`when`().post("/internal/v1/collection/purchases/heal")
-            .then().statusCode(200).body("healedAmount", equalTo(25)).body("monster.currentHp", equalTo(95))
+            .then().statusCode(200).body("healedAmount", equalTo(20)).body("monster.currentHp", equalTo(90))
 
         given()
             .header("Authorization", "Bearer $economyToken")
@@ -461,7 +461,7 @@ class CollectionApiTest {
             .then().statusCode(422).body("code", equalTo("MONSTER_ALREADY_FULL_HP"))
 
         // 3. Level upgrade on m1 (1 -> 2), verify scaled stats and proportional HP match MonsterStatScalingPolicy
-        val pyrokitLvl2 = MonsterStatScalingPolicy.scale(BaseStats(95, 26, 24), 2)
+        val polveLvl2 = MonsterStatScalingPolicy.scale(BaseStats(90, 20, 29), 2)
         given()
             .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "upg-op-1")
@@ -472,10 +472,10 @@ class CollectionApiTest {
             .statusCode(200)
             .body("previousLevel", equalTo(1))
             .body("monster.level", equalTo(2))
-            .body("monster.maxHp", equalTo(pyrokitLvl2.maxHp))
-            .body("monster.currentHp", equalTo(pyrokitLvl2.maxHp))
-            .body("monster.attack", equalTo(pyrokitLvl2.attack))
-            .body("monster.speed", equalTo(pyrokitLvl2.speed))
+            .body("monster.maxHp", equalTo(polveLvl2.maxHp))
+            .body("monster.currentHp", equalTo(polveLvl2.maxHp))
+            .body("monster.attack", equalTo(polveLvl2.attack))
+            .body("monster.speed", equalTo(polveLvl2.speed))
 
         // 4. Defeat with 4 monsters where m1 & m2 hit 0 HP -> m1 deleted (4->3), m2 knocked down (<=3)!
         val encounter2 = UUID.randomUUID().toString()
@@ -595,7 +595,7 @@ class CollectionApiTest {
                   "encounterId":"$pendingEncounterId",
                   "outcome":"VICTORY",
                   "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":75},{"ownedMonsterId":"$m3","remainingHp":15}],
-                  "defeatedOpponent":{"speciesId":"51111111-1111-4111-8111-000000000005","level":2}
+                  "defeatedOpponent":{"speciesId":"51111111-1111-4111-8111-000000000002","level":2}
                 }
                 """.trimIndent(),
             )
@@ -648,7 +648,7 @@ class CollectionApiTest {
             .body("monster.status", equalTo("AVAILABLE"))
             .body("monster.currentHp", equalTo(80))
 
-        // 5. Victory vs existing owned species (voltclaw) at >= level -> duplicate bonus eligible
+        // 5. Victory vs existing owned species (fixatore) at >= level -> duplicate bonus eligible
         val encounter3 = UUID.randomUUID().toString()
         given()
             .header("Authorization", "Bearer $economyToken")
@@ -660,7 +660,7 @@ class CollectionApiTest {
                   "encounterId":"$encounter3",
                   "outcome":"VICTORY",
                   "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80}],
-                  "defeatedOpponent":{"speciesId":"$voltclawId","level":4}
+                  "defeatedOpponent":{"speciesId":"$fixatoreId","level":4}
                 }
                 """.trimIndent(),
             )
@@ -668,10 +668,10 @@ class CollectionApiTest {
             .then()
             .statusCode(200)
             .body("acquisitionOutcome", equalTo("DUPLICATE_BONUS_ELIGIBLE"))
-            .body("duplicateSpeciesId", equalTo(voltclawId))
+            .body("duplicateSpeciesId", equalTo(fixatoreId))
 
-        // 6. Victory vs existing owned species (aquafin) at higher level -> scales HP proportionally (80/105 -> 155/203)
-        val aquafinLvl6 = MonsterStatScalingPolicy.scale(BaseStats(105, 22, 23), 6)
+        // 6. Victory vs existing owned species (margosta) at higher level -> scales HP proportionally (80/120 -> 153/230)
+        val margostaLvl6 = MonsterStatScalingPolicy.scale(BaseStats(120, 30, 15), 6)
         val encounter4 = UUID.randomUUID().toString()
         given()
             .header("Authorization", "Bearer $economyToken")
@@ -683,7 +683,7 @@ class CollectionApiTest {
                   "encounterId":"$encounter4",
                   "outcome":"VICTORY",
                   "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80}],
-                  "defeatedOpponent":{"speciesId":"$aquafinId","level":6}
+                  "defeatedOpponent":{"speciesId":"$margostaId","level":6}
                 }
                 """.trimIndent(),
             )
@@ -693,8 +693,8 @@ class CollectionApiTest {
             .body("acquisitionOutcome", equalTo("UPGRADED"))
             .body("upgradedMonster.level", equalTo(6))
             .body("upgradedMonster.previousLevel", equalTo(1))
-            .body("upgradedMonster.maxHp", equalTo(aquafinLvl6.maxHp))
-            .body("upgradedMonster.currentHp", equalTo(155))
+            .body("upgradedMonster.maxHp", equalTo(margostaLvl6.maxHp))
+            .body("upgradedMonster.currentHp", equalTo(153))
 
         // Idempotent replay of the UPGRADED consequences request preserves upgradedMonster.previousLevel
         given()
@@ -707,7 +707,7 @@ class CollectionApiTest {
                   "encounterId":"$encounter4",
                   "outcome":"VICTORY",
                   "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80}],
-                  "defeatedOpponent":{"speciesId":"$aquafinId","level":6}
+                  "defeatedOpponent":{"speciesId":"$margostaId","level":6}
                 }
                 """.trimIndent(),
             )
@@ -722,9 +722,9 @@ class CollectionApiTest {
         given()
             .header("Authorization", "Bearer $userToken")
             .`when`().get("/api/v1/roster/monsters/$m4")
-            .then().statusCode(200).body("speciesCode", equalTo("voltclaw"))
+            .then().statusCode(200).body("speciesCode", equalTo("fixatore"))
 
-        // 7. Capture 4th monster (puffpaw), then flight penalty with > 3 monsters permanently removes it (4 -> 3)
+        // 7. Capture 4th monster (bianca), then flight penalty with > 3 monsters permanently removes it (4 -> 3)
         val m5 = given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
@@ -735,7 +735,7 @@ class CollectionApiTest {
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"VICTORY",
                   "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":100}],
-                  "defeatedOpponent":{"speciesId":"$puffpawId","level":1}
+                  "defeatedOpponent":{"speciesId":"$biancaId","level":1}
                 }
                 """.trimIndent(),
             )
@@ -866,7 +866,7 @@ class CollectionApiTest {
         val internalRoutes = listOf(
             InternalRouteSpec(
                 path = "/internal/v1/collection/starters",
-                body = """{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""",
+                body = """{"playerId":"$playerId","speciesIds":["$polveId"]}""",
                 allowedClient = "player-profile",
                 requiredScope = "collection:write",
                 wrongScope = "collection:read",
@@ -990,11 +990,11 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileWriteToken")
             .header("Idempotency-Key", "retry-ok")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$puffpawId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$biancaId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(201)
-            .body("monsters[0].speciesCode", equalTo("puffpaw"))
+            .body("monsters[0].speciesCode", equalTo("bianca"))
 
         // Persistent catalog outage -> 503 CATALOG_UNAVAILABLE without partial commit
         val playerOutage = UUID.randomUUID().toString()
@@ -1003,7 +1003,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileWriteToken")
             .header("Idempotency-Key", "outage-init")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerOutage","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerOutage","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(503)
@@ -1022,7 +1022,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileWriteToken")
             .header("Idempotency-Key", "malformed-cat-init")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"${UUID.randomUUID()}","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"${UUID.randomUUID()}","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(503)
@@ -1043,12 +1043,12 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "prop-init-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then().statusCode(201).extract().response()
-        val pyroId = starterResp.jsonPath().getString("monsters[0].id")
+        val polveOwnedId = starterResp.jsonPath().getString("monsters[0].id")
 
-        // Leave pyroId at 1 HP and capture lvl-1 aquafin (25% of 105 = 26 HP)
+        // Leave polveOwnedId at 1 HP and capture lvl-1 margosta (25% of 120 = 30 HP)
         val captureResp = given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
@@ -1058,8 +1058,8 @@ class CollectionApiTest {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"VICTORY",
-                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":1}],
-                  "defeatedOpponent":{"speciesId":"$aquafinId","level":1}
+                  "teamMonsters":[{"ownedMonsterId":"$polveOwnedId","remainingHp":1}],
+                  "defeatedOpponent":{"speciesId":"$margostaId","level":1}
                 }
                 """.trimIndent(),
             )
@@ -1067,36 +1067,37 @@ class CollectionApiTest {
             .then()
             .statusCode(200)
             .body("acquisitionOutcome", equalTo("ACQUIRED"))
-            .body("acquiredMonster.currentHp", equalTo(26))
+            .body("acquiredMonster.currentHp", equalTo(30))
             .extract().response()
-        val aquaId = captureResp.jsonPath().getString("acquiredMonster.id")
+        val margostaOwnedId = captureResp.jsonPath().getString("acquiredMonster.id")
 
         // Upgrade 1 HP starter -> must keep at least 1 HP (never 0 HP)
         given()
             .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "prop-upg-1hp-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","expectedCurrentLevel":1}""")
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$polveOwnedId","expectedCurrentLevel":1}""")
             .`when`().post("/internal/v1/collection/purchases/upgrade")
             .then()
             .statusCode(200)
             .body("monster.level", equalTo(2))
             .body("monster.currentHp", equalTo(1))
 
-        // Upgrade injured aquafin (26/105 lvl 1 -> 31/124 lvl 2)
+        // Upgrade injured margosta (30/120 lvl 1 -> 36/142 lvl 2)
+        val margostaLvl2 = MonsterStatScalingPolicy.scale(BaseStats(120, 30, 15), 2)
         given()
             .header("Authorization", "Bearer $economyToken")
-            .header("Idempotency-Key", "prop-upg-aqua-$playerId")
+            .header("Idempotency-Key", "prop-upg-margosta-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","ownedMonsterId":"$aquaId","expectedCurrentLevel":1}""")
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$margostaOwnedId","expectedCurrentLevel":1}""")
             .`when`().post("/internal/v1/collection/purchases/upgrade")
             .then()
             .statusCode(200)
             .body("monster.level", equalTo(2))
-            .body("monster.maxHp", equalTo(124))
-            .body("monster.currentHp", equalTo(31))
+            .body("monster.maxHp", equalTo(margostaLvl2.maxHp))
+            .body("monster.currentHp", equalTo(36))
 
-        // Knock down pyroId (total monsters = 2 <= 3 -> KNOCKED_DOWN, 0 HP)
+        // Knock down polveOwnedId (total monsters = 2 <= 3 -> KNOCKED_DOWN, 0 HP)
         given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
@@ -1106,20 +1107,20 @@ class CollectionApiTest {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"DEFEAT",
-                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":0}]
+                  "teamMonsters":[{"ownedMonsterId":"$polveOwnedId","remainingHp":0}]
                 }
                 """.trimIndent(),
             )
             .`when`().post("/internal/v1/collection/encounters/consequences")
             .then()
             .statusCode(200)
-            .body("knockedDownMonsters.id", hasItem(pyroId))
+            .body("knockedDownMonsters.id", hasItem(polveOwnedId))
 
         // Prevalidate & upgrade purchase reject KNOCKED_DOWN with 422
         given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","operationType":"LEVEL_UPGRADE"}""")
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$polveOwnedId","operationType":"LEVEL_UPGRADE"}""")
             .`when`().post("/internal/v1/collection/purchases/prevalidate")
             .then()
             .statusCode(422)
@@ -1130,14 +1131,14 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "prop-upg-kd-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId"}""")
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$polveOwnedId"}""")
             .`when`().post("/internal/v1/collection/purchases/upgrade")
             .then()
             .statusCode(422)
             .contentType("application/problem+json")
             .body("code", equalTo("MONSTER_KNOCKED_DOWN"))
 
-        // Duplicate species victory vs higher-level pyrokit raises knocked-down monster level while preserving 0 HP / KNOCKED_DOWN until healed
+        // Duplicate species victory vs higher-level polve raises knocked-down monster level while preserving 0 HP / KNOCKED_DOWN until healed
         given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
@@ -1147,8 +1148,8 @@ class CollectionApiTest {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"VICTORY",
-                  "teamMonsters":[{"ownedMonsterId":"$aquaId","remainingHp":25}],
-                  "defeatedOpponent":{"speciesId":"$pyrokitId","level":5}
+                  "teamMonsters":[{"ownedMonsterId":"$margostaOwnedId","remainingHp":25}],
+                  "defeatedOpponent":{"speciesId":"$polveId","level":5}
                 }
                 """.trimIndent(),
             )
@@ -1156,7 +1157,7 @@ class CollectionApiTest {
             .then()
             .statusCode(200)
             .body("acquisitionOutcome", equalTo("UPGRADED"))
-            .body("upgradedMonster.id", equalTo(pyroId))
+            .body("upgradedMonster.id", equalTo(polveOwnedId))
             .body("upgradedMonster.level", equalTo(5))
             .body("upgradedMonster.previousLevel", equalTo(2))
             .body("upgradedMonster.status", equalTo("KNOCKED_DOWN"))
@@ -1174,21 +1175,21 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "ko-order-init-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then().statusCode(201).extract().jsonPath().getString("monsters[0].id")
 
         val m2 = given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],"defeatedOpponent":{"speciesId":"$aquafinId","level":1}}""")
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":90}],"defeatedOpponent":{"speciesId":"$margostaId","level":1}}""")
             .`when`().post("/internal/v1/collection/encounters/consequences")
             .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
 
         val m3 = given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],"defeatedOpponent":{"speciesId":"$sproutlingId","level":1}}""")
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":90}],"defeatedOpponent":{"speciesId":"$falenaId","level":1}}""")
             .`when`().post("/internal/v1/collection/encounters/consequences")
             .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
 
@@ -1196,7 +1197,7 @@ class CollectionApiTest {
         given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],"defeatedOpponent":{"speciesId":"$voltclawId","level":1}}""")
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":90}],"defeatedOpponent":{"speciesId":"$fixatoreId","level":1}}""")
             .`when`().post("/internal/v1/collection/encounters/consequences")
             .then().statusCode(200)
 
@@ -1249,7 +1250,7 @@ class CollectionApiTest {
         val m4 = given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":50}],"defeatedOpponent":{"speciesId":"$puffpawId","level":1}}""")
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":50}],"defeatedOpponent":{"speciesId":"$biancaId","level":1}}""")
             .`when`().post("/internal/v1/collection/encounters/consequences")
             .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
 
@@ -1277,7 +1278,7 @@ class CollectionApiTest {
         // Invalid knockedOutOrder payloads return 400 VALIDATION_FAILED
         val invalidKoPayloads = listOf(
             """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["$m1","$m1"]}""",
-            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":40}],"knockedOutOrder":["$m1"],"defeatedOpponent":{"speciesId":"$puffpawId","level":1}}""",
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":40}],"knockedOutOrder":["$m1"],"defeatedOpponent":{"speciesId":"$biancaId","level":1}}""",
             """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["${UUID.randomUUID()}"]}""",
             """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"FLIGHT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["$m1"],"flightPenaltyMonsterId":"$m1"}""",
         )
@@ -1338,12 +1339,12 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "overflow-init-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then().statusCode(201).extract().response()
-        val pyroId = starterResp.jsonPath().getString("monsters[0].id")
+        val polveOwnedId = starterResp.jsonPath().getString("monsters[0].id")
 
-        // Reduce pyroId to 40/95 HP
+        // Reduce polveOwnedId to 40/90 HP
         given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
@@ -1353,25 +1354,25 @@ class CollectionApiTest {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"DEFEAT",
-                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":40}]
+                  "teamMonsters":[{"ownedMonsterId":"$polveOwnedId","remainingHp":40}]
                 }
                 """.trimIndent(),
             )
             .`when`().post("/internal/v1/collection/encounters/consequences")
             .then().statusCode(200)
 
-        // Heal with Int.MAX_VALUE must cap cleanly at 95 (healedAmount = 55) without signed integer overflow
+        // Heal with Int.MAX_VALUE must cap cleanly at 90 (healedAmount = 50) without signed integer overflow
         given()
             .header("Authorization", "Bearer $economyToken")
             .header("Idempotency-Key", "heal-max-int-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":${Int.MAX_VALUE}}""")
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$polveOwnedId","healAmount":${Int.MAX_VALUE}}""")
             .`when`().post("/internal/v1/collection/purchases/heal")
             .then()
             .statusCode(200)
-            .body("healedAmount", equalTo(55))
-            .body("monster.currentHp", equalTo(95))
-            .body("monster.maxHp", equalTo(95))
+            .body("healedAmount", equalTo(50))
+            .body("monster.currentHp", equalTo(90))
+            .body("monster.maxHp", equalTo(90))
 
         // Concurrent distinct encounters E1 and E2 reusing the same Idempotency-Key -> one 200, one 409 IDEMPOTENCY_KEY_REUSED
         val executor = Executors.newFixedThreadPool(2)
@@ -1381,8 +1382,8 @@ class CollectionApiTest {
                 val e1 = UUID.randomUUID().toString()
                 val e2 = UUID.randomUUID().toString()
                 val bodies = listOf(
-                    e1 to """{"playerId":"$playerId","encounterId":"$e1","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":${85 - round}}]}""",
-                    e2 to """{"playerId":"$playerId","encounterId":"$e2","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":${75 - round}}]}""",
+                    e1 to """{"playerId":"$playerId","encounterId":"$e1","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$polveOwnedId","remainingHp":${85 - round}}]}""",
+                    e2 to """{"playerId":"$playerId","encounterId":"$e2","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$polveOwnedId","remainingHp":${75 - round}}]}""",
                 )
                 val barrier = CyclicBarrier(2)
                 val futures = bodies.map { (encId, body) ->
@@ -1527,12 +1528,12 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "slow-init-$playerId")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then().statusCode(201).extract().response()
-        val pyroId = starterResp.jsonPath().getString("monsters[0].id")
+        val polveOwnedId = starterResp.jsonPath().getString("monsters[0].id")
 
-        // Reduce pyroId to 50/95 HP
+        // Reduce polveOwnedId to 50/90 HP
         given()
             .header("Authorization", "Bearer $economyToken")
             .contentType(ContentType.JSON)
@@ -1542,7 +1543,7 @@ class CollectionApiTest {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"DEFEAT",
-                  "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":50}]
+                  "teamMonsters":[{"ownedMonsterId":"$polveOwnedId","remainingHp":50}]
                 }
                 """.trimIndent(),
             )
@@ -1565,8 +1566,8 @@ class CollectionApiTest {
                               "playerId":"$playerId",
                               "encounterId":"${UUID.randomUUID()}",
                               "outcome":"VICTORY",
-                              "teamMonsters":[{"ownedMonsterId":"$pyroId","remainingHp":45}],
-                              "defeatedOpponent":{"speciesId":"$voltclawId","level":3}
+                              "teamMonsters":[{"ownedMonsterId":"$polveOwnedId","remainingHp":45}],
+                              "defeatedOpponent":{"speciesId":"$fixatoreId","level":3}
                             }
                             """.trimIndent(),
                         )
@@ -1581,7 +1582,7 @@ class CollectionApiTest {
                 .header("Authorization", "Bearer $economyToken")
                 .header("Idempotency-Key", "slow-same-player-heal-$playerId")
                 .contentType(ContentType.JSON)
-                .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":20}""")
+                .body("""{"playerId":"$playerId","ownedMonsterId":"$polveOwnedId","healAmount":20}""")
                 .`when`().post("/internal/v1/collection/purchases/heal")
                 .then()
                 .statusCode(200)
@@ -1595,7 +1596,7 @@ class CollectionApiTest {
 
             // 2. Pool non-exhaustion: stall 12 concurrent starter grants (> Agroal max-size=10) inside Catalog
             //    and confirm another DB mutation still completes immediately without pool starvation.
-            setStubCatalogMode("HOLD_PATH:/internal/v1/catalog/species/$voltclawId")
+            setStubCatalogMode("HOLD_PATH:/internal/v1/catalog/species/$fixatoreId")
             val starterFutures = (1..12).map { idx ->
                 val newPlayer = UUID.randomUUID().toString()
                 executor.submit(
@@ -1604,7 +1605,7 @@ class CollectionApiTest {
                             .header("Authorization", "Bearer $profileToken")
                             .header("Idempotency-Key", "pool-init-$idx-$newPlayer")
                             .contentType(ContentType.JSON)
-                            .body("""{"playerId":"$newPlayer","speciesIds":["$voltclawId"]}""")
+                            .body("""{"playerId":"$newPlayer","speciesIds":["$fixatoreId"]}""")
                             .`when`().post("/internal/v1/collection/starters")
                             .then().extract().response()
                     },
@@ -1616,7 +1617,7 @@ class CollectionApiTest {
                 .header("Authorization", "Bearer $economyToken")
                 .header("Idempotency-Key", "pool-free-heal-$playerId")
                 .contentType(ContentType.JSON)
-                .body("""{"playerId":"$playerId","ownedMonsterId":"$pyroId","healAmount":15}""")
+                .body("""{"playerId":"$playerId","ownedMonsterId":"$polveOwnedId","healAmount":15}""")
                 .`when`().post("/internal/v1/collection/purchases/heal")
                 .then()
                 .statusCode(200)
@@ -1671,7 +1672,7 @@ class CollectionApiTest {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "unknown-field-starter")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"],"level":99}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"],"level":99}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(400)

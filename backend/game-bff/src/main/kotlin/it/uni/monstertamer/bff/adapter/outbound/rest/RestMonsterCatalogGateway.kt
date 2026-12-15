@@ -33,7 +33,6 @@ class RestMonsterCatalogGateway(
                         type = species.type,
                         description = species.description,
                         imageUrl = species.imageUrl,
-                        asciiArtUrl = species.asciiArtUrl,
                         baseStats = SpeciesStatsResult(
                             hp = species.baseStats.hp,
                             attack = species.baseStats.attack,

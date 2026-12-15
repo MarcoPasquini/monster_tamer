@@ -30,43 +30,24 @@ class CatalogApiTest {
             .then()
             .statusCode(200)
             .header("X-Correlation-ID", "catalog-species-list")
-            .body("species", hasSize<Any>(12))
-            .body("species.code", hasItems("pyrokit", "aquafin", "sproutling", "voltclaw", "terragolem", "frostlynx", "puffpaw"))
+            .body("species", hasSize<Any>(29))
+            .body("species.code", hasItems("rospo", "falena", "polve", "chemini", "pallino", "claudio-amodello", "picacciu"))
             .extract().response()
 
         val imageUrls = allResponse.jsonPath().getList<String>("species.imageUrl")
         imageUrls.forEach { imageUrl ->
             assertTrue(
                 IMAGE_URL_PATTERN.matches(imageUrl),
-                "Expected full species asset link, got $imageUrl",
+                "Expected full species PNG asset link, got $imageUrl",
             )
-            given()
+            val bytes = given()
                 .`when`().get(imageUrl)
                 .then()
                 .statusCode(200)
-                .contentType(containsString("image/svg+xml"))
+                .contentType(containsString("image/png"))
                 .header("Cache-Control", containsString("immutable"))
-                .body(containsString("<svg"))
-        }
-
-        val asciiArtUrls = allResponse.jsonPath().getList<String>("species.asciiArtUrl")
-        asciiArtUrls.forEach { asciiArtUrl ->
-            assertTrue(
-                ASCII_ART_URL_PATTERN.matches(asciiArtUrl),
-                "Expected full versioned ASCII art link, got $asciiArtUrl",
-            )
-            given()
-                .`when`().get(asciiArtUrl)
-                .then()
-                .statusCode(200)
-                .contentType(containsString("application/json"))
-                .header("Cache-Control", containsString("immutable"))
-                .body("schemaVersion", equalTo(1))
-                .body("views.front.size()", equalTo(7))
-                .body("views.back.size()", equalTo(7))
-                .body("animations.idle.frames", hasSize<Any>(2))
-                .body("animations.idle.frames[0].front", hasSize<Any>(7))
-                .body("animations.idle.frames[0].back", hasSize<Any>(7))
+                .extract().asByteArray()
+            assertPngSignature(bytes, imageUrl)
         }
 
         given()
@@ -75,19 +56,19 @@ class CatalogApiTest {
             .`when`().get("/api/v1/catalog/species")
             .then()
             .statusCode(200)
-            .body("species", hasSize<Any>(2))
-            .body("species.code", hasItems("pyrokit", "ignisaur"))
+            .body("species", hasSize<Any>(5))
+            .body("species.code", hasItems("polve", "gaviscon", "dossier", "ucunflitt", "odisseo"))
 
         given()
             .header("Authorization", "Bearer $token")
-            .queryParam("name", "pyro")
+            .queryParam("name", "rosp")
             .`when`().get("/api/v1/catalog/species")
             .then()
             .statusCode(200)
             .body("species", hasSize<Any>(1))
-            .body("species[0].code", equalTo("pyrokit"))
-            .body("species[0].baseStats.hp", equalTo(95))
-            .body("species[0].abilities", hasSize<Any>(4))
+            .body("species[0].code", equalTo("rospo"))
+            .body("species[0].baseStats.hp", equalTo(90))
+            .body("species[0].abilities", hasSize<Any>(3))
 
         given()
             .header("Authorization", "Bearer $token")
@@ -102,30 +83,21 @@ class CatalogApiTest {
             .`when`().get("/api/v1/catalog/species/51111111-1111-4111-8111-000000000001")
             .then()
             .statusCode(200)
-            .body("code", equalTo("pyrokit"))
-            .body("type", equalTo("FIRE"))
-            .body("imageUrl", endsWith("/api/v1/catalog/assets/species/pyrokit.svg"))
-            .body("asciiArtUrl", endsWith("/api/v1/catalog/assets/species/pyrokit.ascii.v1.json"))
+            .body("code", equalTo("rospo"))
+            .body("type", equalTo("EARTH"))
+            .body("imageUrl", endsWith("/api/v1/catalog/assets/species/rospo.png"))
     }
 
     @Test
     fun `public species assets endpoint serves immutable sprites and rejects invalid or unknown files`() {
-        given()
-            .`when`().get("/api/v1/catalog/assets/species/pyrokit.svg")
+        val bytes = given()
+            .`when`().get("/api/v1/catalog/assets/species/rospo.png")
             .then()
             .statusCode(200)
-            .contentType(containsString("image/svg+xml"))
+            .contentType(containsString("image/png"))
             .header("Cache-Control", equalTo("public, max-age=31536000, immutable"))
-            .body(containsString("<svg"))
-
-        given()
-            .`when`().get("/api/v1/catalog/assets/species/pyrokit.ascii.v1.json")
-            .then()
-            .statusCode(200)
-            .contentType(containsString("application/json"))
-            .header("Cache-Control", equalTo("public, max-age=31536000, immutable"))
-            .body("schemaVersion", equalTo(1))
-            .body("animations.idle.frames", hasSize<Any>(2))
+            .extract().asByteArray()
+        assertPngSignature(bytes, "/api/v1/catalog/assets/species/rospo.png")
 
         given()
             .`when`().get("/api/v1/catalog/assets/species/INVALID_NAME.txt")
@@ -135,15 +107,15 @@ class CatalogApiTest {
             .body("code", equalTo("VALIDATION_FAILED"))
 
         given()
-            .`when`().get("/api/v1/catalog/assets/species/unknown-monster.svg")
+            .`when`().get("/api/v1/catalog/assets/species/unknown-monster.png")
             .then()
             .statusCode(404)
             .contentType("application/problem+json")
             .body("code", equalTo("RESOURCE_NOT_FOUND"))
 
         assertEquals(
-            "https://cdn.monsters.example.com/species/pyrokit.svg",
-            CatalogRestMapper.resolveAssetUrl("https://cdn.monsters.example.com/", "species/pyrokit.svg"),
+            "https://cdn.monsters.example.com/species/rospo.png",
+            CatalogRestMapper.resolveAssetUrl("https://cdn.monsters.example.com/", "species/rospo.png"),
         )
     }
 
@@ -188,7 +160,7 @@ class CatalogApiTest {
             .`when`().get("/api/v1/catalog/abilities")
             .then()
             .statusCode(200)
-            .body("abilities", hasSize<Any>(21))
+            .body("abilities", hasSize<Any>(65))
 
         given()
             .header("Authorization", "Bearer $token")
@@ -196,15 +168,15 @@ class CatalogApiTest {
             .`when`().get("/api/v1/catalog/abilities")
             .then()
             .statusCode(200)
-            .body("abilities", hasSize<Any>(3))
-            .body("abilities.code", hasItems("spark-fang", "volt-arc", "thunder-crash"))
+            .body("abilities", hasSize<Any>(9))
+            .body("abilities.code", hasItems("scarica", "hydrogen", "neon-xhigh", "tsmc", "nvidia"))
 
         given()
             .header("Authorization", "Bearer $token")
             .`when`().get("/api/v1/catalog/abilities/a1111111-1111-4111-8111-000000000001")
             .then()
             .statusCode(200)
-            .body("code", equalTo("ember-claw"))
+            .body("code", equalTo("tornado-di-fuoco"))
             .body("type", equalTo("FIRE"))
 
         given()
@@ -378,15 +350,15 @@ class CatalogApiTest {
             .`when`().get("/internal/v1/catalog/species")
             .then()
             .statusCode(200)
-            .body("species", hasSize<Any>(12))
+            .body("species", hasSize<Any>(29))
 
         given()
             .header("Authorization", "Bearer $validServiceToken")
             .`when`().get("/internal/v1/catalog/species/51111111-1111-4111-8111-000000000001")
             .then()
             .statusCode(200)
-            .body("code", equalTo("pyrokit"))
-            .body("imageUrl", endsWith("/api/v1/catalog/assets/species/pyrokit.svg"))
+            .body("code", equalTo("rospo"))
+            .body("imageUrl", endsWith("/api/v1/catalog/assets/species/rospo.png"))
     }
 
     @Test
@@ -425,10 +397,18 @@ class CatalogApiTest {
         expiresAt = expiresAt,
     )
 
-    companion object {
-        private val IMAGE_URL_PATTERN = Regex("^https?://[^/]+/api/v1/catalog/assets/species/[a-z0-9-]+\\.svg$")
-        private val ASCII_ART_URL_PATTERN = Regex(
-            "^https?://[^/]+/api/v1/catalog/assets/species/[a-z0-9-]+\\.ascii\\.v[0-9]+\\.json$",
+    private fun assertPngSignature(bytes: ByteArray, source: String) {
+        assertTrue(
+            bytes.size >= 8 &&
+                bytes[0] == 0x89.toByte() &&
+                bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() &&
+                bytes[3] == 0x47.toByte(),
+            "Expected valid PNG header for $source",
         )
+    }
+
+    companion object {
+        private val IMAGE_URL_PATTERN = Regex("^https?://[^/]+/api/v1/catalog/assets/species/[a-z0-9-]+\\.png$")
     }
 }

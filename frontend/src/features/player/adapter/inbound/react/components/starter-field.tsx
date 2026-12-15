@@ -62,8 +62,7 @@ export function StarterField({
 								<SpeciesArtwork
 									species={candidate}
 									decorative
-									className="text-[0.55rem] leading-[1.05] text-foreground"
-									fallbackClassName="size-full object-contain"
+									className="size-full object-contain"
 								/>
 							</span>
 							<span className="relative block text-xl font-medium tracking-[-0.05em] uppercase">

@@ -23,49 +23,47 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class CatalogUseCasesTest {
-    private val emberClaw = Ability(
+    private val tornadoDiFuoco = Ability(
         id = UUID.fromString("a1111111-1111-4111-8111-000000000001"),
-        code = "ember-claw",
-        name = "Ember Claw",
+        code = "tornado-di-fuoco",
+        name = "Tornado di fuoco",
         type = ElementType.FIRE,
-        power = 45,
+        power = 20,
         accuracy = 100,
-        description = "Blazing claws.",
+        description = "Scaglia un vortice rovente contro il bersaglio.",
     )
-    private val aquaJet = Ability(
-        id = UUID.fromString("a1111111-1111-4111-8111-000000000004"),
-        code = "aqua-jet",
-        name = "Aqua Jet",
+    private val spiscccc = Ability(
+        id = UUID.fromString("a1111111-1111-4111-8111-000000000002"),
+        code = "spiscccc",
+        name = "Spiscccc",
         type = ElementType.WATER,
-        power = 45,
+        power = 20,
         accuracy = 100,
-        description = "Pressurized water strike.",
+        description = "Spruzzo d'acqua ad alta pressione.",
     )
-    private val pyrokit = MonsterSpecies(
-        id = UUID.fromString("51111111-1111-4111-8111-000000000001"),
-        code = "pyrokit",
-        name = "Pyrokit",
-        type = ElementType.FIRE,
-        description = "Ember fox.",
-        imageKey = "species/pyrokit.svg",
-        asciiArtKey = "species/pyrokit.ascii.v1.json",
-        baseStats = SpeciesStats(hp = 95, attack = 26, speed = 24),
-        abilities = listOf(emberClaw),
-    )
-    private val aquafin = MonsterSpecies(
+    private val polve = MonsterSpecies(
         id = UUID.fromString("51111111-1111-4111-8111-000000000003"),
-        code = "aquafin",
-        name = "Aquafin",
+        code = "polve",
+        name = "Polve",
+        type = ElementType.FIRE,
+        description = "Volpe fulminea.",
+        imageKey = "species/polve.png",
+        baseStats = SpeciesStats(hp = 90, attack = 20, speed = 29),
+        abilities = listOf(tornadoDiFuoco),
+    )
+    private val margosta = MonsterSpecies(
+        id = UUID.fromString("51111111-1111-4111-8111-000000000013"),
+        code = "margosta",
+        name = "Margosta",
         type = ElementType.WATER,
-        description = "Tide otter.",
-        imageKey = "species/aquafin.svg",
-        asciiArtKey = "species/aquafin.ascii.v1.json",
-        baseStats = SpeciesStats(hp = 105, attack = 22, speed = 23),
-        abilities = listOf(aquaJet),
+        description = "Crostaceo muscoloso.",
+        imageKey = "species/margosta.png",
+        baseStats = SpeciesStats(hp = 120, attack = 30, speed = 15),
+        abilities = listOf(spiscccc),
     )
 
     private val fakeSpeciesRepo = object : SpeciesRepository {
-        private val items = listOf(aquafin, pyrokit)
+        private val items = listOf(margosta, polve)
         override fun findAll(typeFilter: ElementType?, nameQuery: String?): List<MonsterSpecies> = items.filter {
             (typeFilter == null || it.type == typeFilter) &&
                 (nameQuery == null || it.name.contains(nameQuery, ignoreCase = true) || it.code.contains(nameQuery, ignoreCase = true))
@@ -75,7 +73,7 @@ class CatalogUseCasesTest {
     }
 
     private val fakeAbilityRepo = object : AbilityRepository {
-        private val items = listOf(aquaJet, emberClaw)
+        private val items = listOf(spiscccc, tornadoDiFuoco)
         override fun findAll(typeFilter: ElementType?): List<Ability> = items.filter {
             typeFilter == null || it.type == typeFilter
         }
@@ -104,8 +102,8 @@ class CatalogUseCasesTest {
         val useCase = ListSpeciesUseCase(fakeSpeciesRepo)
 
         assertEquals(2, useCase.execute(ListSpeciesQuery()).species.size)
-        assertEquals(listOf("pyrokit"), useCase.execute(ListSpeciesQuery(type = "fire")).species.map { it.code })
-        assertEquals(listOf("aquafin"), useCase.execute(ListSpeciesQuery(name = "  aqua  ")).species.map { it.code })
+        assertEquals(listOf("polve"), useCase.execute(ListSpeciesQuery(type = "fire")).species.map { it.code })
+        assertEquals(listOf("margosta"), useCase.execute(ListSpeciesQuery(name = "  marg  ")).species.map { it.code })
 
         assertThrows(DomainValidationException::class.java) {
             useCase.execute(ListSpeciesQuery(type = "MYSTIC"))
@@ -117,9 +115,9 @@ class CatalogUseCasesTest {
         val getSpecies = GetSpeciesByIdUseCase(fakeSpeciesRepo)
         val getAbility = GetAbilityByIdUseCase(fakeAbilityRepo)
 
-        assertEquals("pyrokit", getSpecies.execute(GetSpeciesByIdQuery(pyrokit.id)).code)
-        assertEquals("species/pyrokit.svg", getSpecies.execute(GetSpeciesByIdQuery(pyrokit.id)).imageKey)
-        assertEquals("ember-claw", getAbility.execute(GetAbilityByIdQuery(emberClaw.id)).code)
+        assertEquals("polve", getSpecies.execute(GetSpeciesByIdQuery(polve.id)).code)
+        assertEquals("species/polve.png", getSpecies.execute(GetSpeciesByIdQuery(polve.id)).imageKey)
+        assertEquals("tornado-di-fuoco", getAbility.execute(GetAbilityByIdQuery(tornadoDiFuoco.id)).code)
 
         assertThrows(SpeciesNotFoundException::class.java) {
             getSpecies.execute(GetSpeciesByIdQuery(UUID.randomUUID()))

@@ -29,15 +29,15 @@ class CollectionPackagedIT {
             clientId = "economy-progression",
             scope = "collection:read collection:write",
         )
-        val pyrokitId = "51111111-1111-4111-8111-000000000001"
-        val aquafinId = "51111111-1111-4111-8111-000000000003"
+        val polveId = "51111111-1111-4111-8111-000000000003"
+        val margostaId = "51111111-1111-4111-8111-000000000013"
 
         // User token cannot invoke internal routes
         given()
             .header("Authorization", "Bearer $userToken")
             .header("Idempotency-Key", "packaged-forbidden")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(403)
@@ -56,7 +56,7 @@ class CollectionPackagedIT {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "packaged-too-many")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId","$aquafinId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId","$margostaId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(400)
@@ -67,7 +67,7 @@ class CollectionPackagedIT {
             .header("Authorization", "Bearer $profileToken")
             .header("Idempotency-Key", "packaged-init-1")
             .contentType(ContentType.JSON)
-            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .body("""{"playerId":"$playerId","speciesIds":["$polveId"]}""")
             .`when`().post("/internal/v1/collection/starters")
             .then()
             .statusCode(201)
@@ -86,8 +86,8 @@ class CollectionPackagedIT {
                   "playerId":"$playerId",
                   "encounterId":"${UUID.randomUUID()}",
                   "outcome":"VICTORY",
-                  "teamMonsters":[{"ownedMonsterId":"$monster1","remainingHp":95}],
-                  "defeatedOpponent":{"speciesId":"$aquafinId","level":1}
+                  "teamMonsters":[{"ownedMonsterId":"$monster1","remainingHp":90}],
+                  "defeatedOpponent":{"speciesId":"$margostaId","level":1}
                 }
                 """.trimIndent(),
             )

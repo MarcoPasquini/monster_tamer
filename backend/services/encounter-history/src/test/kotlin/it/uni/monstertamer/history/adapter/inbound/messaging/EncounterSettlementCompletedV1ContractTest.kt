@@ -50,7 +50,7 @@ class EncounterSettlementCompletedV1ContractTest {
         assertEquals(1, parsed.consequences.lostMonsters.size)
         val lost = parsed.consequences.lostMonsters.single()
         assertEquals(defeat.consequences.lostMonsters.single().ownedMonsterId, lost.ownedMonsterId)
-        assertEquals("aquafin", lost.speciesCode)
+        assertEquals("margosta", lost.speciesCode)
         assertEquals(5, lost.level)
     }
 
@@ -92,11 +92,11 @@ class EncounterSettlementCompletedV1ContractTest {
                   {
                     "slotPosition": 1,
                     "ownedMonsterId": "$teamMonsterId",
-                    "speciesId": "${TestHistoryFixtures.AQUAFIN_SPECIES_ID}",
-                    "speciesCode": "aquafin",
-                    "speciesName": "Aquafin",
+                    "speciesId": "${TestHistoryFixtures.MARGOSTA_SPECIES_ID}",
+                    "speciesCode": "margosta",
+                    "speciesName": "Margosta",
                     "elementType": "WATER",
-                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                     "level": 5,
                     "initialHp": 135,
                     "remainingHp": 90,
@@ -105,9 +105,9 @@ class EncounterSettlementCompletedV1ContractTest {
                     "speed": 34,
                     "abilities": [
                       {
-                        "id": "${TestHistoryFixtures.AQUA_JET_ID}",
-                        "code": "aqua-jet",
-                        "name": "Aqua Jet",
+                        "id": "${TestHistoryFixtures.SPISCCCC_ID}",
+                        "code": "spiscccc",
+                        "name": "Spiscccc",
                         "type": "WATER",
                         "power": 55,
                         "accuracy": 100,
@@ -117,12 +117,12 @@ class EncounterSettlementCompletedV1ContractTest {
                   }
                 ],
                 "opponentSnapshot": {
-                  "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
-                  "speciesCode": "pyrokit",
-                  "speciesName": "Pyrokit",
+                  "speciesId": "${TestHistoryFixtures.POLVE_SPECIES_ID}",
+                  "speciesCode": "polve",
+                  "speciesName": "Polve",
                   "elementType": "FIRE",
                   "description": "An agile ember fox.",
-                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
                   "level": 6,
                   "threshold": 1,
                   "maxHp": 140,
@@ -130,9 +130,9 @@ class EncounterSettlementCompletedV1ContractTest {
                   "speed": 35,
                   "abilities": [
                     {
-                      "id": "${TestHistoryFixtures.EMBER_CLAW_ID}",
-                      "code": "ember-claw",
-                      "name": "Ember Claw",
+                      "id": "${TestHistoryFixtures.TORNADO_DI_FUOCO_ID}",
+                      "code": "tornado-di-fuoco",
+                      "name": "Tornado di fuoco",
                       "type": "FIRE",
                       "power": 45,
                       "accuracy": 100,
@@ -149,11 +149,11 @@ class EncounterSettlementCompletedV1ContractTest {
                   "acquiredMonster": {
                     "id": "$acquiredMonsterId",
                     "playerId": "$playerId",
-                    "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
-                    "speciesCode": "pyrokit",
-                    "speciesName": "Pyrokit",
+                    "speciesId": "${TestHistoryFixtures.POLVE_SPECIES_ID}",
+                    "speciesCode": "polve",
+                    "speciesName": "Polve",
                     "elementType": "FIRE",
-                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
                     "level": 6,
                     "currentHp": 35,
                     "maxHp": 140,
@@ -225,11 +225,11 @@ class EncounterSettlementCompletedV1ContractTest {
                   {
                     "slotPosition": 1,
                     "ownedMonsterId": "$teamMonsterId",
-                    "speciesId": "${TestHistoryFixtures.AQUAFIN_SPECIES_ID}",
-                    "speciesCode": "aquafin",
-                    "speciesName": "Aquafin",
+                    "speciesId": "${TestHistoryFixtures.MARGOSTA_SPECIES_ID}",
+                    "speciesCode": "margosta",
+                    "speciesName": "Margosta",
                     "elementType": "WATER",
-                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                     "level": 5,
                     "initialHp": 135,
                     "remainingHp": 100,
@@ -238,9 +238,9 @@ class EncounterSettlementCompletedV1ContractTest {
                     "speed": 34,
                     "abilities": [
                       {
-                        "id": "${TestHistoryFixtures.AQUA_JET_ID}",
-                        "code": "aqua-jet",
-                        "name": "Aqua Jet",
+                        "id": "${TestHistoryFixtures.SPISCCCC_ID}",
+                        "code": "spiscccc",
+                        "name": "Spiscccc",
                         "type": "WATER",
                         "power": 55,
                         "accuracy": 100,
@@ -250,12 +250,12 @@ class EncounterSettlementCompletedV1ContractTest {
                   }
                 ],
                 "opponentSnapshot": {
-                  "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
-                  "speciesCode": "pyrokit",
-                  "speciesName": "Pyrokit",
+                  "speciesId": "${TestHistoryFixtures.POLVE_SPECIES_ID}",
+                  "speciesCode": "polve",
+                  "speciesName": "Polve",
                   "elementType": "FIRE",
                   "description": "An agile ember fox.",
-                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
                   "level": 6,
                   "threshold": 2,
                   "maxHp": 140,
@@ -263,9 +263,9 @@ class EncounterSettlementCompletedV1ContractTest {
                   "speed": 35,
                   "abilities": [
                     {
-                      "id": "${TestHistoryFixtures.EMBER_CLAW_ID}",
-                      "code": "ember-claw",
-                      "name": "Ember Claw",
+                      "id": "${TestHistoryFixtures.TORNADO_DI_FUOCO_ID}",
+                      "code": "tornado-di-fuoco",
+                      "name": "Tornado di fuoco",
                       "type": "FIRE",
                       "power": 45,
                       "accuracy": 100,
@@ -283,11 +283,11 @@ class EncounterSettlementCompletedV1ContractTest {
                   "upgradedMonster": {
                     "id": "$upgradedId",
                     "playerId": "$playerId",
-                    "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
-                    "speciesCode": "pyrokit",
-                    "speciesName": "Pyrokit",
+                    "speciesId": "${TestHistoryFixtures.POLVE_SPECIES_ID}",
+                    "speciesCode": "polve",
+                    "speciesName": "Polve",
                     "elementType": "FIRE",
-                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
                     "level": 6,
                     "previousLevel": 3,
                     "currentHp": 120,
@@ -345,11 +345,11 @@ class EncounterSettlementCompletedV1ContractTest {
                   {
                     "slotPosition": 1,
                     "ownedMonsterId": "$teamMonsterId",
-                    "speciesId": "${TestHistoryFixtures.AQUAFIN_SPECIES_ID}",
-                    "speciesCode": "aquafin",
-                    "speciesName": "Aquafin",
+                    "speciesId": "${TestHistoryFixtures.MARGOSTA_SPECIES_ID}",
+                    "speciesCode": "margosta",
+                    "speciesName": "Margosta",
                     "elementType": "WATER",
-                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                    "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                     "level": 5,
                     "initialHp": 135,
                     "remainingHp": 0,
@@ -358,9 +358,9 @@ class EncounterSettlementCompletedV1ContractTest {
                     "speed": 34,
                     "abilities": [
                       {
-                        "id": "${TestHistoryFixtures.AQUA_JET_ID}",
-                        "code": "aqua-jet",
-                        "name": "Aqua Jet",
+                        "id": "${TestHistoryFixtures.SPISCCCC_ID}",
+                        "code": "spiscccc",
+                        "name": "Spiscccc",
                         "type": "WATER",
                         "power": 55,
                         "accuracy": 100,
@@ -370,12 +370,12 @@ class EncounterSettlementCompletedV1ContractTest {
                   }
                 ],
                 "opponentSnapshot": {
-                  "speciesId": "${TestHistoryFixtures.PYROKIT_SPECIES_ID}",
-                  "speciesCode": "pyrokit",
-                  "speciesName": "Pyrokit",
+                  "speciesId": "${TestHistoryFixtures.POLVE_SPECIES_ID}",
+                  "speciesCode": "polve",
+                  "speciesName": "Polve",
                   "elementType": "FIRE",
                   "description": "An agile ember fox.",
-                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                  "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
                   "level": 6,
                   "threshold": 1,
                   "maxHp": 140,
@@ -383,9 +383,9 @@ class EncounterSettlementCompletedV1ContractTest {
                   "speed": 35,
                   "abilities": [
                     {
-                      "id": "${TestHistoryFixtures.EMBER_CLAW_ID}",
-                      "code": "ember-claw",
-                      "name": "Ember Claw",
+                      "id": "${TestHistoryFixtures.TORNADO_DI_FUOCO_ID}",
+                      "code": "tornado-di-fuoco",
+                      "name": "Tornado di fuoco",
                       "type": "FIRE",
                       "power": 45,
                       "accuracy": 100,
@@ -407,11 +407,11 @@ class EncounterSettlementCompletedV1ContractTest {
                     {
                       "id": "$teamMonsterId",
                       "playerId": "$playerId",
-                      "speciesId": "${TestHistoryFixtures.AQUAFIN_SPECIES_ID}",
-                      "speciesCode": "aquafin",
-                      "speciesName": "Aquafin",
+                      "speciesId": "${TestHistoryFixtures.MARGOSTA_SPECIES_ID}",
+                      "speciesCode": "margosta",
+                      "speciesName": "Margosta",
                       "elementType": "WATER",
-                      "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                      "imageUrl": "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                       "level": 5,
                       "currentHp": 0,
                       "maxHp": 135,

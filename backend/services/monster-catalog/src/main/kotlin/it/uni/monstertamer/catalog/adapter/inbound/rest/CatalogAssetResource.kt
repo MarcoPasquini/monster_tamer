@@ -19,24 +19,23 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag
 
 @Path("/api/v1/catalog/assets")
 @PermitAll
-@Tag(name = "Catalog Assets", description = "Public static species sprites and ASCII art manifest assets")
+@Tag(name = "Catalog Assets", description = "Public static species sprite assets")
 class CatalogAssetResource {
     @GET
     @Path("/species/{fileName}")
     @Operation(
         summary = "Download a static monster species asset",
-        description = "Serves a service-owned species sprite (SVG, PNG, WebP) or versioned ASCII art manifest (JSON) with immutable caching headers.",
+        description = "Serves a service-owned species sprite (PNG, WebP, SVG) with immutable caching headers.",
     )
     @APIResponses(
         value = [
             APIResponse(
                 responseCode = "200",
-                description = "Static species asset bytes or ASCII manifest",
+                description = "Static species sprite image bytes",
                 content = [
-                    Content(mediaType = "image/svg+xml"),
                     Content(mediaType = "image/png"),
                     Content(mediaType = "image/webp"),
-                    Content(mediaType = "application/json"),
+                    Content(mediaType = "image/svg+xml"),
                 ],
             ),
             APIResponse(
@@ -52,13 +51,13 @@ class CatalogAssetResource {
         ],
     )
     fun getSpeciesAsset(
-        @Parameter(description = "Static species sprite or versioned ASCII manifest file name", required = true)
+        @Parameter(description = "Static species sprite file name", required = true)
         @PathParam("fileName") fileName: String,
     ): Response {
         val normalized = fileName.trim()
         if (!ASSET_FILE_PATTERN.matches(normalized)) {
             throw DomainValidationException(
-                "Asset fileName must be an SVG, PNG, WebP, or versioned ASCII JSON species asset",
+                "Asset fileName must be a PNG, WebP, or SVG species asset",
                 "fileName",
             )
         }
@@ -74,14 +73,13 @@ class CatalogAssetResource {
     }
 
     companion object {
-        private val ASSET_FILE_PATTERN = Regex("^[a-z0-9-]+(?:(?:\\.(?:svg|png|webp))|(?:\\.ascii\\.v[0-9]+\\.json))$")
+        private val ASSET_FILE_PATTERN = Regex("^[a-z0-9-]+\\.(?:svg|png|webp)$")
         private const val IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
         private fun mediaTypeFor(fileName: String): String = when {
-            fileName.endsWith(".svg") -> "image/svg+xml"
             fileName.endsWith(".png") -> "image/png"
             fileName.endsWith(".webp") -> "image/webp"
-            fileName.endsWith(".json") -> "application/json"
+            fileName.endsWith(".svg") -> "image/svg+xml"
             else -> "application/octet-stream"
         }
     }

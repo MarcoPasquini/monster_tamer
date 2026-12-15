@@ -97,7 +97,6 @@ components:
       - type
       - description
       - imageUrl
-      - asciiArtUrl
       - baseStats
       - abilities
       properties:
@@ -120,8 +119,6 @@ components:
         description:
           type: string
         imageUrl:
-          type: string
-        asciiArtUrl:
           type: string
         baseStats:
           $ref: "#/components/schemas/SpeciesStatsResponse"
@@ -317,12 +314,12 @@ paths:
   /api/v1/catalog/assets/species/{fileName}:
     get:
       summary: Download a static monster species asset
-      description: "Serves a service-owned species sprite (SVG, PNG, WebP) or versioned\
-        \ ASCII art manifest (JSON) with immutable caching headers."
+      description: "Serves a service-owned species sprite (PNG, WebP, SVG) with immutable\
+        \ caching headers."
       tags:
       - Catalog Assets
       parameters:
-      - description: Static species sprite or versioned ASCII manifest file name
+      - description: Static species sprite file name
         required: true
         name: fileName
         in: path
@@ -330,12 +327,11 @@ paths:
           type: string
       responses:
         "200":
-          description: Static species asset bytes or ASCII manifest
+          description: Static species sprite image bytes
           content:
-            image/svg+xml: {}
             image/png: {}
             image/webp: {}
-            application/json: {}
+            image/svg+xml: {}
         "400":
           description: Invalid asset file name (VALIDATION_FAILED)
           content:

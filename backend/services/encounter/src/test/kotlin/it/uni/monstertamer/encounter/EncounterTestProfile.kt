@@ -244,65 +244,65 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
         const val UPSTREAM_URL_PROPERTY = "encounter.test.upstream-url"
         const val TEST_SERVICE_CLIENT_ID = "encounter"
         const val TEST_SERVICE_CLIENT_SECRET = "test-encounter-service-secret"
-        const val PYROKIT_ID = "51111111-1111-4111-8111-000000000001"
-        const val AQUAFIN_ID = "51111111-1111-4111-8111-000000000003"
-        const val SPROUTLING_ID = "51111111-1111-4111-8111-000000000005"
-        const val EMBER_CLAW_ID = "a1111111-1111-4111-8111-000000000001"
-        const val AQUA_JET_ID = "a1111111-1111-4111-8111-000000000004"
-        const val VINE_LASH_ID = "a1111111-1111-4111-8111-000000000007"
-        const val QUICK_TACKLE_ID = "a1111111-1111-4111-8111-000000000019"
+        const val POLVE_ID = "51111111-1111-4111-8111-000000000003"
+        const val MARGOSTA_ID = "51111111-1111-4111-8111-000000000013"
+        const val FALENA_ID = "51111111-1111-4111-8111-000000000002"
+        const val TORNADO_DI_FUOCO_ID = "a1111111-1111-4111-8111-000000000001"
+        const val SPISCCCC_ID = "a1111111-1111-4111-8111-000000000002"
+        const val RADICI_PERFORANTI_ID = "a1111111-1111-4111-8111-000000000003"
+        const val TARI_ID = "a1111111-1111-4111-8111-000000000007"
 
-        val PYROKIT_JSON = """
+        val POLVE_JSON = """
             {
-              "id":"$PYROKIT_ID",
-              "code":"pyrokit",
-              "name":"Pyrokit",
+              "id":"$POLVE_ID",
+              "code":"polve",
+              "name":"Polve",
               "type":"FIRE",
               "description":"Ember fox.",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/polve.png",
               "baseStats":{"hp":95,"attack":26,"speed":24},
               "abilities":[
-                {"id":"$EMBER_CLAW_ID","code":"ember-claw","name":"Ember Claw","type":"FIRE","power":45,"accuracy":100,"description":"Fire slash."},
-                {"id":"$QUICK_TACKLE_ID","code":"quick-tackle","name":"Quick Tackle","type":"NORMAL","power":40,"accuracy":100,"description":"Normal strike."}
+                {"id":"$TORNADO_DI_FUOCO_ID","code":"tornado-di-fuoco","name":"Tornado di fuoco","type":"FIRE","power":45,"accuracy":100,"description":"Fire slash."},
+                {"id":"$TARI_ID","code":"tari","name":"TARI","type":"NORMAL","power":40,"accuracy":100,"description":"Normal strike."}
               ]
             }
         """.trimIndent()
 
-        val AQUAFIN_JSON = """
+        val MARGOSTA_JSON = """
             {
-              "id":"$AQUAFIN_ID",
-              "code":"aquafin",
-              "name":"Aquafin",
+              "id":"$MARGOSTA_ID",
+              "code":"margosta",
+              "name":"Margosta",
               "type":"WATER",
               "description":"Tide otter.",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
               "baseStats":{"hp":105,"attack":22,"speed":23},
               "abilities":[
-                {"id":"$AQUA_JET_ID","code":"aqua-jet","name":"Aqua Jet","type":"WATER","power":80,"accuracy":100,"description":"Water jet."},
-                {"id":"$QUICK_TACKLE_ID","code":"quick-tackle","name":"Quick Tackle","type":"NORMAL","power":40,"accuracy":100,"description":"Normal strike."}
+                {"id":"$SPISCCCC_ID","code":"spiscccc","name":"Spiscccc","type":"WATER","power":80,"accuracy":100,"description":"Water jet."},
+                {"id":"$TARI_ID","code":"tari","name":"TARI","type":"NORMAL","power":40,"accuracy":100,"description":"Normal strike."}
               ]
             }
         """.trimIndent()
 
-        val SPROUTLING_JSON = """
+        val FALENA_JSON = """
             {
-              "id":"$SPROUTLING_ID",
-              "code":"sproutling",
-              "name":"Sproutling",
+              "id":"$FALENA_ID",
+              "code":"falena",
+              "name":"Falena",
               "type":"GRASS",
               "description":"Forest spirit.",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/sproutling.svg",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/falena.png",
               "baseStats":{"hp":110,"attack":23,"speed":20},
               "abilities":[
-                {"id":"$VINE_LASH_ID","code":"vine-lash","name":"Vine Lash","type":"GRASS","power":45,"accuracy":100,"description":"Vine whip."}
+                {"id":"$RADICI_PERFORANTI_ID","code":"radici-perforanti","name":"Radici perforanti","type":"GRASS","power":45,"accuracy":100,"description":"Vine whip."}
               ]
             }
         """.trimIndent()
 
         private val SPECIES_MAP = mapOf(
-            PYROKIT_ID to PYROKIT_JSON,
-            AQUAFIN_ID to AQUAFIN_JSON,
-            SPROUTLING_ID to SPROUTLING_JSON,
+            POLVE_ID to POLVE_JSON,
+            MARGOSTA_ID to MARGOSTA_JSON,
+            FALENA_ID to FALENA_JSON,
         )
 
         private val EFFECTIVENESS_JSON: String = buildString {
@@ -347,11 +347,11 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
                   "monster":{
                     "id":"$monster1Id",
                     "playerId":"$playerId",
-                    "speciesId":"$AQUAFIN_ID",
-                    "speciesCode":"aquafin",
-                    "speciesName":"Aquafin",
+                    "speciesId":"$MARGOSTA_ID",
+                    "speciesCode":"margosta",
+                    "speciesName":"Margosta",
                     "elementType":"WATER",
-                    "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                    "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                     "level":$level1,
                     "currentHp":$hp1,
                     "maxHp":500,
@@ -359,7 +359,7 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
                     "speed":$speed1,
                     "status":"AVAILABLE",
                     "abilities":[
-                      {"id":"$AQUA_JET_ID","code":"aqua-jet","name":"Aqua Jet","type":"WATER","power":80,"accuracy":100,"description":"Water jet."}
+                      {"id":"$SPISCCCC_ID","code":"spiscccc","name":"Spiscccc","type":"WATER","power":80,"accuracy":100,"description":"Water jet."}
                     ]
                   }
                 },
@@ -368,11 +368,11 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
                   "monster":{
                     "id":"$monster2Id",
                     "playerId":"$playerId",
-                    "speciesId":"$SPROUTLING_ID",
-                    "speciesCode":"sproutling",
-                    "speciesName":"Sproutling",
+                    "speciesId":"$FALENA_ID",
+                    "speciesCode":"falena",
+                    "speciesName":"Falena",
                     "elementType":"GRASS",
-                    "imagePath":"/api/v1/catalog/assets/species/sproutling.svg",
+                    "imagePath":"/api/v1/catalog/assets/species/falena.png",
                     "level":$level2,
                     "currentHp":$hp2,
                     "maxHp":400,
@@ -380,7 +380,7 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
                     "speed":28,
                     "status":"AVAILABLE",
                     "abilities":[
-                      {"id":"$VINE_LASH_ID","code":"vine-lash","name":"Vine Lash","type":"GRASS","power":45,"accuracy":100,"description":"Vine whip."}
+                      {"id":"$RADICI_PERFORANTI_ID","code":"radici-perforanti","name":"Radici perforanti","type":"GRASS","power":45,"accuracy":100,"description":"Vine whip."}
                     ]
                   }
                 }

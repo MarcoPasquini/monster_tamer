@@ -82,7 +82,7 @@ class PlayerProfilePackagedIT {
 
         // End-to-end game initialization (Keycloak OIDC client_credentials -> Collection + Economy)
         val initKey = "packaged-init-${UUID.randomUUID()}"
-        val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}"""
+        val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"]}"""
         val operationId = given()
             .header("Authorization", "Bearer $tokenA")
             .header("Idempotency-Key", initKey)

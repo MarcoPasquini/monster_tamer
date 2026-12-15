@@ -58,11 +58,11 @@ class CollectionUseCasesTest {
     private val playerA = UUID.fromString("11111111-1111-4111-8111-000000000001")
     private val playerB = UUID.fromString("11111111-1111-4111-8111-000000000002")
 
-    private val pyrokitId = UUID.fromString("51111111-1111-4111-8111-000000000001")
-    private val aquafinId = UUID.fromString("51111111-1111-4111-8111-000000000003")
-    private val sproutlingId = UUID.fromString("51111111-1111-4111-8111-000000000005")
-    private val voltclawId = UUID.fromString("51111111-1111-4111-8111-000000000007")
-    private val puffpawId = UUID.fromString("51111111-1111-4111-8111-000000000012")
+    private val polveId = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    private val margostaId = UUID.fromString("51111111-1111-4111-8111-000000000013")
+    private val falenaId = UUID.fromString("51111111-1111-4111-8111-000000000002")
+    private val fixatoreId = UUID.fromString("51111111-1111-4111-8111-000000000011")
+    private val biancaId = UUID.fromString("51111111-1111-4111-8111-000000000004")
 
     private lateinit var clock: MutableClock
     private lateinit var monstersRepo: InMemoryOwnedMonsterRepository
@@ -97,11 +97,11 @@ class CollectionUseCasesTest {
         opsRepo = InMemoryOperationRepository(txRunner, timeline)
         catalogGateway = FakeCatalogGateway(
             species = listOf(
-                species(pyrokitId, "pyrokit", "Pyrokit", ElementType.FIRE, 95, 26, 24),
-                species(aquafinId, "aquafin", "Aquafin", ElementType.WATER, 105, 22, 23),
-                species(sproutlingId, "sproutling", "Sproutling", ElementType.GRASS, 110, 23, 20),
-                species(voltclawId, "voltclaw", "Voltclaw", ElementType.ELECTRIC, 88, 25, 30),
-                species(puffpawId, "puffpaw", "Puffpaw", ElementType.NORMAL, 112, 24, 22),
+                species(polveId, "polve", "Polve", ElementType.FIRE, 95, 26, 24),
+                species(margostaId, "margosta", "Margosta", ElementType.WATER, 105, 22, 23),
+                species(falenaId, "falena", "Falena", ElementType.GRASS, 110, 23, 20),
+                species(fixatoreId, "fixatore", "Fixatore", ElementType.ELECTRIC, 88, 25, 30),
+                species(biancaId, "bianca", "Bianca", ElementType.NORMAL, 112, 24, 22),
             ),
             txRunner = txRunner,
             timeline = timeline,
@@ -135,24 +135,24 @@ class CollectionUseCasesTest {
     @Test
     fun `starter initialization enforces default limit 1 supports configured maxCount and is idempotent`() {
         val overDefaultLimit = assertThrows(DomainValidationException::class.java) {
-            grantStarters.execute(GrantStartersCommand(playerA, "init-too-many", listOf(pyrokitId, aquafinId)))
+            grantStarters.execute(GrantStartersCommand(playerA, "init-too-many", listOf(polveId, margostaId)))
         }
         assertEquals("speciesIds", overDefaultLimit.field)
         assertTrue(monstersRepo.findByPlayerId(playerA).isEmpty())
 
-        val first = grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(pyrokitId)))
+        val first = grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(polveId)))
         assertEquals(1, first.monsters.size)
         assertTrue(first.monsters.all { it.level == 1 && it.currentHp == it.maxHp })
 
-        val replay = grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(pyrokitId)))
+        val replay = grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(polveId)))
         assertEquals(first, replay)
         assertEquals(1, monstersRepo.findByPlayerId(playerA).size)
 
         assertThrows(IdempotencyKeyReusedException::class.java) {
-            grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(sproutlingId)))
+            grantStarters.execute(GrantStartersCommand(playerA, "init-1", listOf(falenaId)))
         }
         assertThrows(StarterAlreadyGrantedException::class.java) {
-            grantStarters.execute(GrantStartersCommand(playerA, "init-2", listOf(sproutlingId)))
+            grantStarters.execute(GrantStartersCommand(playerA, "init-2", listOf(falenaId)))
         }
 
         val unknownId = UUID.randomUUID()
@@ -169,29 +169,29 @@ class CollectionUseCasesTest {
                 GrantStartersCommand(
                     multiStarterPlayer,
                     "init-4",
-                    listOf(pyrokitId, aquafinId, sproutlingId, voltclawId),
+                    listOf(polveId, margostaId, falenaId, fixatoreId),
                 ),
             )
         }
         val multiGranted = grantStarters.execute(
-            GrantStartersCommand(multiStarterPlayer, "init-3", listOf(pyrokitId, aquafinId, sproutlingId)),
+            GrantStartersCommand(multiStarterPlayer, "init-3", listOf(polveId, margostaId, falenaId)),
         )
         assertEquals(3, multiGranted.monsters.size)
     }
 
     @Test
     fun `team management enforces ownership version conflict and eligibility`() {
-        val monsterA1 = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters[0].id
+        val monsterA1 = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(polveId))).monsters[0].id
         val monsterA2 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(monsterA1, 80)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         ).acquiredMonster!!.id
-        val monsterB1 = grantStarters.execute(GrantStartersCommand(playerB, "init-b", listOf(sproutlingId))).monsters[0].id
+        val monsterB1 = grantStarters.execute(GrantStartersCommand(playerB, "init-b", listOf(falenaId))).monsters[0].id
 
         val initial = getTeam.execute(GetCurrentTeamQuery(playerA))
         assertFalse(initial.valid)
@@ -219,16 +219,16 @@ class CollectionUseCasesTest {
 
     @Test
     fun `level upgrades scale HP proportionally prevent zero HP and reject knocked down`() {
-        val starter = grantStarters.execute(GrantStartersCommand(playerA, "init-prop", listOf(pyrokitId))).monsters.first()
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "init-prop", listOf(polveId))).monsters.first()
 
-        // Drop starter to 1 HP and capture a lvl-1 aquafin (25% of 105 = 26 HP)
+        // Drop starter to 1 HP and capture a lvl-1 margosta (25% of 105 = 26 HP)
         val afterWin = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 1)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         )
         val capturedAqua = afterWin.acquiredMonster!!
@@ -241,7 +241,7 @@ class CollectionUseCasesTest {
         assertEquals(2, oneHpUpgrade.monster.level)
         assertEquals(1, oneHpUpgrade.monster.currentHp)
 
-        // Upgrading injured aquafin (26/105 lvl 1 -> maxHp 124 lvl 2) scales proportionally to 31 HP
+        // Upgrading injured margosta (26/105 lvl 1 -> maxHp 124 lvl 2) scales proportionally to 31 HP
         val aquaUpgrade = applyUpgrade.execute(
             ApplyLevelUpgradePurchaseCommand(playerA, "upg-aqua", capturedAqua.id, expectedCurrentLevel = 1),
         )
@@ -270,14 +270,14 @@ class CollectionUseCasesTest {
         }
         assertEquals("MONSTER_KNOCKED_DOWN", upgErr.code)
 
-        // Defeating a higher-level pyrokit while starter is knocked down upgrades level while keeping 0 HP / KNOCKED_DOWN until healed
+        // Defeating a higher-level polve while starter is knocked down upgrades level while keeping 0 HP / KNOCKED_DOWN until healed
         val kdUpgradeWin = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(capturedAqua.id, 25)),
-                defeatedOpponent = DefeatedOpponentInput(pyrokitId, 5),
+                defeatedOpponent = DefeatedOpponentInput(polveId, 5),
             ),
         )
         assertEquals(AcquisitionOutcome.UPGRADED, kdUpgradeWin.acquisitionOutcome)
@@ -289,17 +289,17 @@ class CollectionUseCasesTest {
 
     @Test
     fun `purchases heal and upgrade idempotently and enforce eligibility`() {
-        val starter = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters.first()
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(polveId))).monsters.first()
         val encounterId = UUID.randomUUID()
 
-        // Reduce HP via an encounter victory (keep 45 HP, defeat lvl 1 aquafin -> capture aquafin too)
+        // Reduce HP via an encounter victory (keep 45 HP, defeat lvl 1 margosta -> capture margosta too)
         applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = encounterId,
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 45)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         )
 
@@ -353,14 +353,14 @@ class CollectionUseCasesTest {
 
     @Test
     fun `encounter consequences handle deletion knockdown healing revival flight penalty and duplicate victory rules`() {
-        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(pyrokitId))).monsters[0]
+        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-a", listOf(polveId))).monsters[0]
         val m2 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         ).acquiredMonster!!
         val m3 = applyConsequences.execute(
@@ -369,13 +369,13 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+                defeatedOpponent = DefeatedOpponentInput(falenaId, 1),
             ),
         ).acquiredMonster!!
 
         saveTeam.execute(SaveTeamCommand(playerA, listOf(m1.id, m2.id, m3.id), expectedVersion = 0L))
 
-        // 1. Victory capturing 4th species (voltclaw level 3)
+        // 1. Victory capturing 4th species (fixatore level 3)
         val enc1 = UUID.randomUUID()
         val win1 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -388,7 +388,7 @@ class CollectionUseCasesTest {
                     BattleMonsterOutcomeInput(m2.id, 80),
                     BattleMonsterOutcomeInput(m3.id, 90),
                 ),
-                defeatedOpponent = DefeatedOpponentInput(voltclawId, 3),
+                defeatedOpponent = DefeatedOpponentInput(fixatoreId, 3),
             ),
         )
         assertEquals(AcquisitionOutcome.ACQUIRED, win1.acquisitionOutcome)
@@ -408,7 +408,7 @@ class CollectionUseCasesTest {
                     BattleMonsterOutcomeInput(m2.id, 80),
                     BattleMonsterOutcomeInput(m3.id, 90),
                 ),
-                defeatedOpponent = DefeatedOpponentInput(voltclawId, 3),
+                defeatedOpponent = DefeatedOpponentInput(fixatoreId, 3),
             ),
         )
         assertEquals(win1, win1Replay)
@@ -512,7 +512,7 @@ class CollectionUseCasesTest {
         assertTrue(safeFlight.lostMonsterIds.isEmpty())
         assertTrue(safeFlight.knockedDownMonsters.isEmpty())
 
-        // 4. Victory against owned species (aquafin) at higher level -> scales HP proportionally (42/105 -> 66/165)
+        // 4. Victory against owned species (margosta) at higher level -> scales HP proportionally (42/105 -> 66/165)
         val enc4 = UUID.randomUUID()
         val upgradeWin = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -523,7 +523,7 @@ class CollectionUseCasesTest {
                     BattleMonsterOutcomeInput(m2.id, 42),
                     BattleMonsterOutcomeInput(m3.id, 60),
                 ),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 4),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 4),
             ),
         )
         assertEquals(AcquisitionOutcome.UPGRADED, upgradeWin.acquisitionOutcome)
@@ -532,7 +532,7 @@ class CollectionUseCasesTest {
         assertEquals(66, upgradeWin.upgradedMonster.currentHp)
         assertTrue(upgradeWin.upgradedMonster.currentHp >= 1)
 
-        // 5. Victory against owned species (aquafin) at <= level -> duplicate bonus eligible
+        // 5. Victory against owned species (margosta) at <= level -> duplicate bonus eligible
         val enc5 = UUID.randomUUID()
         val dupWin = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -543,22 +543,22 @@ class CollectionUseCasesTest {
                     BattleMonsterOutcomeInput(m2.id, 42),
                     BattleMonsterOutcomeInput(m3.id, 60),
                 ),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 4),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 4),
             ),
         )
         assertEquals(AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE, dupWin.acquisitionOutcome)
-        assertEquals(aquafinId, dupWin.duplicateSpeciesId)
+        assertEquals(margostaId, dupWin.duplicateSpeciesId)
         assertNull(dupWin.acquiredMonster)
         assertNull(dupWin.upgradedMonster)
 
-        // 6. Capture a 4th monster (puffpaw), then flight with penalty while > 3 monsters -> PERMANENT_LOSS!
+        // 6. Capture a 4th monster (bianca), then flight with penalty while > 3 monsters -> PERMANENT_LOSS!
         val m5 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m2.id, 42)),
-                defeatedOpponent = DefeatedOpponentInput(puffpawId, 1),
+                defeatedOpponent = DefeatedOpponentInput(biancaId, 1),
             ),
         ).acquiredMonster!!
         assertEquals(4, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
@@ -583,7 +583,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m2.id, 42)),
-                defeatedOpponent = DefeatedOpponentInput(puffpawId, 1),
+                defeatedOpponent = DefeatedOpponentInput(biancaId, 1),
             ),
         ).acquiredMonster!!
         assertEquals(4, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
@@ -624,14 +624,14 @@ class CollectionUseCasesTest {
 
     @Test
     fun `multi-KO consequences follow chronological knockedOutOrder rather than team slot order`() {
-        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-ko", listOf(pyrokitId))).monsters[0]
+        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-ko", listOf(polveId))).monsters[0]
         val m2 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         ).acquiredMonster!!
         val m3 = applyConsequences.execute(
@@ -640,7 +640,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+                defeatedOpponent = DefeatedOpponentInput(falenaId, 1),
             ),
         ).acquiredMonster!!
         applyConsequences.execute(
@@ -649,7 +649,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(voltclawId, 1),
+                defeatedOpponent = DefeatedOpponentInput(fixatoreId, 1),
             ),
         )
         saveTeam.execute(SaveTeamCommand(playerA, listOf(m1.id, m2.id, m3.id), expectedVersion = 0L))
@@ -668,7 +668,7 @@ class CollectionUseCasesTest {
                     BattleMonsterOutcomeInput(m3.id, 50),
                 ),
                 knockedOutOrder = listOf(m2.id, m1.id),
-                defeatedOpponent = DefeatedOpponentInput(puffpawId, 2),
+                defeatedOpponent = DefeatedOpponentInput(biancaId, 2),
             ),
         )
 
@@ -681,14 +681,14 @@ class CollectionUseCasesTest {
 
     @Test
     fun `flight penalty with zero remainingHp is evaluated once after combat KOs without double penalty`() {
-        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-fl0", listOf(pyrokitId))).monsters[0]
+        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-fl0", listOf(polveId))).monsters[0]
         val m2 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         ).acquiredMonster!!
         val m3 = applyConsequences.execute(
@@ -697,7 +697,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+                defeatedOpponent = DefeatedOpponentInput(falenaId, 1),
             ),
         ).acquiredMonster!!
         applyConsequences.execute(
@@ -706,7 +706,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(voltclawId, 1),
+                defeatedOpponent = DefeatedOpponentInput(fixatoreId, 1),
             ),
         )
         assertEquals(4, listMonsters.execute(ListOwnedMonstersQuery(playerA)).totalCount)
@@ -736,14 +736,14 @@ class CollectionUseCasesTest {
 
     @Test
     fun `omitting knockedOutOrder falls back to teamMonsters order and invalid knockedOutOrder is rejected`() {
-        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-fb", listOf(pyrokitId))).monsters[0]
+        val m1 = grantStarters.execute(GrantStartersCommand(playerA, "init-fb", listOf(polveId))).monsters[0]
         val m2 = applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
                 playerId = playerA,
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         ).acquiredMonster!!
         val m3 = applyConsequences.execute(
@@ -752,7 +752,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+                defeatedOpponent = DefeatedOpponentInput(falenaId, 1),
             ),
         ).acquiredMonster!!
         applyConsequences.execute(
@@ -761,7 +761,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 95)),
-                defeatedOpponent = DefeatedOpponentInput(voltclawId, 1),
+                defeatedOpponent = DefeatedOpponentInput(fixatoreId, 1),
             ),
         )
         saveTeam.execute(SaveTeamCommand(playerA, listOf(m1.id, m2.id, m3.id), expectedVersion = 0L))
@@ -786,7 +786,7 @@ class CollectionUseCasesTest {
                     outcome = EncounterOutcome.VICTORY,
                     teamMonsters = listOf(BattleMonsterOutcomeInput(m1.id, 0), BattleMonsterOutcomeInput(m2.id, 25)),
                     knockedOutOrder = listOf(m2.id),
-                    defeatedOpponent = DefeatedOpponentInput(puffpawId, 1),
+                    defeatedOpponent = DefeatedOpponentInput(biancaId, 1),
                 ),
             )
         }
@@ -835,7 +835,7 @@ class CollectionUseCasesTest {
     fun `catalog outage stops operations cleanly without partial mutation`() {
         catalogGateway.failNextCall = true
         assertThrows(CatalogUnavailableException::class.java) {
-            grantStarters.execute(GrantStartersCommand(playerA, "init-fail", listOf(pyrokitId)))
+            grantStarters.execute(GrantStartersCommand(playerA, "init-fail", listOf(polveId)))
         }
         assertTrue(monstersRepo.findByPlayerId(playerA).isEmpty())
     }
@@ -844,7 +844,7 @@ class CollectionUseCasesTest {
     fun `mutating use cases resolve catalog outside transactions and before acquiring locks`() {
         // 1. GrantStartersUseCase
         timeline.clear()
-        val starter = grantStarters.execute(GrantStartersCommand(playerA, "order-init", listOf(pyrokitId))).monsters.single()
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "order-init", listOf(polveId))).monsters.single()
         assertCatalogPrecedesLocks("grantStarters")
 
         // 2. SaveTeamUseCase
@@ -852,7 +852,7 @@ class CollectionUseCasesTest {
         saveTeam.execute(SaveTeamCommand(playerA, listOf(starter.id), expectedVersion = 0L))
         assertCatalogPrecedesLocks("saveTeam")
 
-        // 3. ApplyEncounterConsequencesUseCase (injure starter to 40 HP and capture aquafin)
+        // 3. ApplyEncounterConsequencesUseCase (injure starter to 40 HP and capture margosta)
         timeline.clear()
         applyConsequences.execute(
             ApplyEncounterConsequencesCommand(
@@ -860,7 +860,7 @@ class CollectionUseCasesTest {
                 encounterId = UUID.randomUUID(),
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 40)),
-                defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
             ),
         )
         assertCatalogPrecedesLocks("applyEncounterConsequences")
@@ -878,14 +878,14 @@ class CollectionUseCasesTest {
 
     @Test
     fun `saveTeam and encounter consequences retry once outside lock when concurrent write adds unseen species`() {
-        val starter = grantStarters.execute(GrantStartersCommand(playerA, "retry-init", listOf(pyrokitId))).monsters.single()
+        val starter = grantStarters.execute(GrantStartersCommand(playerA, "retry-init", listOf(polveId))).monsters.single()
         val now = clock.now()
 
-        // Simulate concurrent capture of voltclaw right between unlocked pre-read and locked findByPlayerIdForUpdate in SaveTeamUseCase
+        // Simulate concurrent capture of fixatore right between unlocked pre-read and locked findByPlayerIdForUpdate in SaveTeamUseCase
         val concurrentVolt = OwnedMonster(
             id = UUID.randomUUID(),
             playerId = playerA,
-            speciesId = voltclawId,
+            speciesId = fixatoreId,
             level = 2,
             currentHp = 50,
             status = MonsterStatus.AVAILABLE,
@@ -899,11 +899,11 @@ class CollectionUseCasesTest {
         assertEquals(listOf(starter.id, concurrentVolt.id), savedTeam.slots.map { it.monster.id })
         assertEquals(2, timeline.count { it == "CATALOG" }, "Expected initial catalog call plus one unlocked retry call")
 
-        // Simulate concurrent capture of puffpaw right between unlocked pre-read and locked read in ApplyEncounterConsequencesUseCase
+        // Simulate concurrent capture of bianca right between unlocked pre-read and locked read in ApplyEncounterConsequencesUseCase
         val concurrentPuff = OwnedMonster(
             id = UUID.randomUUID(),
             playerId = playerA,
-            speciesId = puffpawId,
+            speciesId = biancaId,
             level = 1,
             currentHp = 40,
             status = MonsterStatus.AVAILABLE,
@@ -927,7 +927,7 @@ class CollectionUseCasesTest {
 
     @Test
     fun `validateTeam rejects unsettled lastCompletedEncounterId and succeeds once consequences are recorded`() {
-        val starters = grantStarters.execute(GrantStartersCommand(playerA, "init-pending-check", listOf(pyrokitId)))
+        val starters = grantStarters.execute(GrantStartersCommand(playerA, "init-pending-check", listOf(polveId)))
         val starter = starters.monsters.single()
         saveTeam.execute(SaveTeamCommand(playerA, listOf(starter.id), expectedVersion = 0L))
 
@@ -942,7 +942,7 @@ class CollectionUseCasesTest {
         }
 
         // Consequences recorded for another player do not unblock playerA
-        val otherStarter = grantStarters.execute(GrantStartersCommand(playerB, "init-other", listOf(aquafinId)))
+        val otherStarter = grantStarters.execute(GrantStartersCommand(playerB, "init-other", listOf(margostaId)))
             .monsters.single()
         val otherEncounterId = UUID.randomUUID()
         applyConsequences.execute(
@@ -951,7 +951,7 @@ class CollectionUseCasesTest {
                 encounterId = otherEncounterId,
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(otherStarter.id, 90)),
-                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+                defeatedOpponent = DefeatedOpponentInput(falenaId, 1),
             ),
         )
         assertThrows(EncounterSettlementPendingException::class.java) {
@@ -969,7 +969,7 @@ class CollectionUseCasesTest {
                 encounterId = encounterId,
                 outcome = EncounterOutcome.VICTORY,
                 teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 70)),
-                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 2),
+                defeatedOpponent = DefeatedOpponentInput(falenaId, 2),
             ),
         )
         val validated = validateTeam.execute(
@@ -1007,7 +1007,7 @@ class CollectionUseCasesTest {
         name = name,
         type = type,
         description = "$name description",
-        imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/$code.svg",
+        imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/$code.png",
         baseStats = BaseStats(hp, attack, speed),
         abilities = listOf(
             SpeciesAbility(

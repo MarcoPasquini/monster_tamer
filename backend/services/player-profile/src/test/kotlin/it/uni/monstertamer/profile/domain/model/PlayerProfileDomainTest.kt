@@ -177,8 +177,8 @@ class PlayerProfileDomainTest {
         val starterSnapshot = GrantedStarterSnapshot(
             ownedMonsterId = UUID.randomUUID(),
             speciesId = speciesId,
-            speciesCode = "pyrokit",
-            speciesName = "Pyrokit",
+            speciesCode = "polve",
+            speciesName = "Polve",
             elementType = "FIRE",
             level = 1,
             currentHp = 95,

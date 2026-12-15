@@ -9,12 +9,12 @@ import java.util.UUID
 class CatalogDomainModelsTest {
     private val sampleAbility = Ability(
         id = UUID.fromString("a1111111-1111-4111-8111-000000000001"),
-        code = "ember-claw",
-        name = "Ember Claw",
+        code = "tornado-di-fuoco",
+        name = "Tornado di fuoco",
         type = ElementType.FIRE,
-        power = 45,
+        power = 20,
         accuracy = 100,
-        description = "Slashes the target with blazing claws.",
+        description = "Scaglia un vortice rovente contro il bersaglio.",
     )
 
     @Test
@@ -54,37 +54,28 @@ class CatalogDomainModelsTest {
     @Test
     fun `species enforces logical image key and distinct non-empty abilities`() {
         val validSpecies = MonsterSpecies(
-            id = UUID.fromString("51111111-1111-4111-8111-000000000001"),
-            code = "pyrokit",
-            name = "Pyrokit",
+            id = UUID.fromString("51111111-1111-4111-8111-000000000003"),
+            code = "polve",
+            name = "Polve",
             type = ElementType.FIRE,
-            description = "An agile ember fox.",
-            imageKey = "species/pyrokit.svg",
-            asciiArtKey = "species/pyrokit.ascii.v1.json",
-            baseStats = SpeciesStats(hp = 95, attack = 26, speed = 24),
+            description = "Una volpe fulminea dallo sguardo vispo.",
+            imageKey = "species/polve.png",
+            baseStats = SpeciesStats(hp = 90, attack = 20, speed = 29),
             abilities = listOf(sampleAbility),
         )
-        assertEquals("species/pyrokit.svg", validSpecies.imageKey)
-        assertEquals("species/pyrokit.ascii.v1.json", validSpecies.asciiArtKey)
+        assertEquals("species/polve.png", validSpecies.imageKey)
 
         assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(asciiArtKey = "species/pyrokit.json")
+            validSpecies.copy(imageKey = "https://cdn.example.com/polve.png")
         }
         assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(asciiArtKey = "/species/pyrokit.ascii.v1.json")
-        }
-
-        assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(imageKey = "https://cdn.example.com/pyrokit.png")
-        }
-        assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(imageKey = "/species/pyrokit.svg")
+            validSpecies.copy(imageKey = "/species/polve.png")
         }
         assertThrows(DomainValidationException::class.java) {
             validSpecies.copy(imageKey = "data:image/png;base64,AAAA")
         }
         assertThrows(DomainValidationException::class.java) {
-            validSpecies.copy(imageKey = "species/../secret.svg")
+            validSpecies.copy(imageKey = "species/../secret.png")
         }
         assertThrows(DomainValidationException::class.java) {
             validSpecies.copy(abilities = emptyList())

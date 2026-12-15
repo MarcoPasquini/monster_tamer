@@ -246,7 +246,7 @@ class PlayerProfilePersistenceTest {
     fun `game initialization persists V3 fields enforces active uniqueness and claims recoverable rows`() {
         val playerId = UUID.randomUUID()
         val now = Instant.parse("2026-12-12T10:00:00Z")
-        val species1 = UUID.fromString("51111111-1111-4111-8111-000000000001")
+        val species1 = UUID.fromString("51111111-1111-4111-8111-000000000003")
         val avatarId = UUID.fromString("61111111-1111-4111-8111-000000000001")
         val token1 = UUID.randomUUID()
         val token2 = UUID.randomUUID()
@@ -293,8 +293,8 @@ class PlayerProfilePersistenceTest {
                     GrantedStarterSnapshot(
                         ownedMonsterId = starterMonsterId,
                         speciesId = species1,
-                        speciesCode = "pyrokit",
-                        speciesName = "Pyrokit",
+                        speciesCode = "polve",
+                        speciesName = "Polve",
                         elementType = "FIRE",
                         level = 1,
                         currentHp = 95,

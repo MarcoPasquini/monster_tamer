@@ -20,13 +20,13 @@ import java.time.Instant
 import java.util.UUID
 
 object TestHistoryFixtures {
-    val PYROKIT_SPECIES_ID: UUID = UUID.fromString("51111111-1111-4111-8111-000000000001")
-    val AQUAFIN_SPECIES_ID: UUID = UUID.fromString("51111111-1111-4111-8111-000000000003")
-    val SPROUTLING_SPECIES_ID: UUID = UUID.fromString("51111111-1111-4111-8111-000000000005")
+    val POLVE_SPECIES_ID: UUID = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    val MARGOSTA_SPECIES_ID: UUID = UUID.fromString("51111111-1111-4111-8111-000000000013")
+    val FALENA_SPECIES_ID: UUID = UUID.fromString("51111111-1111-4111-8111-000000000002")
 
-    val EMBER_CLAW_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000001")
-    val AQUA_JET_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000004")
-    val VINE_LASH_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000007")
+    val TORNADO_DI_FUOCO_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000001")
+    val SPISCCCC_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000002")
+    val RADICI_PERFORANTI_ID: UUID = UUID.fromString("a1111111-1111-4111-8111-000000000003")
 
     private val testObjectMapper: ObjectMapper = JsonMapper.builder()
         .findAndAddModules()
@@ -34,9 +34,9 @@ object TestHistoryFixtures {
         .build()
 
     fun emberClaw(): AbilitySnapshot = AbilitySnapshot(
-        id = EMBER_CLAW_ID,
-        code = "ember-claw",
-        name = "Ember Claw",
+        id = TORNADO_DI_FUOCO_ID,
+        code = "tornado-di-fuoco",
+        name = "Tornado di fuoco",
         type = ElementType.FIRE,
         power = 45,
         accuracy = 100,
@@ -44,9 +44,9 @@ object TestHistoryFixtures {
     )
 
     fun aquaJet(): AbilitySnapshot = AbilitySnapshot(
-        id = AQUA_JET_ID,
-        code = "aqua-jet",
-        name = "Aqua Jet",
+        id = SPISCCCC_ID,
+        code = "spiscccc",
+        name = "Spiscccc",
         type = ElementType.WATER,
         power = 55,
         accuracy = 100,
@@ -54,22 +54,22 @@ object TestHistoryFixtures {
     )
 
     fun vineLash(): AbilitySnapshot = AbilitySnapshot(
-        id = VINE_LASH_ID,
-        code = "vine-lash",
-        name = "Vine Lash",
+        id = RADICI_PERFORANTI_ID,
+        code = "radici-perforanti",
+        name = "Radici perforanti",
         type = ElementType.GRASS,
         power = 45,
         accuracy = 95,
         description = "Whipping vine attack.",
     )
 
-    fun pyrokitOpponent(level: Int = 6, threshold: Int = 1): OpponentSnapshot = OpponentSnapshot(
-        speciesId = PYROKIT_SPECIES_ID,
-        speciesCode = "pyrokit",
-        speciesName = "Pyrokit",
+    fun polveOpponent(level: Int = 6, threshold: Int = 1): OpponentSnapshot = OpponentSnapshot(
+        speciesId = POLVE_SPECIES_ID,
+        speciesCode = "polve",
+        speciesName = "Polve",
         elementType = ElementType.FIRE,
         description = "An agile ember fox.",
-        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
         level = level,
         threshold = threshold,
         maxHp = 140,
@@ -87,11 +87,11 @@ object TestHistoryFixtures {
         TeamMemberSnapshot(
             slotPosition = 1,
             ownedMonsterId = monster1Id,
-            speciesId = AQUAFIN_SPECIES_ID,
-            speciesCode = "aquafin",
-            speciesName = "Aquafin",
+            speciesId = MARGOSTA_SPECIES_ID,
+            speciesCode = "margosta",
+            speciesName = "Margosta",
             elementType = ElementType.WATER,
-            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
             level = 5,
             initialHp = 135,
             remainingHp = remainingHp1,
@@ -103,11 +103,11 @@ object TestHistoryFixtures {
         TeamMemberSnapshot(
             slotPosition = 2,
             ownedMonsterId = monster2Id,
-            speciesId = SPROUTLING_SPECIES_ID,
-            speciesCode = "sproutling",
-            speciesName = "Sproutling",
+            speciesId = FALENA_SPECIES_ID,
+            speciesCode = "falena",
+            speciesName = "Falena",
             elementType = ElementType.GRASS,
-            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/sproutling.svg",
+            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/falena.png",
             level = 5,
             initialHp = 140,
             remainingHp = remainingHp2,
@@ -128,7 +128,7 @@ object TestHistoryFixtures {
         correlationId: String = "corr-${UUID.randomUUID()}",
     ): RecordEncounterHistoryCommand {
         val team = defaultTeam()
-        val opponent = pyrokitOpponent(level = 6, threshold = 1)
+        val opponent = polveOpponent(level = 6, threshold = 1)
         val acquired = SettledMonsterSnapshot(
             ownedMonsterId = UUID.randomUUID(),
             speciesId = opponent.speciesId,
@@ -181,7 +181,7 @@ object TestHistoryFixtures {
         completedAt: Instant = Instant.parse("2026-12-10T11:00:00Z"),
     ): RecordEncounterHistoryCommand {
         val team = defaultTeam()
-        val opponent = pyrokitOpponent(level = 5, threshold = 0)
+        val opponent = polveOpponent(level = 5, threshold = 0)
         return RecordEncounterHistoryCommand(
             eventId = eventId,
             eventType = "encounter.settlement.completed.v1",
@@ -220,7 +220,7 @@ object TestHistoryFixtures {
         completedAt: Instant = Instant.parse("2026-12-10T11:30:00Z"),
     ): RecordEncounterHistoryCommand {
         val team = defaultTeam()
-        val opponent = pyrokitOpponent(level = 8, threshold = 2)
+        val opponent = polveOpponent(level = 8, threshold = 2)
         val upgraded = SettledMonsterSnapshot(
             ownedMonsterId = UUID.randomUUID(),
             speciesId = opponent.speciesId,
@@ -276,23 +276,23 @@ object TestHistoryFixtures {
         val m1 = UUID.randomUUID()
         val m2 = UUID.randomUUID()
         val team = defaultTeam(monster1Id = m1, monster2Id = m2, remainingHp1 = 0, remainingHp2 = 0)
-        val opponent = pyrokitOpponent(level = 7, threshold = 2)
+        val opponent = polveOpponent(level = 7, threshold = 2)
         val lost = LostMonsterSnapshot(
             ownedMonsterId = m1,
-            speciesId = AQUAFIN_SPECIES_ID,
-            speciesCode = "aquafin",
-            speciesName = "Aquafin",
+            speciesId = MARGOSTA_SPECIES_ID,
+            speciesCode = "margosta",
+            speciesName = "Margosta",
             elementType = ElementType.WATER,
-            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
             level = 5,
         )
         val knockedDown = SettledMonsterSnapshot(
             ownedMonsterId = m2,
-            speciesId = SPROUTLING_SPECIES_ID,
-            speciesCode = "sproutling",
-            speciesName = "Sproutling",
+            speciesId = FALENA_SPECIES_ID,
+            speciesCode = "falena",
+            speciesName = "Falena",
             elementType = ElementType.GRASS,
-            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/sproutling.svg",
+            imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/falena.png",
             level = 5,
             currentHp = 0,
             maxHp = 140,
@@ -342,16 +342,16 @@ object TestHistoryFixtures {
             remainingHp1 = if (withKnockdownPenalty) 0 else 100,
             remainingHp2 = 140,
         )
-        val opponent = pyrokitOpponent(level = 6, threshold = 1)
+        val opponent = polveOpponent(level = 6, threshold = 1)
         val knockedDown = if (withKnockdownPenalty) {
             listOf(
                 SettledMonsterSnapshot(
                     ownedMonsterId = m1,
-                    speciesId = AQUAFIN_SPECIES_ID,
-                    speciesCode = "aquafin",
-                    speciesName = "Aquafin",
+                    speciesId = MARGOSTA_SPECIES_ID,
+                    speciesCode = "margosta",
+                    speciesName = "Margosta",
                     elementType = ElementType.WATER,
-                    imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                    imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                     level = 5,
                     currentHp = 0,
                     maxHp = 135,

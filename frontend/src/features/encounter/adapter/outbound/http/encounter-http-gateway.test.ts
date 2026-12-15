@@ -3,12 +3,12 @@ import { createEncounterHttpGateway } from "./encounter-http-gateway";
 
 const ability = {
 	id: "ability-1",
-	code: "ember",
-	name: "Ember",
+	code: "tornado-di-fuoco",
+	name: "Tornado di fuoco",
 	type: "FIRE",
 	power: 20,
-	accuracy: 95,
-	description: "A small flame.",
+	accuracy: 100,
+	description: "Scaglia un vortice rovente contro il bersaglio.",
 };
 
 const encounterResponse = {
@@ -27,11 +27,11 @@ const encounterResponse = {
 			slotPosition: 1,
 			ownedMonsterId: "monster-1",
 			speciesId: "species-1",
-			speciesCode: "pyrokit",
-			speciesName: "Pyrokit",
+			speciesCode: "polve",
+			speciesName: "Polve",
 			elementType: "FIRE",
 			imageUrl:
-				"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+				"https://localhost:8443/api/v1/catalog/assets/species/polve.png",
 			level: 4,
 			currentHp: 70,
 			maxHp: 80,
@@ -44,11 +44,12 @@ const encounterResponse = {
 	],
 	opponent: {
 		speciesId: "species-2",
-		speciesCode: "aquail",
-		speciesName: "Aquail",
+		speciesCode: "margosta",
+		speciesName: "Margosta",
 		elementType: "WATER",
 		description: "A wild opponent.",
-		imageUrl: "https://localhost:8443/api/v1/catalog/assets/species/aquail.svg",
+		imageUrl:
+			"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
 		level: 5,
 		threshold: 1,
 		currentHp: 90,
@@ -102,7 +103,7 @@ describe("HTTP encounter gateway", () => {
 		);
 		expect(result.options).toHaveLength(1);
 		expect(result.options[0].imageUrl).toBe(
-			"/api/v1/catalog/assets/species/aquail.svg",
+			"/api/v1/catalog/assets/species/margosta.png",
 		);
 	});
 
@@ -116,7 +117,7 @@ describe("HTTP encounter gateway", () => {
 			accessToken: "access-token",
 		});
 		expect(result.encounter?.teamMonsters[0].imageUrl).toBe(
-			"/api/v1/catalog/assets/species/pyrokit.svg",
+			"/api/v1/catalog/assets/species/polve.png",
 		);
 	});
 

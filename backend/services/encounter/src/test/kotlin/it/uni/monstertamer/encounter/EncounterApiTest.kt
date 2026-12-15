@@ -222,7 +222,7 @@ class EncounterApiTest {
                   "commandId":"${UUID.randomUUID()}",
                   "expectedVersion":1,
                   "type":"ATTACK",
-                  "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}",
+                  "abilityId":"${StubUpstreamServicesResource.SPISCCCC_ID}",
                   "outcome":"VICTORY",
                   "damage":99999
                 }
@@ -327,7 +327,7 @@ class EncounterApiTest {
                       "commandId":"${UUID.randomUUID()}",
                       "expectedVersion":$currentVersion,
                       "type":"ATTACK",
-                      "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}"
+                      "abilityId":"${StubUpstreamServicesResource.SPISCCCC_ID}"
                     }
                     """.trimIndent(),
                 )

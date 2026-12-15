@@ -15,9 +15,9 @@ auth:bearer {
 }
 
 tests {
-  test("all 21 abilities are returned with elemental types", function () {
+  test("all 65 abilities are returned with elemental types", function () {
     expect(res.getStatus()).to.equal(200);
-    expect(res.getBody().abilities).to.be.an("array").with.lengthOf(21);
+    expect(res.getBody().abilities).to.be.an("array").with.lengthOf(65);
   });
 }
 

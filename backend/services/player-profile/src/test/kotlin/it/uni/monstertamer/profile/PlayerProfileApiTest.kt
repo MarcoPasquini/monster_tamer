@@ -397,7 +397,7 @@ class PlayerProfileApiTest {
         given()
             .header("Authorization", "Bearer $token")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"]}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(400)
@@ -407,7 +407,7 @@ class PlayerProfileApiTest {
         // Step 1: Collection persistent failure -> 503 COLLECTION_UNAVAILABLE, status stays PENDING, profile NOT yet mutated
         setStubMode("COLLECTION_PERSISTENT_FAIL")
         val initKey = "init-${UUID.randomUUID()}"
-        val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Red Tamer","avatarId":"61111111-1111-4111-8111-000000000001"}"""
+        val initBody = """{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"],"displayName":"Red Tamer","avatarId":"61111111-1111-4111-8111-000000000001"}"""
 
         given()
             .header("Authorization", "Bearer $token")
@@ -454,7 +454,7 @@ class PlayerProfileApiTest {
             .body("status", equalTo("STARTER_GRANTED"))
             .body("initialized", equalTo(false))
             .body("grantedStarters", hasSize<Any>(1))
-            .body("grantedStarters[0].speciesCode", equalTo("pyrokit"))
+            .body("grantedStarters[0].speciesCode", equalTo("polve"))
 
         val statsBeforeFinalRetry = getStubStats()
         val collectionCallsBeforeFinal = statsBeforeFinalRetry["collectionCalls"] as Int
@@ -511,7 +511,7 @@ class PlayerProfileApiTest {
             .header("Authorization", "Bearer $token")
             .header("Idempotency-Key", initKey)
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.AQUAFIN_SPECIES_ID}"]}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.MARGOSTA_SPECIES_ID}"]}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(409)
@@ -562,7 +562,7 @@ class PlayerProfileApiTest {
             .header("Authorization", "Bearer $token1")
             .header("Idempotency-Key", "init-good-${UUID.randomUUID()}")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Real Name","avatarId":"$avatar2"}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"],"displayName":"Real Name","avatarId":"$avatar2"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(201)
@@ -580,7 +580,7 @@ class PlayerProfileApiTest {
             .header("Authorization", "Bearer $token2")
             .header("Idempotency-Key", key2)
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Auto Recovered","avatarId":"$avatar1"}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"],"displayName":"Auto Recovered","avatarId":"$avatar1"}""")
             .`when`().post("/api/v1/players/me/initialization")
             .then()
             .statusCode(503)
@@ -609,7 +609,7 @@ class PlayerProfileApiTest {
         val player3 = UUID.randomUUID()
         val token3 = TestJwtTokens.sign(subject = player3.toString())
         val key3 = "init-concurrent-${UUID.randomUUID()}"
-        val body3 = """{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}"""
+        val body3 = """{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"]}"""
         setStubMode("HOLD_COLLECTION")
         val executor = Executors.newSingleThreadExecutor()
         try {
@@ -692,22 +692,22 @@ class PlayerProfileApiTest {
         given().header("Authorization", "Bearer $tokenAlice")
             .header("Idempotency-Key", "init-alice-$suffix")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Alice Display"}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"],"displayName":"Alice Display"}""")
             .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
         given().header("Authorization", "Bearer $tokenBob")
             .header("Idempotency-Key", "init-bob-$suffix")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"],"displayName":"Bob Display"}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"],"displayName":"Bob Display"}""")
             .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
         given().header("Authorization", "Bearer $tokenCharlie")
             .header("Idempotency-Key", "init-charlie-$suffix")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"]}""")
             .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
         given().header("Authorization", "Bearer $tokenInitializedOnly")
             .header("Idempotency-Key", "init-only-$suffix")
             .contentType(ContentType.JSON)
-            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.PYROKIT_SPECIES_ID}"]}""")
+            .body("""{"starterSpeciesIds":["${StubUpstreamServerResource.POLVE_SPECIES_ID}"]}""")
             .`when`().post("/api/v1/players/me/initialization").then().statusCode(201)
 
         // Case 1 + [P3]: Search with limit=2 across 3 initialized other accounts returns 2 items AND totalCount=3

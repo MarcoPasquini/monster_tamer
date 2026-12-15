@@ -214,13 +214,13 @@ class RestCollectionPurchaseGatewayTest {
         assertEquals(5, prevalidation.currentLevel)
 
         val upgrade = strictMapper.readValue(
-            """{"operationId":"${UUID.randomUUID()}","playerId":"${UUID.randomUUID()}","previousLevel":4,"monster":{"id":"${UUID.randomUUID()}","speciesCode":"pyrokit","level":5,"currentHp":90,"maxHp":100}}""",
+            """{"operationId":"${UUID.randomUUID()}","playerId":"${UUID.randomUUID()}","previousLevel":4,"monster":{"id":"${UUID.randomUUID()}","speciesCode":"polve","level":5,"currentHp":90,"maxHp":100}}""",
             CollectionUpgradeResponse::class.java,
         )
         assertEquals(5, upgrade.monster.level)
 
         val heal = strictMapper.readValue(
-            """{"operationId":"${UUID.randomUUID()}","playerId":"${UUID.randomUUID()}","healedAmount":25,"monster":{"id":"${UUID.randomUUID()}","speciesCode":"pyrokit","level":5,"currentHp":90,"maxHp":100,"status":"AVAILABLE"}}""",
+            """{"operationId":"${UUID.randomUUID()}","playerId":"${UUID.randomUUID()}","healedAmount":25,"monster":{"id":"${UUID.randomUUID()}","speciesCode":"polve","level":5,"currentHp":90,"maxHp":100,"status":"AVAILABLE"}}""",
             CollectionHealResponse::class.java,
         )
         assertEquals(25, heal.healedAmount)

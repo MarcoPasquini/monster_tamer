@@ -18,7 +18,7 @@ function monster(
 		speciesCode: id,
 		speciesName: id.toUpperCase(),
 		elementType: "FIRE",
-		imageUrl: "https://cdn.monsters.test/monster.svg",
+		imageUrl: "https://cdn.monsters.test/monster.png",
 		level: 1,
 		currentHp: status === "AVAILABLE" ? 95 : 0,
 		maxHp: 95,

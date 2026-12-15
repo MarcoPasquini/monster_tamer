@@ -120,7 +120,7 @@ class EncounterMessagingTest {
                       "commandId":"$cmdId",
                       "expectedVersion":1,
                       "type":"ATTACK",
-                      "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}"
+                      "abilityId":"${StubUpstreamServicesResource.SPISCCCC_ID}"
                     }
                     """.trimIndent(),
                 )
@@ -144,7 +144,7 @@ class EncounterMessagingTest {
                           "commandId":"${UUID.randomUUID()}",
                           "expectedVersion":$version,
                           "type":"ATTACK",
-                          "abilityId":"${StubUpstreamServicesResource.AQUA_JET_ID}"
+                          "abilityId":"${StubUpstreamServicesResource.SPISCCCC_ID}"
                         }
                         """.trimIndent(),
                     )

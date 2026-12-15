@@ -44,7 +44,7 @@ class RestCatalogGatewayTest {
         name = code,
         type = "NORMAL",
         description = code,
-        imageUrl = "/api/v1/catalog/assets/species/$code.svg",
+        imageUrl = "/api/v1/catalog/assets/species/$code.png",
         baseStats = CatalogStatsDto(hp = 100, attack = 20, speed = 20),
         abilities = listOf(
             CatalogAbilityDto(

@@ -30,8 +30,8 @@ class BffApiTest {
     private val playerId = UUID.fromString("11111111-1111-4111-8111-111111111111")
     private val monster1Id = UUID.fromString("22222222-2222-4222-8222-000000000001")
     private val monster2Id = UUID.fromString("22222222-2222-4222-8222-000000000002")
-    private val species1Id = UUID.fromString("51111111-1111-4111-8111-000000000001")
-    private val species2Id = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    private val species1Id = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    private val species2Id = UUID.fromString("51111111-1111-4111-8111-000000000013")
     private val teamId = UUID.fromString("33333333-3333-4333-8333-000000000001")
     private val encounterId = UUID.fromString("44444444-4444-4444-8444-000000000001")
     private val settlementId = UUID.fromString("66666666-6666-4666-8666-000000000001")
@@ -537,13 +537,12 @@ class BffApiTest {
           "species":[
             {
               "id":"$species1Id",
-              "code":"pyrokit",
-              "name":"Pyrokit",
+              "code":"polve",
+              "name":"Polve",
               "type":"FIRE",
-              "description":"Ember fox.",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
-              "asciiArtUrl":"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.ascii.v1.json",
-              "baseStats":{"hp":95,"attack":26,"speed":24},
+              "description":"Volpe fulminea.",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/polve.png",
+              "baseStats":{"hp":90,"attack":20,"speed":29},
               "abilities":[]
             }
           ]
@@ -557,10 +556,10 @@ class BffApiTest {
               "id":"$monster1Id",
               "playerId":"$playerId",
               "speciesId":"$species1Id",
-              "speciesCode":"pyrokit",
-              "speciesName":"Pyrokit",
+              "speciesCode":"polve",
+              "speciesName":"Polve",
               "elementType":"FIRE",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/polve.png",
               "level":3,
               "currentHp":70,
               "maxHp":100,
@@ -577,10 +576,10 @@ class BffApiTest {
               "id":"$monster2Id",
               "playerId":"$playerId",
               "speciesId":"$species2Id",
-              "speciesCode":"aquafin",
-              "speciesName":"Aquafin",
+              "speciesCode":"margosta",
+              "speciesName":"Margosta",
               "elementType":"WATER",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
               "level":2,
               "currentHp":0,
               "maxHp":95,
@@ -614,10 +613,10 @@ class BffApiTest {
                 "id":"$monster1Id",
                 "playerId":"$playerId",
                 "speciesId":"$species1Id",
-                "speciesCode":"pyrokit",
-                "speciesName":"Pyrokit",
+                "speciesCode":"polve",
+                "speciesName":"Polve",
                 "elementType":"FIRE",
-                "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/polve.png",
                 "level":3,
                 "currentHp":70,
                 "maxHp":100,
@@ -689,11 +688,11 @@ class BffApiTest {
             "teamMonsters":[],
             "opponent":{
               "speciesId":"$species2Id",
-              "speciesCode":"aquafin",
-              "speciesName":"Aquafin",
+              "speciesCode":"margosta",
+              "speciesName":"Margosta",
               "elementType":"WATER",
-              "description":"Wild otter",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+              "description":"Crostaceo muscoloso",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
               "level":4,
               "threshold":1,
               "currentHp":100,
@@ -722,11 +721,11 @@ class BffApiTest {
           "options":[
             {
               "speciesId":"$species2Id",
-              "speciesCode":"aquafin",
-              "speciesName":"Aquafin",
+              "speciesCode":"margosta",
+              "speciesName":"Margosta",
               "elementType":"WATER",
-              "description":"Wild otter",
-              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+              "description":"Crostaceo muscoloso",
+              "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
               "level":4,
               "threshold":1,
               "maxHp":110,
@@ -769,10 +768,10 @@ class BffApiTest {
               "threshold":1,
               "opponent":{
                 "speciesId":"$species2Id",
-                "speciesCode":"aquafin",
-                "speciesName":"Aquafin",
+                "speciesCode":"margosta",
+                "speciesName":"Margosta",
                 "elementType":"WATER",
-                "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                "imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                 "level":3,
                 "threshold":1
               },

@@ -438,10 +438,10 @@ class EconomyApiTest {
                   "acquiredMonster": {
                     "id": "$acquiredId",
                     "speciesId": "$acquiredSpeciesId",
-                    "speciesCode": "pyrokit",
-                    "speciesName": "Pyrokit",
+                    "speciesCode": "polve",
+                    "speciesName": "Polve",
                     "elementType": "FIRE",
-                    "imageUrl": "/pyrokit.svg",
+                    "imageUrl": "/polve.png",
                     "level": 1,
                     "currentHp": 25,
                     "maxHp": 100,
@@ -484,13 +484,13 @@ class EconomyApiTest {
             .body("rewards.walletTransactionId", not(emptyOrNullString()))
             .body("consequences.acquisitionOutcome", equalTo("ACQUIRED"))
             .body("consequences.acquiredMonster.ownedMonsterId", equalTo(acquiredId.toString()))
-            .body("consequences.acquiredMonster.speciesCode", equalTo("pyrokit"))
+            .body("consequences.acquiredMonster.speciesCode", equalTo("polve"))
             .body("consequences.upgradedMonster", nullValue())
             .body("consequences.duplicateSpeciesId", nullValue())
             .body("consequences.lostMonsterIds", hasSize<Any>(1))
             .body("consequences.lostMonsterIds[0]", equalTo(lostMonsterId.toString()))
             .body("consequences.lostMonsters", hasSize<Any>(1))
-            .body("consequences.lostMonsters[0].speciesCode", equalTo("aquafin"))
+            .body("consequences.lostMonsters[0].speciesCode", equalTo("margosta"))
             .body("consequences.knockedDownMonsters", hasSize<Any>(0))
 
         // Upgraded monster settlement exposes upgradedMonster.previousLevel and walletTransactionId
@@ -519,10 +519,10 @@ class EconomyApiTest {
                   "upgradedMonster": {
                     "id": "$upgradedId",
                     "speciesId": "${upgradeCmd.opponentSnapshot.speciesId}",
-                    "speciesCode": "pyrokit",
-                    "speciesName": "Pyrokit",
+                    "speciesCode": "polve",
+                    "speciesName": "Polve",
                     "elementType": "FIRE",
-                    "imageUrl": "/pyrokit.svg",
+                    "imageUrl": "/polve.png",
                     "level": 6,
                     "previousLevel": 3,
                     "currentHp": 120,

@@ -80,7 +80,6 @@ data class StarterSpeciesDto(
     val type: String,
     val description: String,
     val imageUrl: String,
-    val asciiArtUrl: String,
     val baseStats: SpeciesStatsDto,
     val abilities: List<MonsterAbilityDto>,
 )

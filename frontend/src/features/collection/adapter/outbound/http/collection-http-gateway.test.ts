@@ -4,15 +4,15 @@ import { createCollectionHttpGateway } from "./collection-http-gateway";
 const ownedMonsterResponse = {
 	id: "monster-1",
 	speciesId: "species-1",
-	speciesCode: "pyrokit",
-	speciesName: "Pyrokit",
+	speciesCode: "polve",
+	speciesName: "Polve",
 	elementType: "FIRE",
-	imageUrl: "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+	imageUrl: "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
 	level: 1,
-	currentHp: 95,
-	maxHp: 95,
-	attack: 26,
-	speed: 24,
+	currentHp: 90,
+	maxHp: 90,
+	attack: 20,
+	speed: 29,
 	status: "AVAILABLE",
 	inTeam: true,
 	teamSlotPosition: 1,
@@ -40,7 +40,7 @@ describe("HTTP collection gateway", () => {
 		expect(requestedUrl).toBe("https://game.test/api/v1/roster/monsters");
 		expect(roster.totalCount).toBe(1);
 		expect(roster.monsters[0].imageUrl).toBe(
-			"/api/v1/catalog/assets/species/pyrokit.svg",
+			"/api/v1/catalog/assets/species/polve.png",
 		);
 	});
 
@@ -56,8 +56,8 @@ describe("HTTP collection gateway", () => {
 
 		const monster = await gateway.getOwnedMonster("access-token", "monster 1");
 		expect(requestedUrl).toBe("/api/v1/roster/monsters/monster%201");
-		expect(monster.speciesName).toBe("Pyrokit");
-		expect(monster.currentHp).toBe(95);
+		expect(monster.speciesName).toBe("Polve");
+		expect(monster.currentHp).toBe(90);
 	});
 
 	it("loads the current team with slot validity", async () => {
@@ -78,7 +78,7 @@ describe("HTTP collection gateway", () => {
 		const team = await gateway.getCurrentTeam("access-token");
 		expect(requestedUrl).toBe("/api/v1/teams/current");
 		expect(team.valid).toBe(true);
-		expect(team.slots[0].monster.speciesName).toBe("Pyrokit");
+		expect(team.slots[0].monster.speciesName).toBe("Polve");
 	});
 
 	it("saves the ordered draft against the loaded team version", async () => {

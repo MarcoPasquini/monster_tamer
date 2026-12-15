@@ -27,7 +27,7 @@ class TeamAndPoliciesTest {
             name = "Species $speciesSuffix",
             type = ElementType.FIRE,
             description = "Test",
-            imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/pyrokit.svg",
+            imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/polve.png",
             baseStats = BaseStats(100, 20, 20),
             abilities = emptyList(),
         )
