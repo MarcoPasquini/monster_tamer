@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+results/
+*.html
+*_stats.csv
+*_failures.csv
+*_exceptions.csv

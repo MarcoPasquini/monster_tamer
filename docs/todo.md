@@ -34,7 +34,7 @@ contingencies (collisioni se non a turni?, casi limite, cose simultanee, crash, 
   - [ ] Report finale in PDF (seguendo suo formato)
   - [ ] OpenAPI specification files (REST API) per ogni microservizio e gateway... (tutto backend)
   - [ ] Collezione di test in JSON (compatibili con Bruno/Postman) per almeno tre microservizi interni (escluso API gateway o DB manager). (Sottocartella)
-  - [ ] Test di performance con file Locust
+  - [x] Test di performance con file Locust
   - [ ] Copia dei file YAML con le GitHub Actions (workflow).
   - [ ] Backlog delle user stories completato da noi (che include solo le user stories che facciamo).
   - [ ] No architectural smells, a meno di "Endpoint-based Interaction".
@@ -46,7 +46,7 @@ contingencies (collisioni se non a turni?, casi limite, cose simultanee, crash, 
   - [ ] Sia unit test che integration tests
   - [ ] Test scritti in un file JSON compatibile con Bruno/Postman
   - [ ] Test riusabili contro gateway come integration test
-  - [ ] Performance testing con Locust (solo) sul gateway che copra le funzionalità core.
+  - [x] Performance testing con Locust (solo) sul gateway che copra le funzionalità core.
   - [ ] Test devono verificare anche acceptance criteria dei backlog (including game-rule validation, ownership checks, encounter outcomes and persistence of progress).
 - [ ] Security
   - [ ] Container in user mode

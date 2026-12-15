@@ -138,6 +138,16 @@ bun test
 bun run build
 ```
 
+Run gateway-only Locust performance tests after installing `performance/requirements.txt` and providing a test-account token:
+
+```bash
+performance/.venv/bin/locust -f performance/locustfile.py \
+    --host https://localhost:8443 --headless \
+    --users 3 --spawn-rate 1 --run-time 2m
+```
+
+See [the performance-test guide](performance/README.md) for setup, refresh-token authentication, HTML/CSV reports, and the complete stateful encounter journey.
+
 Each backend application exposes health, metrics, and generated OpenAPI on its internal HTTPS listener; Keycloak health is exposed on its private HTTPS management port. Examples from inside the Compose network:
 
 ```bash
