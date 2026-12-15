@@ -21,7 +21,7 @@
         <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
         <skipITs>false</skipITs>
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
-        <archunit.version>1.4.1</archunit.version>
+        <archunit.version>1.5.1</archunit.version>
         <rabbitmq-amqp-client.version>5.35.0</rabbitmq-amqp-client.version>
         <spotbugs-plugin.version>4.10.5.0</spotbugs-plugin.version>
         <findsecbugs.version>1.14.0</findsecbugs.version>
