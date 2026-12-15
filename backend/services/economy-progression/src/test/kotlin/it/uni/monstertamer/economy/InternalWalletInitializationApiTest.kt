@@ -36,6 +36,7 @@ class InternalWalletInitializationApiTest {
             .`when`().post("/internal/v1/economy/wallets/initialize")
             .then()
             .statusCode(201)
+            .header("Cache-Control", equalTo("no-store"))
             .body("operationId", notNullValue())
             .body("playerId", equalTo(playerId.toString()))
             .body("balanceCoins", equalTo(0))
@@ -179,7 +180,21 @@ class InternalWalletInitializationApiTest {
             .then()
             .statusCode(400)
             .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
             .body("code", equalTo("INVALID_WALLET_INITIALIZATION"))
+
+        // Unknown field -> 400 MALFORMED_REQUEST
+        given()
+            .header("Authorization", "Bearer ${serviceToken()}")
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","balanceCoins":999999}""")
+            .`when`().post("/internal/v1/economy/wallets/initialize")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
     }
 
     private fun countWalletRows(playerId: UUID): Long =

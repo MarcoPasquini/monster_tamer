@@ -19,17 +19,22 @@ for command in docker openssl python3; do
     command -v "$command" >/dev/null 2>&1 || { echo "Required command not found: $command" >&2; exit 1; }
 done
 
-# Verify compose.yaml wires postgres-entrypoint.sh, all DB secrets, and health dependencies.
+# Verify compose.yaml wires postgres-entrypoint.sh, non-root user, TLS secrets, JDBC TLS URLs, and health dependencies.
 docker compose -f "$ROOT_DIR/compose.yaml" config --format json | python3 -c '
 import json, sys
 cfg = json.load(sys.stdin)
 pg = cfg["services"]["postgres"]
 assert "/infra/postgres/postgres-entrypoint.sh" in pg.get("entrypoint", []), pg.get("entrypoint")
+pg_user = pg.get("user")
+assert pg_user == "70:70", f"postgres must run as non-root 70:70, got {pg_user}"
 hc_test = " ".join(pg.get("healthcheck", {}).get("test", []))
 assert "/tmp/postgres-provisioned" in hc_test, hc_test
+assert "PGSSLMODE=verify-full" in hc_test, hc_test
 pg_secrets = {s["source"] if isinstance(s, dict) else s for s in pg.get("secrets", [])}
 expected_secrets = {
     "postgres_admin_password",
+    "postgres_tls_cert",
+    "postgres_tls_key",
     "keycloak_db_password",
     "profile_db_password",
     "catalog_db_password",
@@ -40,8 +45,14 @@ expected_secrets = {
 }
 assert expected_secrets.issubset(pg_secrets), f"Missing postgres secrets: {expected_secrets - pg_secrets}"
 for svc in ("keycloak", "player-profile", "monster-catalog", "collection-team", "encounter", "economy-progression", "encounter-history"):
-    dep = cfg["services"][svc].get("depends_on", {}).get("postgres", {})
+    svc_cfg = cfg["services"][svc]
+    dep = svc_cfg.get("depends_on", {}).get("postgres", {})
     assert dep.get("condition") == "service_healthy", f"{svc} must wait for healthy postgres"
+    svc_secrets = {s["source"] if isinstance(s, dict) else s for s in svc_cfg.get("secrets", [])}
+    assert "postgres_tls_cert" in svc_secrets, f"{svc} must mount postgres_tls_cert"
+    env = svc_cfg.get("environment", {})
+    jdbc_url = env.get("KC_DB_URL") if svc == "keycloak" else env.get("QUARKUS_DATASOURCE_JDBC_URL")
+    assert jdbc_url and "sslmode=verify-full" in jdbc_url and "sslrootcert=/run/secrets/postgres_tls_cert.pem" in jdbc_url, (svc, jdbc_url)
 '
 
 mkdir -p "$TEMP_DIR/secrets"
@@ -61,12 +72,21 @@ for secret_name in "${secret_names[@]}"; do
     chmod 0444 "$TEMP_DIR/secrets/$secret_name"
 done
 
+openssl req -x509 -newkey rsa:3072 -nodes -days 3650 \
+    -keyout "$TEMP_DIR/secrets/postgres_tls_key.pem" \
+    -out "$TEMP_DIR/secrets/postgres_tls_cert.pem" \
+    -subj "/CN=postgres" \
+    -addext "subjectAltName=DNS:postgres,DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1
+chmod 0444 "$TEMP_DIR/secrets/postgres_tls_key.pem" "$TEMP_DIR/secrets/postgres_tls_cert.pem"
+
 start_postgres() {
     local -a entrypoint_args=()
     local -a container_command=()
+    local -a extra_run_args=()
     if [[ "${1:-}" == "current" ]]; then
         entrypoint_args=(--entrypoint /usr/bin/env)
         container_command=(bash /infra/postgres/postgres-entrypoint.sh)
+        extra_run_args=(--user 70:70 --add-host postgres:127.0.0.1)
     else
         entrypoint_args=(--entrypoint /usr/local/bin/docker-entrypoint.sh)
         container_command=(postgres)
@@ -74,6 +94,7 @@ start_postgres() {
 
     docker run --detach \
         --name "$CONTAINER_NAME" \
+        "${extra_run_args[@]}" \
         --volume "$VOLUME_NAME:/var/lib/postgresql" \
         --volume "$ROOT_DIR/infra/postgres:/infra/postgres:ro" \
         --volume "$TEMP_DIR/secrets:/run/secrets:ro" \
@@ -108,9 +129,22 @@ wait_for_provisioning() {
 }
 
 query_scalar() {
-    docker exec "$CONTAINER_NAME" bash -c \
-        'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" psql -h 127.0.0.1 -U postgres -d monster_tamer --tuples-only --no-align --command "$1"' \
-        _ "$1"
+    local ssl_mode="${2:-}"
+    docker exec "$CONTAINER_NAME" bash -c '
+        PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"
+        export PGPASSWORD
+        if [[ -n "$2" ]]; then
+            export PGSSLMODE="$2"
+        elif [[ -r /tmp/postgres-tls/server.crt ]]; then
+            export PGSSLMODE=verify-full
+        else
+            export PGSSLMODE=prefer
+        fi
+        if [[ -r /tmp/postgres-tls/server.crt ]]; then
+            export PGSSLROOTCERT=/tmp/postgres-tls/server.crt
+        fi
+        psql -h 127.0.0.1 -U postgres -d monster_tamer --tuples-only --no-align --command "$1"
+    ' _ "$1" "$ssl_mode"
 }
 
 assert_role_login() {
@@ -120,13 +154,26 @@ assert_role_login() {
     local pg_ip
     pg_ip="$(docker exec "$CONTAINER_NAME" sh -c 'hostname -i | awk "{print \$1}"')"
     local result
-    result="$(docker exec --env PGPASSWORD="$password" "$CONTAINER_NAME" \
-        psql -v ON_ERROR_STOP=1 -At -h "$pg_ip" -U "$role" -d monster_tamer \
-        -c "SELECT current_user || ':' || current_schema();")"
-    [[ "$result" == "$role:$expected_schema" ]] || {
-        echo "Role '$role' login/search_path check failed: got '$result', expected '$role:$expected_schema'" >&2
+    result="$(docker exec --env PGPASSWORD="$password" --env PGSSLMODE="verify-full" --env PGSSLROOTCERT="/run/secrets/postgres_tls_cert.pem" "$CONTAINER_NAME" \
+        psql -v ON_ERROR_STOP=1 -At -h postgres -U "$role" -d monster_tamer \
+        -c "SELECT current_user || ':' || current_schema() || ':' || (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid());")"
+    [[ "$result" == "$role:$expected_schema:true" ]] || {
+        echo "Role '$role' TLS verify-full login check failed: got '$result', expected '$role:$expected_schema:true'" >&2
         exit 1
     }
+    local remote_result
+    remote_result="$(docker exec --env PGPASSWORD="$password" --env PGSSLMODE="verify-ca" --env PGSSLROOTCERT="/run/secrets/postgres_tls_cert.pem" "$CONTAINER_NAME" \
+        psql -v ON_ERROR_STOP=1 -At -h "$pg_ip" -U "$role" -d monster_tamer \
+        -c "SELECT current_user || ':' || current_schema() || ':' || (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid());")"
+    [[ "$remote_result" == "$role:$expected_schema:true" ]] || {
+        echo "Role '$role' remote TLS login check failed: got '$remote_result', expected '$role:$expected_schema:true'" >&2
+        exit 1
+    }
+    if docker exec --env PGPASSWORD="$password" --env PGSSLMODE="disable" "$CONTAINER_NAME" \
+        psql -v ON_ERROR_STOP=1 -At -h "$pg_ip" -U "$role" -d monster_tamer -c "SELECT 1;" >/dev/null 2>&1; then
+        echo "Plaintext TCP connection for role '$role' was unexpectedly accepted!" >&2
+        exit 1
+    fi
 }
 
 assert_no_secrets_in_logs() {
@@ -164,8 +211,17 @@ docker rm "$CONTAINER_NAME" >/dev/null
 # Reuse that volume through the current entrypoint, as an upgraded deployment does.
 start_postgres current
 wait_for_provisioning
-[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('keycloak', 'player_profile', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "7" ]]
-[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('keycloak', 'player_profile', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')")" == "7" ]]
+[[ "$(query_scalar "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid();" verify-full)" == "t" ]] || {
+    echo "PostgreSQL admin TLS verify-full check failed" >&2
+    exit 1
+}
+if docker exec "$CONTAINER_NAME" bash -c \
+    'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=disable psql -h 127.0.0.1 -U postgres -d monster_tamer -c "SELECT 1;"' >/dev/null 2>&1; then
+    echo "PostgreSQL unexpectedly accepted a plaintext 127.0.0.1 TCP connection!" >&2
+    exit 1
+fi
+[[ "$(query_scalar "SELECT count(*) FROM pg_roles WHERE rolname IN ('keycloak', 'player_profile', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')" verify-full)" == "7" ]]
+[[ "$(query_scalar "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('keycloak', 'player_profile', 'monster_catalog', 'collection_team', 'encounter', 'economy_progression', 'encounter_history')" verify-full)" == "7" ]]
 ownership_count="$(query_scalar "
 SELECT count(*)
 FROM pg_namespace n
@@ -205,7 +261,7 @@ chmod 0444 "$TEMP_DIR/secrets/collection_db_password"
 docker exec --env PGHOST=127.0.0.1 "$CONTAINER_NAME" bash /infra/postgres/provision-roles.sh
 assert_role_login collection_team "$rotated_pw" collection_team
 pg_ip="$(docker exec "$CONTAINER_NAME" sh -c 'hostname -i | awk "{print \$1}"')"
-if docker exec --env PGPASSWORD="$collection_pw" "$CONTAINER_NAME" \
+if docker exec --env PGPASSWORD="$collection_pw" --env PGSSLMODE="verify-ca" --env PGSSLROOTCERT="/run/secrets/postgres_tls_cert.pem" "$CONTAINER_NAME" \
     psql -v ON_ERROR_STOP=1 -At -h "$pg_ip" -U collection_team -d monster_tamer -c "SELECT 1;" >/dev/null 2>&1; then
     echo "Old collection_team password still worked after password rotation!" >&2
     exit 1

@@ -71,6 +71,7 @@ class InitializeGameRequest {
     @field:Schema(
         description = "Selected starter species UUID(s) from Monster Catalog.",
         required = true,
+        minItems = 1,
     )
     var starterSpeciesIds: List<String>? = null
 
@@ -109,6 +110,7 @@ data class AvatarOptionResponse(
     val code: String,
     val name: String,
     val imageKey: String,
+    val imageUrl: String,
 )
 
 data class AvatarsListResponse(
@@ -117,10 +119,15 @@ data class AvatarsListResponse(
 
 data class PlayerProfileResponse(
     val playerId: String,
+    val username: String?,
     val displayName: String?,
     val avatar: AvatarOptionResponse?,
     val timezone: String,
     val initialized: Boolean,
+    @field:Schema(
+        description = "Current initialization workflow state",
+        enumeration = ["NOT_STARTED", "PENDING", "STARTER_GRANTED", "WALLET_INITIALIZED", "COMPLETED", "FAILED"],
+    )
     val initializationStatus: String,
     val initializedAt: Instant?,
     val version: Long,
@@ -137,6 +144,10 @@ data class PublicPlayerSummaryResponse(
 
 data class PlayerSearchItemResponse(
     val player: PublicPlayerSummaryResponse,
+    @field:Schema(
+        description = "Relationship state with the authenticated caller",
+        enumeration = ["NONE", "PENDING_SENT", "PENDING_RECEIVED", "FRIENDS"],
+    )
     val relationshipStatus: String,
     val friendshipId: String?,
 )
@@ -152,6 +163,10 @@ data class GrantedStarterResponse(
     val speciesId: String,
     val speciesCode: String,
     val speciesName: String,
+    @field:Schema(
+        description = "Monster element type",
+        enumeration = ["FIRE", "WATER", "GRASS", "ELECTRIC", "EARTH", "ICE", "NORMAL"],
+    )
     val elementType: String,
     val level: Int,
     val currentHp: Int,
@@ -161,6 +176,10 @@ data class GrantedStarterResponse(
 data class InitializationStatusResponse(
     val operationId: String?,
     val playerId: String,
+    @field:Schema(
+        description = "Current initialization workflow state",
+        enumeration = ["NOT_STARTED", "PENDING", "STARTER_GRANTED", "WALLET_INITIALIZED", "COMPLETED", "FAILED"],
+    )
     val status: String,
     val initialized: Boolean,
     val starterSpeciesIds: List<String>,
@@ -178,6 +197,10 @@ data class InitializationStatusResponse(
 
 data class InitializeGameResponse(
     val operationId: String,
+    @field:Schema(
+        description = "Completed initialization workflow state",
+        enumeration = ["PENDING", "STARTER_GRANTED", "WALLET_INITIALIZED", "COMPLETED", "FAILED"],
+    )
     val status: String,
     val replayed: Boolean,
     val profile: PlayerProfileResponse,
@@ -190,6 +213,10 @@ data class InitializeGameResponse(
 
 data class FriendshipItemResponse(
     val friendshipId: String,
+    @field:Schema(
+        description = "Friendship lifecycle state",
+        enumeration = ["PENDING", "ACCEPTED"],
+    )
     val status: String,
     val requesterId: String,
     val addresseeId: String,

@@ -5,8 +5,9 @@ info:
     \ orchestration, and friend management service."
   title: player-profile-service API
   version: 1.0.0-SNAPSHOT
-security:
-- bearerAuth: []
+servers:
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
 components:
   schemas:
     AvatarOptionResponse:
@@ -16,6 +17,7 @@ components:
       - code
       - name
       - imageKey
+      - imageUrl
       properties:
         id:
           type: string
@@ -24,6 +26,8 @@ components:
         name:
           type: string
         imageKey:
+          type: string
+        imageUrl:
           type: string
     AvatarsListResponse:
       type: object
@@ -69,6 +73,10 @@ components:
           type: string
         status:
           type: string
+          description: Friendship lifecycle state
+          enum:
+          - PENDING
+          - ACCEPTED
         requesterId:
           type: string
         addresseeId:
@@ -105,6 +113,15 @@ components:
           type: string
         elementType:
           type: string
+          description: Monster element type
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         level:
           type: integer
           format: int32
@@ -141,6 +158,14 @@ components:
           type: string
         status:
           type: string
+          description: Current initialization workflow state
+          enum:
+          - NOT_STARTED
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
         initialized:
           type: boolean
         starterSpeciesIds:
@@ -199,6 +224,7 @@ components:
           items:
             type: string
           description: Selected starter species UUID(s) from Monster Catalog.
+          minItems: 1
         displayName:
           type:
           - string
@@ -237,6 +263,13 @@ components:
           type: string
         status:
           type: string
+          description: Completed initialization workflow state
+          enum:
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
         replayed:
           type: boolean
         profile:
@@ -265,6 +298,7 @@ components:
       type: object
       required:
       - playerId
+      - username
       - displayName
       - avatar
       - timezone
@@ -277,6 +311,10 @@ components:
       properties:
         playerId:
           type: string
+        username:
+          type:
+          - string
+          - "null"
         displayName:
           type:
           - string
@@ -291,6 +329,14 @@ components:
           type: boolean
         initializationStatus:
           type: string
+          description: Current initialization workflow state
+          enum:
+          - NOT_STARTED
+          - PENDING
+          - STARTER_GRANTED
+          - WALLET_INITIALIZED
+          - COMPLETED
+          - FAILED
         initializedAt:
           anyOf:
           - $ref: "#/components/schemas/Instant"
@@ -317,6 +363,12 @@ components:
           $ref: "#/components/schemas/PublicPlayerSummaryResponse"
         relationshipStatus:
           type: string
+          description: Relationship state with the authenticated caller
+          enum:
+          - NONE
+          - PENDING_SENT
+          - PENDING_RECEIVED
+          - FRIENDS
         friendshipId:
           type:
           - string
@@ -438,7 +490,9 @@ components:
       bearerFormat: JWT
 tags:
 - name: Friends
-  description: Friend requests and active friend list management (US-28)
+  description: "Friend requests and active friend list management (US-33, US-34)"
+- name: Player Assets
+  description: Public static avatar image assets served by Player Profile
 - name: Player Profile
   description: "Player profile, avatars, player search, and game initialization"
 paths:
@@ -525,7 +579,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
         "422":
-          description: Player attempted to friend themselves (CANNOT_FRIEND_SELF)
+          description: Sender has not completed game initialization (PLAYER_NOT_INITIALIZED)
+            or attempted to friend themselves (CANNOT_FRIEND_SELF)
           content:
             application/problem+json:
               schema:
@@ -781,6 +836,39 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
+  /api/v1/players/assets/avatars/{fileName}:
+    get:
+      summary: Download a static player avatar image asset
+      description: "Serves a service-owned avatar image (PNG, SVG, or WebP) with immutable\
+        \ caching headers."
+      tags:
+      - Player Assets
+      parameters:
+      - description: Static avatar image file name
+        required: true
+        name: fileName
+        in: path
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Avatar image bytes
+          content:
+            image/png: {}
+            image/svg+xml: {}
+            image/webp: {}
+        "400":
+          description: Invalid avatar asset file name (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Avatar asset not found (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
   /api/v1/players/avatars:
     get:
       summary: List available player avatars
@@ -1003,7 +1091,7 @@ paths:
       summary: Search initialized players by projected username
       description: "Searches locally projected Keycloak usernames of initialized players\
         \ (initialized=true) in player-profile using case-insensitive literal substring\
-        \ matching (US-28 Case 1) and returns public profile fields and relationship\
+        \ matching (US-33 Case 1) and returns public profile fields and relationship\
         \ status. Uninitialized accounts are intentionally omitted because first-time\
         \ profile/game initialization is the player's first required action, avoiding\
         \ any coupling with Keycloak or auth services. Excludes the authenticated\
@@ -1011,21 +1099,29 @@ paths:
       tags:
       - Player Profile
       parameters:
-      - name: limit
-        in: query
+      - description: "Maximum number of matching players to return (1..50, default\
+          \ 20)"
+        required: false
         schema:
+          maximum: 50
+          minimum: 1
           type:
           - integer
           - "null"
-          format: int32
-        required: true
-      - name: query
+          default: 20
+        name: limit
         in: query
+      - description: Case-insensitive username substring query (2..32 characters after
+          trim)
+        required: true
         schema:
+          maxLength: 32
+          minLength: 2
           type:
           - string
           - "null"
-        required: true
+        name: query
+        in: query
       responses:
         "200":
           description: Matching players and their relationship status with the caller
@@ -1053,8 +1149,3 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
       security:
       - bearerAuth: []
-servers:
-- url: http://localhost:8080
-  description: Auto generated value
-- url: http://0.0.0.0:8080
-  description: Auto generated value

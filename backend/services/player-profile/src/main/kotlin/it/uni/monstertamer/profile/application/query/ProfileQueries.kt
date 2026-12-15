@@ -4,6 +4,7 @@ import java.util.UUID
 
 data class GetMyProfileQuery(
     val playerId: UUID,
+    val username: String? = null,
 )
 
 data class GetInitializationStatusQuery(

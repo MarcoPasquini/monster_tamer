@@ -19,6 +19,7 @@ import it.uni.monstertamer.profile.application.usecase.GetFriendshipUseCase
 import it.uni.monstertamer.profile.application.usecase.ListFriendsUseCase
 import it.uni.monstertamer.profile.application.usecase.RemoveFriendUseCase
 import it.uni.monstertamer.profile.application.usecase.SendFriendRequestUseCase
+import it.uni.monstertamer.profile.config.ProfileAssetsConfiguration
 import it.uni.monstertamer.serviceauth.AuthenticatedPlayerResolver
 import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.Consumes
@@ -42,7 +43,7 @@ import org.jboss.resteasy.reactive.RestResponse
 @Path("/api/v1/friends")
 @RequireGameAccess
 @Produces(MediaType.APPLICATION_JSON)
-@Tag(name = "Friends", description = "Friend requests and active friend list management (US-28)")
+@Tag(name = "Friends", description = "Friend requests and active friend list management (US-33, US-34)")
 @SecurityRequirement(name = "bearerAuth")
 class FriendsResource(
     private val playerResolver: AuthenticatedPlayerResolver,
@@ -53,6 +54,7 @@ class FriendsResource(
     private val declineFriendRequest: DeclineFriendRequestUseCase,
     private val cancelFriendRequest: CancelFriendRequestUseCase,
     private val removeFriend: RemoveFriendUseCase,
+    private val assetsConfig: ProfileAssetsConfiguration,
 ) {
     @GET
     @Operation(
@@ -80,6 +82,7 @@ class FriendsResource(
     )
     fun getFriends(): FriendsOverviewResponse = ProfileRestMapper.toResponse(
         listFriends.execute(ListFriendsQuery(playerResolver.requirePlayerId())),
+        assetsConfig.baseUrl(),
     )
 
     @POST
@@ -124,7 +127,7 @@ class FriendsResource(
             ),
             APIResponse(
                 responseCode = "422",
-                description = "Player attempted to friend themselves (CANNOT_FRIEND_SELF)",
+                description = "Sender has not completed game initialization (PLAYER_NOT_INITIALIZED) or attempted to friend themselves (CANNOT_FRIEND_SELF)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
         ],
@@ -134,7 +137,10 @@ class FriendsResource(
         val result = sendFriendRequest.execute(
             ProfileRestMapper.toSendFriendRequestCommand(player.playerId, player.username, request),
         )
-        return RestResponse.status(RestResponse.Status.CREATED, ProfileRestMapper.toResponse(result))
+        return RestResponse.status(
+            RestResponse.Status.CREATED,
+            ProfileRestMapper.toResponse(result, assetsConfig.baseUrl()),
+        )
     }
 
     @GET
@@ -176,6 +182,7 @@ class FriendsResource(
         val friendshipId = ProfileRestMapper.parseRequiredUuid(rawFriendshipId, "friendshipId")
         return ProfileRestMapper.toResponse(
             getFriendship.execute(GetFriendshipQuery(playerResolver.requirePlayerId(), friendshipId)),
+            assetsConfig.baseUrl(),
         )
     }
 
@@ -219,6 +226,7 @@ class FriendsResource(
         val friendshipId = ProfileRestMapper.parseRequiredUuid(rawFriendshipId, "friendshipId")
         return ProfileRestMapper.toResponse(
             acceptFriendRequest.execute(AcceptFriendRequestCommand(player.playerId, player.username, friendshipId)),
+            assetsConfig.baseUrl(),
         )
     }
 

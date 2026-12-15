@@ -57,17 +57,17 @@ import java.util.UUID
 class ProfileAndFriendshipUseCasesTest {
     private val avatar1 = AvatarOption(
         id = UUID.fromString("61111111-1111-4111-8111-000000000001"),
-        code = "tamer-ember",
-        name = "Ember Tamer",
-        imageKey = "avatars/tamer-ember",
+        code = "moon-traveler",
+        name = "Moon Traveler",
+        imageKey = "avatars/moon-traveler.png",
         active = true,
         sortOrder = 1,
     )
     private val avatar2 = AvatarOption(
         id = UUID.fromString("61111111-1111-4111-8111-000000000002"),
-        code = "tamer-tide",
-        name = "Tide Tamer",
-        imageKey = "avatars/tamer-tide",
+        code = "mushroom-scout",
+        name = "Mushroom Scout",
+        imageKey = "avatars/mushroom-scout.png",
         active = true,
         sortOrder = 2,
     )
@@ -79,8 +79,9 @@ class ProfileAndFriendshipUseCasesTest {
         val harness = TestHarness()
         val playerA = UUID.randomUUID()
 
-        val initial = harness.getMyProfile.execute(GetMyProfileQuery(playerA))
+        val initial = harness.getMyProfile.execute(GetMyProfileQuery(playerA, "brock_user"))
         assertEquals(playerA, initial.playerId)
+        assertEquals("brock_user", initial.username)
         assertFalse(initial.initialized)
         assertEquals("NOT_STARTED", initial.initializationStatus)
         assertNull(initial.displayName)
@@ -445,6 +446,18 @@ class ProfileAndFriendshipUseCasesTest {
         assertThrows(PlayerProfileNotFoundException::class.java) {
             harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", neverTouched))
         }
+
+        // Uninitialized senders (never-touched or patched-only) are rejected with PLAYER_NOT_INITIALIZED without creating profile rows
+        val uninitNeverTouchedError = assertThrows(DomainRuleException::class.java) {
+            harness.sendFriendRequest.execute(SendFriendRequestCommand(neverTouched, "never_touched", alice))
+        }
+        assertEquals("PLAYER_NOT_INITIALIZED", uninitNeverTouchedError.code)
+        assertNull(harness.profiles.store[neverTouched], "Rejected friend request must not create an uninitialized profile row")
+
+        val uninitPatchedError = assertThrows(DomainRuleException::class.java) {
+            harness.sendFriendRequest.execute(SendFriendRequestCommand(patchedOnly, "tamer_patched", alice))
+        }
+        assertEquals("PLAYER_NOT_INITIALIZED", uninitPatchedError.code)
 
         // Alice sends request to Bob
         val req1 = harness.sendFriendRequest.execute(SendFriendRequestCommand(alice, "Tamer_Alice", bob))

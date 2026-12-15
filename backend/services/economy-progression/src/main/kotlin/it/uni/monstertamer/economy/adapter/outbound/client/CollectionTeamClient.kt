@@ -1,5 +1,6 @@
 package it.uni.monstertamer.economy.adapter.outbound.client
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.HeaderParam
 import jakarta.ws.rs.POST
@@ -59,6 +60,7 @@ data class ApplyUpgradeRequest(
     val expectedCurrentLevel: Int,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CollectionPrevalidationResponse(
     val eligible: Boolean,
     val ownedMonsterId: String,
@@ -68,6 +70,7 @@ data class CollectionPrevalidationResponse(
     val code: String? = null,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CollectionUpgradePrevalidationResponse(
     val eligible: Boolean,
     val ownedMonsterId: String,
@@ -75,6 +78,7 @@ data class CollectionUpgradePrevalidationResponse(
     val code: String? = null,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CollectionHealResponse(
     val operationId: String,
     val playerId: String,
@@ -82,23 +86,27 @@ data class CollectionHealResponse(
     val monster: CollectionHealMonsterResponse,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CollectionHealMonsterResponse(
     val id: String,
     val currentHp: Int,
     val maxHp: Int,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CollectionUpgradeResponse(
     val operationId: String,
     val playerId: String,
     val monster: CollectionUpgradeMonsterResponse,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CollectionUpgradeMonsterResponse(
     val id: String,
     val level: Int,
 )
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class CollectionProblemResponse(
     val code: String? = null,
 )

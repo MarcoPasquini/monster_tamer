@@ -1,5 +1,6 @@
 package it.uni.monstertamer.economy.adapter.outbound.persistence.repository
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import it.uni.monstertamer.economy.adapter.outbound.messaging.EncounterSettlementContractMapper
 import it.uni.monstertamer.economy.adapter.outbound.persistence.entity.EconomyOutboxEventJpaEntity
@@ -13,9 +14,15 @@ import it.uni.monstertamer.economy.application.port.outbound.CollectionConsequen
 import it.uni.monstertamer.economy.application.port.outbound.EncounterCompletedCommand
 import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlement
 import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlementRepository
+import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlementView
+import it.uni.monstertamer.economy.application.port.outbound.LostMonsterSummary
+import it.uni.monstertamer.economy.application.port.outbound.SettledMonsterSummary
+import it.uni.monstertamer.economy.application.port.outbound.SettlementConsequenceSummary
 import it.uni.monstertamer.economy.application.port.outbound.SettlementOutboxEvent
 import it.uni.monstertamer.economy.application.port.outbound.SettlementRetry
+import it.uni.monstertamer.economy.application.port.outbound.SettlementRewardSummary
 import it.uni.monstertamer.economy.application.port.outbound.SettlementStatus
+import it.uni.monstertamer.economy.application.port.outbound.TeamMemberSnapshot
 import it.uni.monstertamer.economy.domain.model.EncounterRewardRule
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.persistence.EntityManager
@@ -79,6 +86,52 @@ class JpaEncounterSettlementRepository(
         entityManager.persist(settlement)
         entityManager.persist(processedEvent(settlement.id, command.eventId, now))
         entityManager.flush()
+    }
+
+    override fun findByEncounterId(encounterId: UUID): EncounterSettlementView? {
+        val entity = findByEncounterId(encounterId, LockModeType.NONE) ?: return null
+        val command = contractMapper.decodeStoredCommand(
+            entityJson = entity.eventPayloadJson,
+            eventId = entity.completionEventId,
+            correlationId = entity.correlationId,
+            causationId = entity.causationId,
+        )
+        val baseCoins = entity.baseRewardCoins
+        val duplicateBonusCoins = entity.duplicateBonusCoins
+        val rewards = if (baseCoins != null && duplicateBonusCoins != null) {
+            SettlementRewardSummary(
+                baseCoins = baseCoins,
+                duplicateBonusCoins = duplicateBonusCoins,
+                totalCoins = Math.addExact(baseCoins, duplicateBonusCoins),
+                walletTransactionId = entity.walletTransactionId,
+            )
+        } else {
+            null
+        }
+        val settledAt = if (entity.status == SettlementStatus.COMPLETED) {
+            entity.resultPayloadJson?.let { json ->
+                objectMapper.readTree(json).get("occurredAt")
+                    ?.takeIf { it.isTextual }
+                    ?.asText()
+                    ?.let(Instant::parse)
+            } ?: entity.updatedAt
+        } else {
+            null
+        }
+        val consequences = entity.consequencePayloadJson?.let { json ->
+            parseConsequences(json, command.teamSnapshot)
+        }
+        return EncounterSettlementView(
+            settlementId = entity.id,
+            encounterId = entity.encounterId,
+            playerId = entity.playerId,
+            status = entity.status,
+            outcome = command.outcome,
+            completedAt = entity.encounterCompletedAt,
+            settledAt = settledAt,
+            rewards = rewards,
+            consequences = consequences,
+        )
     }
 
     @Transactional(Transactional.TxType.REQUIRES_NEW)
@@ -301,6 +354,7 @@ class JpaEncounterSettlementRepository(
             status = entity.status,
             baseRewardCoins = entity.baseRewardCoins,
             duplicateBonusCoins = entity.duplicateBonusCoins,
+            walletTransactionId = entity.walletTransactionId,
             consequenceResult = consequence,
             recoveryAttempts = entity.recoveryAttempts,
         )
@@ -326,6 +380,91 @@ class JpaEncounterSettlementRepository(
     private fun lockedSettlement(settlementId: UUID): EncounterSettlementJpaEntity =
         entityManager.find(EncounterSettlementJpaEntity::class.java, settlementId, LockModeType.PESSIMISTIC_WRITE)
             ?: error("Encounter settlement $settlementId does not exist")
+
+    private fun parseConsequences(
+        rawJson: String,
+        teamSnapshot: List<TeamMemberSnapshot>,
+    ): SettlementConsequenceSummary {
+        val root = objectMapper.readTree(rawJson)
+        val acquisitionOutcome = AcquisitionOutcome.valueOf(root.get("acquisitionOutcome").asText())
+        val acquiredMonster = root.get("acquiredMonster")?.takeIf { it.isObject }?.let(::parseSettledMonster)
+        val upgradedMonster = root.get("upgradedMonster")?.takeIf { it.isObject }?.let(::parseSettledMonster)
+        val duplicateSpeciesId = root.get("duplicateSpeciesId")
+            ?.takeIf { it.isTextual && it.asText().isNotBlank() }
+            ?.asText()
+            ?.let(UUID::fromString)
+        val explicitLostIds = root.get("lostMonsterIds")
+            ?.takeIf { it.isArray }
+            ?.map { UUID.fromString(it.asText()) }
+            ?: emptyList()
+        val explicitLostMonsters = root.get("lostMonsters")
+            ?.takeIf { it.isArray && it.size() > 0 }
+            ?.map(::parseLostMonster)
+        val teamById = teamSnapshot.associateBy { it.ownedMonsterId }
+        val lostMonsters = explicitLostMonsters ?: explicitLostIds.mapNotNull { lostId ->
+            teamById[lostId]?.let { member ->
+                LostMonsterSummary(
+                    ownedMonsterId = member.ownedMonsterId,
+                    speciesId = member.speciesId,
+                    speciesCode = member.speciesCode,
+                    speciesName = member.speciesName,
+                    elementType = member.elementType,
+                    imageUrl = member.imageUrl,
+                    level = member.level,
+                )
+            }
+        }
+        val lostMonsterIds = if (explicitLostIds.isNotEmpty()) {
+            explicitLostIds
+        } else {
+            lostMonsters.map { it.ownedMonsterId }
+        }
+        val knockedDownMonsters = root.get("knockedDownMonsters")
+            ?.takeIf { it.isArray }
+            ?.map(::parseSettledMonster)
+            ?: emptyList()
+        return SettlementConsequenceSummary(
+            acquisitionOutcome = acquisitionOutcome,
+            acquiredMonster = acquiredMonster,
+            upgradedMonster = upgradedMonster,
+            duplicateSpeciesId = duplicateSpeciesId,
+            lostMonsterIds = lostMonsterIds,
+            lostMonsters = lostMonsters,
+            knockedDownMonsters = knockedDownMonsters,
+        )
+    }
+
+    private fun parseSettledMonster(node: JsonNode): SettledMonsterSummary {
+        val idNode = node.get("ownedMonsterId") ?: node.get("id")
+        return SettledMonsterSummary(
+            ownedMonsterId = UUID.fromString(idNode.asText()),
+            speciesId = UUID.fromString(node.get("speciesId").asText()),
+            speciesCode = node.get("speciesCode").asText(),
+            speciesName = node.get("speciesName").asText(),
+            elementType = node.get("elementType").asText(),
+            imageUrl = node.get("imageUrl").asText(),
+            level = node.get("level").asInt(),
+            previousLevel = node.get("previousLevel")?.takeIf { it.isIntegralNumber }?.asInt(),
+            currentHp = node.get("currentHp").asInt(),
+            maxHp = node.get("maxHp").asInt(),
+            attack = node.get("attack").asInt(),
+            speed = node.get("speed").asInt(),
+            status = node.get("status").asText(),
+        )
+    }
+
+    private fun parseLostMonster(node: JsonNode): LostMonsterSummary {
+        val idNode = node.get("ownedMonsterId") ?: node.get("id")
+        return LostMonsterSummary(
+            ownedMonsterId = UUID.fromString(idNode.asText()),
+            speciesId = UUID.fromString(node.get("speciesId").asText()),
+            speciesCode = node.get("speciesCode").asText(),
+            speciesName = node.get("speciesName").asText(),
+            elementType = node.get("elementType").asText(),
+            imageUrl = node.get("imageUrl").asText(),
+            level = node.get("level").asInt(),
+        )
+    }
 
     companion object {
         private const val ENCOUNTER_REWARD_TRANSACTION_TYPE = "ENCOUNTER_REWARD"

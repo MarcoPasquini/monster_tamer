@@ -19,6 +19,7 @@ import it.uni.monstertamer.profile.application.usecase.InitializeGameUseCase
 import it.uni.monstertamer.profile.application.usecase.ListAvatarsUseCase
 import it.uni.monstertamer.profile.application.usecase.SearchPlayersUseCase
 import it.uni.monstertamer.profile.application.usecase.UpdateMyProfileUseCase
+import it.uni.monstertamer.profile.config.ProfileAssetsConfiguration
 import it.uni.monstertamer.serviceauth.AuthenticatedPlayerResolver
 import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.Consumes
@@ -55,6 +56,7 @@ class PlayerProfileResource(
     private val getInitializationStatus: GetInitializationStatusUseCase,
     private val initializeGame: InitializeGameUseCase,
     private val searchPlayers: SearchPlayersUseCase,
+    private val assetsConfig: ProfileAssetsConfiguration,
 ) {
     @GET
     @Path("/avatars")
@@ -83,7 +85,7 @@ class PlayerProfileResource(
     )
     fun getAvatars(): AvatarsListResponse {
         playerResolver.requirePlayerId()
-        return ProfileRestMapper.toAvatarsResponse(listAvatars.execute())
+        return ProfileRestMapper.toAvatarsResponse(listAvatars.execute(), assetsConfig.baseUrl())
     }
 
     @GET
@@ -111,9 +113,13 @@ class PlayerProfileResource(
             ),
         ],
     )
-    fun getMyProfile(): PlayerProfileResponse = ProfileRestMapper.toResponse(
-        getMyProfile.execute(GetMyProfileQuery(playerResolver.requirePlayerId())),
-    )
+    fun getMyProfile(): PlayerProfileResponse {
+        val player = playerResolver.requirePlayer()
+        return ProfileRestMapper.toResponse(
+            getMyProfile.execute(GetMyProfileQuery(player.playerId, player.username)),
+            assetsConfig.baseUrl(),
+        )
+    }
 
     @PATCH
     @Path("/me")
@@ -160,6 +166,7 @@ class PlayerProfileResource(
         val player = playerResolver.requirePlayer()
         return ProfileRestMapper.toResponse(
             updateMyProfile.execute(ProfileRestMapper.toUpdateCommand(player.playerId, player.username, request)),
+            assetsConfig.baseUrl(),
         )
     }
 
@@ -253,14 +260,17 @@ class PlayerProfileResource(
         val result = initializeGame.execute(
             ProfileRestMapper.toInitializeCommand(player.playerId, player.username, idempotencyKey, request),
         )
-        return RestResponse.status(RestResponse.Status.CREATED, ProfileRestMapper.toResponse(result))
+        return RestResponse.status(
+            RestResponse.Status.CREATED,
+            ProfileRestMapper.toResponse(result, assetsConfig.baseUrl()),
+        )
     }
 
     @GET
     @Path("/search")
     @Operation(
         summary = "Search initialized players by projected username",
-        description = "Searches locally projected Keycloak usernames of initialized players (initialized=true) in player-profile using case-insensitive literal substring matching (US-28 Case 1) and returns public profile fields and relationship status. Uninitialized accounts are intentionally omitted because first-time profile/game initialization is the player's first required action, avoiding any coupling with Keycloak or auth services. Excludes the authenticated player and reports the exact totalCount matching the query.",
+        description = "Searches locally projected Keycloak usernames of initialized players (initialized=true) in player-profile using case-insensitive literal substring matching (US-33 Case 1) and returns public profile fields and relationship status. Uninitialized accounts are intentionally omitted because first-time profile/game initialization is the player's first required action, avoiding any coupling with Keycloak or auth services. Excludes the authenticated player and reports the exact totalCount matching the query.",
     )
     @APIResponses(
         value = [
@@ -287,8 +297,18 @@ class PlayerProfileResource(
         ],
     )
     fun searchPlayers(
+        @Parameter(
+            description = "Case-insensitive username substring query (2..32 characters after trim)",
+            required = true,
+            schema = Schema(type = SchemaType.STRING, minLength = 2, maxLength = 32),
+        )
         @QueryParam("query") query: String?,
-        @QueryParam("limit") limit: Int?,
+        @Parameter(
+            description = "Maximum number of matching players to return (1..50, default 20)",
+            required = false,
+            schema = Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "50", defaultValue = "20"),
+        )
+        @QueryParam("limit") limit: Int? = null,
     ): PlayerSearchResponse = ProfileRestMapper.toResponse(
         searchPlayers.execute(
             SearchPlayersQuery(
@@ -297,5 +317,6 @@ class PlayerProfileResource(
                 limit = limit,
             ),
         ),
+        assetsConfig.baseUrl(),
     )
 }

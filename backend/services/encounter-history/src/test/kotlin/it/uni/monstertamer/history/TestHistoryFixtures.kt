@@ -336,7 +336,12 @@ object TestHistoryFixtures {
     ): RecordEncounterHistoryCommand {
         val m1 = UUID.randomUUID()
         val m2 = UUID.randomUUID()
-        val team = defaultTeam(monster1Id = m1, monster2Id = m2, remainingHp1 = 100, remainingHp2 = 140)
+        val team = defaultTeam(
+            monster1Id = m1,
+            monster2Id = m2,
+            remainingHp1 = if (withKnockdownPenalty) 0 else 100,
+            remainingHp2 = 140,
+        )
         val opponent = pyrokitOpponent(level = 6, threshold = 1)
         val knockedDown = if (withKnockdownPenalty) {
             listOf(

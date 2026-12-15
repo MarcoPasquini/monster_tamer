@@ -31,7 +31,7 @@ Exercise the real realm's hosted registration with required unique username/emai
 
 ### Player Profile
 
-Test valid display-name/avatar changes, deferred initialization profile updates, fencing-token/lease transitions, scheduled recovery backoff, and US-28 friendship lifecycle rules (initialized-only local projected Keycloak username search with literal LIKE wildcard escaping, exact `totalCount`, and omission/rejection of uninitialized accounts including read-only, patched-only, and failed-initialization profiles; idempotent recipient acceptance, decline/cancel/remove, and participant ownership rejections).
+Test valid display-name/avatar changes, deferred initialization profile updates, fencing-token/lease transitions, scheduled recovery backoff, and US-33/US-34 friendship lifecycle rules (initialized-only local projected Keycloak username search with literal LIKE wildcard escaping, exact `totalCount`, and omission/rejection of uninitialized accounts including read-only, patched-only, and failed-initialization profiles; idempotent recipient acceptance, decline/cancel/remove, and participant ownership rejections).
 
 ### Monster Catalog
 
@@ -163,7 +163,8 @@ The tests and documentation must describe effectively-once state effects rather 
 For every protected resource, test:
 
 - Missing token returns `401`.
-- Invalid, expired, wrong-issuer or wrong-audience token returns `401`.
+- Missing, invalid, expired, wrong-issuer, or unrecognized-audience token returns `401`.
+- Validly verified tokens with a disallowed audience (e.g., an internal service token on a public player route or mismatched internal audience), missing required scope (`403 INSUFFICIENT_SCOPE`), or unauthorized caller `client_id` return `403`.
 - Authenticated access to another player's resource is rejected according to the `403`/`404` disclosure policy.
 - Browser-supplied player IDs cannot override verified token identity.
 - Malformed requests return `400` Problem Details.

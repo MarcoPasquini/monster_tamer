@@ -63,7 +63,7 @@ Keycloak owns and migrates its `keycloak` schema. Its database contains users, c
 - Relationship status (`PENDING` or `ACCEPTED`)
 - Creation, update, and acceptance timestamps
 
-Constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `chk_friendships_accepted_at`, and `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships across opposite request directions, supporting the US-28 request/acceptance/decline/cancel/remove lifecycle.
+Constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `chk_friendships_accepted_at`, and `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships across opposite request directions, supporting the US-33/US-34 request/acceptance/decline/cancel/remove lifecycle.
 
 **Game initialization operation**
 
@@ -101,7 +101,7 @@ Store image references or object-storage keys rather than large image binaries i
 - Availability/knockdown status (`AVAILABLE` vs `KNOCKED_DOWN`)
 - Acquisition and update timestamps
 
-If game rules permit only one owned monster of each species, enforce this with a unique constraint on `(playerId, speciesId)`. This directly supports the duplicate-monster reward rules in US-21.
+If game rules permit only one owned monster of each species, enforce this with a unique constraint on `(playerId, speciesId)`. This directly supports the duplicate-monster reward rules in US-24.
 
 Maximum HP, attack and speed may be derived from the species definition and level. Current HP is mutable progress and must always be persisted.
 
@@ -169,7 +169,7 @@ The wallet balance and its ledger entry must be updated in the same transaction.
 
 The current rule grants 100 coins on the first consecutive claim date and adds 25 coins for each consecutive day. On the first eligible claim, lock or atomically update the player's streak state, insert the claim and ledger entry, and update the wallet in one transaction. The unique claim constraint is the final safeguard against concurrent same-day claims.
 
-The configured game timezone defines `gameDate`; the current global default is UTC until Player Profile owns user timezone preferences. If the last streak date is the preceding game day, increment the streak; if it is earlier, reset it to one; if it is the same day, return the existing claim without further changes. The calendar status query is read-only and reports this month's claimed dates and reward previews.
+The configured game timezone defines `gameDate` (currently `ECONOMY_GAME_TIMEZONE`, default `UTC`, while Player Profile already persists each player's validated IANA `timezone` preference for future per-player integration). If the last streak date is the preceding game day, increment the streak; if it is earlier, reset it to one; if it is the same day, return the existing claim without further changes (`alreadyClaimed = true` on subsequent new idempotency keys that day). The calendar status query is read-only and reports this month's claimed dates and reward previews.
 
 **Purchase operation**
 

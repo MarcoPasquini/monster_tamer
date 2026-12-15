@@ -142,7 +142,8 @@ class EconomyMessagingTest {
                 val root = objectMapper.readTree(String(delivery!!.body, StandardCharsets.UTF_8))
                 assertEquals("encounter.settlement.completed.v1", root.get("eventType").asText())
                 assertEquals(command.encounterId.toString(), root.get("payload").get("encounterId").asText())
-                assertEquals(125, root.get("payload").get("reward").get("totalCoins").asInt())
+                assertEquals(125L, root.get("payload").get("reward").get("totalCoins").asLong())
+                assertNotNull(UUID.fromString(root.get("payload").get("reward").get("walletTransactionId").asText()))
                 assertNull(channel.basicGet(RabbitMqSettlementAdapter.ECONOMY_QUEUE, true))
             }
         }

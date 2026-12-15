@@ -16,6 +16,7 @@ import it.uni.monstertamer.collection.adapter.inbound.rest.dto.RosterResponse
 import it.uni.monstertamer.collection.adapter.inbound.rest.dto.SaveTeamRequest
 import it.uni.monstertamer.collection.adapter.inbound.rest.dto.TeamResponse
 import it.uni.monstertamer.collection.adapter.inbound.rest.dto.TeamSlotResponse
+import it.uni.monstertamer.collection.adapter.inbound.rest.dto.UpgradedMonsterResponse
 import it.uni.monstertamer.collection.adapter.inbound.rest.dto.ValidateTeamRequest
 import it.uni.monstertamer.collection.application.command.ApplyEncounterConsequencesCommand
 import it.uni.monstertamer.collection.application.command.ApplyHealPurchaseCommand
@@ -36,6 +37,7 @@ import it.uni.monstertamer.collection.application.result.PurchaseLevelUpgradeRes
 import it.uni.monstertamer.collection.application.result.PurchasePrevalidationResult
 import it.uni.monstertamer.collection.application.result.RosterResult
 import it.uni.monstertamer.collection.application.result.TeamResult
+import it.uni.monstertamer.collection.application.result.UpgradedMonsterResult
 import it.uni.monstertamer.collection.domain.exception.DomainValidationException
 import it.uni.monstertamer.collection.domain.model.EncounterOutcome
 import it.uni.monstertamer.serviceauth.JwtClaims
@@ -140,6 +142,9 @@ object CollectionRestMapper {
                 level = level,
             )
         }
+        val knockedOutOrder = request.knockedOutOrder.orEmpty().mapIndexed { index, raw ->
+            parseUuid(raw, "knockedOutOrder[$index]")
+        }
         val rawOutcome = request.outcome
             ?: throw DomainValidationException("outcome is required", "outcome")
         return ApplyEncounterConsequencesCommand(
@@ -148,6 +153,7 @@ object CollectionRestMapper {
             idempotencyKey = idempotencyKey?.trim()?.takeIf { it.isNotEmpty() },
             outcome = EncounterOutcome.parse(rawOutcome, "outcome"),
             teamMonsters = teamInputs,
+            knockedOutOrder = knockedOutOrder,
             flightPenaltyMonsterId = request.flightPenaltyMonsterId?.takeIf { it.isNotBlank() }?.let {
                 parseUuid(it, "flightPenaltyMonsterId")
             },
@@ -247,6 +253,28 @@ object CollectionRestMapper {
         playerId = result.playerId.toString(),
         previousLevel = result.previousLevel,
         monster = toResponse(result.monster),
+    )
+
+    fun toResponse(monster: UpgradedMonsterResult): UpgradedMonsterResponse = UpgradedMonsterResponse(
+        id = monster.id.toString(),
+        playerId = monster.playerId.toString(),
+        speciesId = monster.speciesId.toString(),
+        speciesCode = monster.speciesCode,
+        speciesName = monster.speciesName,
+        elementType = monster.elementType.name,
+        imageUrl = monster.imageUrl,
+        level = monster.level,
+        previousLevel = monster.previousLevel,
+        currentHp = monster.currentHp,
+        maxHp = monster.maxHp,
+        attack = monster.attack,
+        speed = monster.speed,
+        status = monster.status.name,
+        inTeam = monster.inTeam,
+        teamSlotPosition = monster.teamSlotPosition,
+        abilities = monster.abilities.map { toResponse(it) },
+        acquiredAt = monster.acquiredAt,
+        updatedAt = monster.updatedAt,
     )
 
     fun toResponse(result: EncounterConsequencesResult): EncounterConsequencesResponse = EncounterConsequencesResponse(

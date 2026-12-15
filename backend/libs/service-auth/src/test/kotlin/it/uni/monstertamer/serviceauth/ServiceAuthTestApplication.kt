@@ -47,6 +47,16 @@ class InternalTestResource(
     fun catalog(): String = JwtClaims.clientId(token).orEmpty()
 
     @GET
+    @Path("/collection-read")
+    @RequireServiceClient(
+        audience = "collection-team-internal",
+        scope = "collection:read",
+        clients = ["economy-progression", "encounter"],
+    )
+    @Produces(MediaType.TEXT_PLAIN)
+    fun collectionRead(): String = JwtClaims.clientId(token).orEmpty()
+
+    @GET
     @Path("/collection-write")
     @RequireServiceClient(
         audience = "collection-team-internal",

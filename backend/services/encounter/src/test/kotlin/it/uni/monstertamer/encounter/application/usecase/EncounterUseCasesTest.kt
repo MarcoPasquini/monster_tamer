@@ -83,6 +83,7 @@ class EncounterUseCasesTest {
     private val encounterMap = LinkedHashMap<UUID, Encounter>()
     private val actionList = mutableListOf<EncounterActionRecord>()
     private val outboxMap = LinkedHashMap<UUID, OutboxEventRecord>()
+    private val completedEventMap = LinkedHashMap<UUID, EncounterCompleted>()
 
     private var currentTeamMembers: List<TeamMemberSnapshot> = listOf(buildTeamMember(1, level = 3, hp = 90))
     private var currentTeamVersion: Long = 1L
@@ -142,6 +143,7 @@ class EncounterUseCasesTest {
             causationId: String?,
             createdAt: Instant,
         ) {
+            completedEventMap[eventId] = completed
             outboxMap[eventId] = OutboxEventRecord(
                 id = eventId,
                 aggregateId = completed.encounterId,
@@ -505,5 +507,65 @@ class EncounterUseCasesTest {
         assertThrows(PreviewSpeciesUnavailableException::class.java) {
             startEncounter.execute(StartEncounterCommand(playerA, "start-retired-species", preview.optionGenerationId, null))
         }
+    }
+
+    @Test
+    fun `flight action with triggered penalty sets penalized monster HP to zero in result and completed event`() {
+        val m1 = buildTeamMember(1, level = 3, hp = 90)
+        val m2 = buildTeamMember(2, level = 3, hp = 80)
+        currentTeamMembers = listOf(m1, m2)
+        val random = FakeRandomSource(mutableListOf(0, 0, 0, 1))
+        val generateOptions = GenerateEncounterOptionsUseCase(
+            optionRepo,
+            encounterRepo,
+            teamGateway,
+            catalogGateway,
+            GenerateOptionsTransactionCoordinator(optionRepo, encounterRepo, settings, random, clock),
+        )
+        val startEncounter = StartEncounterUseCase(
+            optionRepo,
+            encounterRepo,
+            teamGateway,
+            catalogGateway,
+            StartEncounterTransactionCoordinator(optionRepo, encounterRepo, clock),
+        )
+        val executeAction = ExecuteEncounterActionUseCase(
+            encounterRepo,
+            actionRepo,
+            outboxRepo,
+            settings,
+            random,
+            clock,
+            correlation,
+        )
+
+        val preview = generateOptions.execute(GenerateEncounterOptionsCommand(playerA, null))
+        val started = startEncounter.execute(StartEncounterCommand(playerA, "start-flight-pen", preview.optionGenerationId, null))
+
+        val flightResult = executeAction.execute(
+            ExecuteEncounterActionCommand(
+                playerId = playerA,
+                encounterId = started.encounterId,
+                idempotencyKey = "idem-flight-pen",
+                commandId = UUID.randomUUID(),
+                expectedVersion = 1L,
+                action = PlayerAction.Flight,
+            ),
+        )
+
+        assertEquals(EncounterStatus.FLIGHT, flightResult.encounter.status)
+        assertEquals(m2.ownedMonsterId, flightResult.encounter.flightPenaltyMonsterId)
+        val m2View = flightResult.encounter.teamMonsters.first { it.ownedMonsterId == m2.ownedMonsterId }
+        val m1View = flightResult.encounter.teamMonsters.first { it.ownedMonsterId == m1.ownedMonsterId }
+        assertEquals(0, m2View.currentHp)
+        assertEquals(false, m2View.alive)
+        assertEquals(90, m1View.currentHp)
+        assertEquals(true, m1View.alive)
+
+        val completed = completedEventMap.values.single { it.encounterId == started.encounterId }
+        assertEquals(m2.ownedMonsterId, completed.flightPenaltyMonsterId)
+        assertEquals(emptyList<UUID>(), completed.knockedOutOrder)
+        assertEquals(0, completed.teamMonsters.first { it.ownedMonsterId == m2.ownedMonsterId }.remainingHp)
+        assertEquals(90, completed.teamMonsters.first { it.ownedMonsterId == m1.ownedMonsterId }.remainingHp)
     }
 }

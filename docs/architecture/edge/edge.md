@@ -126,7 +126,13 @@ GET /api/v1/game/bootstrap
 GET /api/v1/game/preparation
 ```
 
-The BFF is not a new domain service and is not counted among the six application domain services.
+The BFF is not a new domain service and is not counted among the six application domain services. Its exported OpenAPI 3.1 contract snapshot (`GET /api/v1/game/bootstrap`, `GET /api/v1/game/preparation`, `/api/v1/game/*` `404`/`405` Problem Details, and `/api/*` fallback) is stored in [game-bff-openapi.yaml](../../openapi/game-bff-openapi.yaml). Regenerate it directly from Quarkus SmallRye OpenAPI with:
+
+```bash
+./mvnw -B -ntp -pl backend/game-bff package -DskipTests \
+  -Dquarkus.smallrye-openapi.store-schema-directory=target/openapi
+cp backend/game-bff/target/openapi/openapi.yaml docs/openapi/game-bff-openapi.yaml
+```
 
 ### BFF responsibilities
 
@@ -164,38 +170,43 @@ The BFF must not:
 
 ## Game bootstrap composition
 
-For US-03, `GET /api/v1/game/bootstrap` retrieves the state required to construct the initial game screen.
+For US-03, `GET /api/v1/game/bootstrap` (optional query parameter `pendingEncounterId`) retrieves the state required to construct the initial game screen using Mutiny (`Uni.combine().all()`) with per-call timeouts (`bff.upstream.call-timeout`, default `PT2.5S`), an overall screen budget (`bff.upstream.overall-budget`, default `PT5S`), and strict Jackson unknown-property rejection (`quarkus.jackson.fail-on-unknown-properties=true`). All protected responses emit `Cache-Control: no-store`.
 
 | Section | Authoritative service | Typical content | Baseline availability |
 |---|---|---|---|
-| Profile | Player Profile | Display name, avatar, initialization state | Required |
-| Roster | Collection & Team | Owned monsters and their current progress | Required after initialization |
-| Current team | Collection & Team | Active team and slots | Required after initialization |
-| Economy | Economy & Progression | Balance, streak and daily-claim status | Required after initialization |
-| Active encounter | Encounter | Resumable encounter, if any | Required so an active battle is not lost from the UI |
-| Recent history | Encounter History | Recent completed encounters when the screen needs them | Optional if the initial screen can explicitly degrade |
+| Profile | Player Profile | Display name, username, avatar, timezone, initialization state | Required |
+| Friends | Player Profile | Friend counts and pending received request preview | Optional / degradable |
+| Onboarding | Monster Catalog | Starter species catalog when `initialized = false` | Required for starter selection (`UNAVAILABLE` degrades with warning) |
+| Roster | Collection & Team | Owned monsters (`inTeam`, HP, level, `KNOCKED_DOWN`) + next upgrade quotes | Required after initialization (`upgradeQuotes` may degrade to `PARTIAL`/`UNAVAILABLE`) |
+| Current team | Collection & Team | Active team slots (1..3) and validity | Required after initialization |
+| Economy | Economy & Progression | Balance (`coins`), daily-bonus status/calendar, potion tiers (`BASE`/`PRO`/`ULTRA`) | Wallet required after initialization; daily bonus & potions optional/degradable |
+| Active encounter | Encounter | Resumable encounter, if any | Required after initialization so an active battle is not lost from the UI |
+| Pending settlement | Economy & Progression | Authoritative settlement status when `pendingEncounterId` is supplied | Optional / degradable (`SETTLEMENT_PENDING` on `PENDING`/`404`/unavailable) |
+| Recent history | Encounter History | Recent completed encounters and `latestCompletedEncounter` | Optional / degradable (`historyStatus = UNAVAILABLE` + `degradedServices` + `warnings`) |
 
-The BFF starts independent upstream queries in parallel. It must not call services sequentially when no data dependency exists.
+The BFF starts independent upstream queries in parallel (Phase 1) and fans out bounded-concurrency `GET /api/v1/economy/upgrades/quote` calls (Phase 2) for `AVAILABLE` monsters (skipping `KNOCKED_DOWN` monsters with `ineligibilityReason = "MONSTER_KNOCKED_DOWN"`). It never calls services sequentially when no data dependency exists.
 
 A response is a view model, not a new source of truth. Each section retains its upstream identifiers and versions needed by subsequent commands.
 
 ### Uninitialized player
 
-If Profile reports that initialization is incomplete, the BFF returns the valid profile/bootstrap state needed to enter initialization. It must not interpret absent roster or wallet data as corruption merely because initialization has not run.
+If Profile reports `initialized = false`, the BFF tolerates downstream `404` responses (mapping absent friends/roster/team/wallet/dailyBonus/encounter/history to `SectionStatus.NOT_INITIALIZED` with no spurious warnings) and fetches Monster Catalog's species list so the frontend can enter starter selection (`US-09`, `bootstrapState = ONBOARDING_REQUIRED` / `INITIALIZATION_IN_PROGRESS` / `INITIALIZATION_FAILED`).
 
 The actual initialization command is sent to Player Profile, not implemented by the BFF.
 
 ### Daily bonus
 
-Bootstrap may report whether a daily claim exists. It must not claim the bonus because `GET` is safe and retryable. After login, the frontend invokes `POST /api/v1/economy/daily-bonus/claim` when automatic-on-login behavior is desired, or the player claims explicitly. The claim's natural daily idempotency makes repeated invocation safe.
+Bootstrap reports whether a daily claim exists (`claimedToday`) and the current monthly calendar status. It must never claim the bonus because `GET` is safe and retryable. Login alone does not auto-claim the bonus (`US-06` *Ricevere il bonus giornaliero di monete*): the player explicitly invokes `POST /api/v1/economy/daily-bonus/claim` with an `Idempotency-Key` (protected by both per-day key fingerprinting and `(playerId, gameDate)` uniqueness, returning `alreadyClaimed = true` on subsequent new keys the same day).
 
-### Active encounter
+### Active encounter and pending settlement
 
-If Encounter returns a resumable active encounter, the UI can route to that encounter. The BFF copies the authoritative encounter ID/state needed by the screen; it does not infer the battle result.
+If Encounter returns a resumable active encounter (`active = true`), the UI can route to that encounter (`bootstrapState = ACTIVE_ENCOUNTER`). When `pendingEncounterId` is supplied and no active encounter exists, the BFF checks `GET /api/v1/economy/settlements/{encounterId}` alongside recent history to distinguish `SETTLEMENT_PENDING` (async RabbitMQ settlement or history projection still catching up) from `READY` or `SETTLEMENT_FAILED`.
 
 ## Preparation composition
 
-`GET /api/v1/game/preparation` can combine the screen's required profile, roster, current team and economy information. Catalog data may be obtained directly from Monster Catalog when it is independently cached or filtered by the frontend.
+`GET /api/v1/game/preparation` combines in parallel the screen's required roster, current team (with `valid` and `validationErrors`), wallet (`coins`), potion catalog, active encounter check, and `POST /api/v1/encounters/options` locked opponent preview (noting that Encounter's preview endpoint requires `game:write` on the propagated user JWT alongside `game:read`), followed by parallel bounded-concurrency upgrade quotes. For each owned monster, the BFF surfaces `healEligible` (`currentHp < maxHp`) and `applicablePotions` annotated with `affordable` (`coins >= priceCoins`), without performing any purchase or price calculation itself.
+
+If `POST /api/v1/encounters/options` returns `422` (invalid team) or `409` (active encounter or conflict), the BFF maps that domain rejection cleanly into `encounterPreview.status` (`BLOCKED_INVALID_TEAM`, `BLOCKED_ACTIVE_ENCOUNTER`, `BLOCKED_CONFLICT`) with `blockedCode` and `blockedDetail`, rather than treating it as a `500` or degraded service.
 
 Starting an encounter remains a command sent to Encounter. Encounter performs final team validation and snapshotting even if preparation already displayed a valid team.
 
@@ -207,20 +218,21 @@ The BFF must never silently convert an unavailable required section into an empt
 
 If a required upstream section is unavailable, times out or returns an invalid response:
 
-- Return `503 Service Unavailable` when the required capability is temporarily unavailable.
-- Return `502 Bad Gateway` for an invalid/failed upstream response where that status better describes the failure.
+- Return `503 Service Unavailable` (`UPSTREAM_UNAVAILABLE`) when the required capability is temporarily unavailable.
+- Return `504 Gateway Timeout` (`UPSTREAM_TIMEOUT`) when a required upstream call or the overall screen budget times out.
+- Return `502 Bad Gateway` (`UPSTREAM_BAD_GATEWAY`) for an invalid/malformed/5xx upstream response.
 - Include the BFF correlation ID and a stable error code.
 - Do not return fabricated default gameplay data.
 
 ### Optional section failure
 
-If an optional section such as recent history fails, the response may succeed only if the omitted/degraded section is explicitly represented in the contract. For example, a section status can indicate `UNAVAILABLE`; the response schema must distinguish this from a successful empty history.
+If an optional section such as recent history, friends, daily bonus, potions, upgrade quotes, or preparation preview fails (`503`/timeout/`502`), the response succeeds (`200 OK`) with explicit degradation metadata: the section's `status` is set to `UNAVAILABLE` (or `PARTIAL` for upgrade quotes), and `warnings` plus `degradedServices` identify the affected service, section, and error code. The response schema distinguishes `UNAVAILABLE` from a successful empty list or `NOT_INITIALIZED`.
 
 The frontend may display a retry control for that section. It must not treat an optional failure as proof that no records exist.
 
-### Authentication and domain errors
+### Authentication, domain, and method errors
 
-The BFF preserves the meaning of upstream `401`, `403`, `404`, `409` and `422` responses where the endpoint contract requires it. It does not translate every upstream failure into `500`.
+The BFF immediately propagates upstream `401` and `403` responses (even from optional sections) without swallowing them into `degradedServices`, and maps `NotAllowedException` to `405 METHOD_NOT_ALLOWED` Problem Details (preserving the `Allow` header). All internal downstream TLS certificates (`keycloak`, `player-profile`, `monster-catalog`, `collection-team`, `economy-progression`, `encounter`, `encounter-history`) are trusted via `bff-truststore.p12`.
 
 ## Timeouts, retries and load behavior
 

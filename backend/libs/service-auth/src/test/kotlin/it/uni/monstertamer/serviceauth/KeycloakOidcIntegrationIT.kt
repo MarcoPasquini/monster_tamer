@@ -88,6 +88,7 @@ class KeycloakContainerResource : QuarkusTestResourceLifecycleManager {
         setClientSecret(http, baseUrl, adminToken, "collection-team", COLLECTION_CLIENT_SECRET)
         setClientSecret(http, baseUrl, adminToken, "economy-progression", ECONOMY_CLIENT_SECRET)
         setClientSecret(http, baseUrl, adminToken, "player-profile", PROFILE_CLIENT_SECRET)
+        setClientSecret(http, baseUrl, adminToken, "encounter", ENCOUNTER_CLIENT_SECRET)
         val userId = createTestUser(http, baseUrl, adminToken)
 
         System.setProperty(KEYCLOAK_BASE_URL_PROPERTY, baseUrl)
@@ -250,6 +251,7 @@ class KeycloakContainerResource : QuarkusTestResourceLifecycleManager {
         const val COLLECTION_CLIENT_SECRET = "it-collection-team-secret"
         const val ECONOMY_CLIENT_SECRET = "it-economy-progression-secret"
         const val PROFILE_CLIENT_SECRET = "it-player-profile-secret"
+        const val ENCOUNTER_CLIENT_SECRET = "it-encounter-service-secret"
         const val TEST_USERNAME = "ash_ketchum"
         const val TEST_USER_PASSWORD = "correct-horse-battery-staple"
         internal const val ADMIN_USERNAME = "admin"
@@ -338,9 +340,25 @@ class KeycloakOidcIntegrationIT {
             forbiddenScopes = setOf("collection:write", "catalog:read"),
         )
 
-        // Enforce @RequireServiceClient across all 3 internal target endpoints against live Keycloak JWKS
+        val encounterToken = requestServiceToken(
+            clientId = "encounter",
+            clientSecret = KeycloakContainerResource.ENCOUNTER_CLIENT_SECRET,
+            scope = "collection:read",
+        )
+        assertServiceClaims(
+            token = encounterToken,
+            expectedClientId = "encounter",
+            requiredAudience = "collection-team-internal",
+            forbiddenAudiences = listOf("monster-catalog-internal", "economy-progression-internal", "monster-tamer-api"),
+            requiredScopes = setOf("collection:read"),
+            forbiddenScopes = setOf("collection:write", "catalog:read", "economy:write"),
+        )
+
+        // Enforce @RequireServiceClient across all internal target endpoints against live Keycloak JWKS
         given().header("Authorization", "Bearer $collectionToken")
             .`when`().get("/test/internal/catalog").then().statusCode(200).body(equalTo("collection-team"))
+        given().header("Authorization", "Bearer $collectionToken")
+            .`when`().get("/test/internal/collection-read").then().statusCode(403)
         given().header("Authorization", "Bearer $collectionToken")
             .`when`().get("/test/internal/collection-write").then().statusCode(403)
         given().header("Authorization", "Bearer $collectionToken")
@@ -348,6 +366,8 @@ class KeycloakOidcIntegrationIT {
         given().header("Authorization", "Bearer $collectionToken")
             .`when`().get("/test/game").then().statusCode(403)
 
+        given().header("Authorization", "Bearer $economyToken")
+            .`when`().get("/test/internal/collection-read").then().statusCode(200).body(equalTo("economy-progression"))
         given().header("Authorization", "Bearer $economyToken")
             .`when`().get("/test/internal/collection-write").then().statusCode(200).body(equalTo("economy-progression"))
         given().header("Authorization", "Bearer $economyToken")
@@ -360,12 +380,25 @@ class KeycloakOidcIntegrationIT {
         given().header("Authorization", "Bearer $profileCollectionToken")
             .`when`().get("/test/internal/collection-write").then().statusCode(200).body(equalTo("player-profile"))
         given().header("Authorization", "Bearer $profileCollectionToken")
+            .`when`().get("/test/internal/collection-read").then().statusCode(403)
+        given().header("Authorization", "Bearer $profileCollectionToken")
             .`when`().get("/test/internal/economy").then().statusCode(403)
 
         given().header("Authorization", "Bearer $profileEconomyToken")
             .`when`().get("/test/internal/economy").then().statusCode(200).body(equalTo("player-profile"))
         given().header("Authorization", "Bearer $profileEconomyToken")
             .`when`().get("/test/internal/collection-write").then().statusCode(403)
+
+        given().header("Authorization", "Bearer $encounterToken")
+            .`when`().get("/test/internal/collection-read").then().statusCode(200).body(equalTo("encounter"))
+        given().header("Authorization", "Bearer $encounterToken")
+            .`when`().get("/test/internal/collection-write").then().statusCode(403)
+        given().header("Authorization", "Bearer $encounterToken")
+            .`when`().get("/test/internal/catalog").then().statusCode(403)
+        given().header("Authorization", "Bearer $encounterToken")
+            .`when`().get("/test/internal/economy").then().statusCode(403)
+        given().header("Authorization", "Bearer $encounterToken")
+            .`when`().get("/test/game").then().statusCode(403)
 
         // Invalid secret -> 401; unauthorized optional scope -> 400 invalid_scope
         val badSecretRes = postTokenEndpoint(
@@ -387,6 +420,13 @@ class KeycloakOidcIntegrationIT {
         )
         assertEquals(400, badScopeProfile.statusCode())
         assertEquals("invalid_scope", JsonObject(badScopeProfile.body()).getString("error"))
+
+        val badScopeEncounter = postTokenEndpoint(
+            form = mapOf("grant_type" to "client_credentials", "scope" to "collection:write"),
+            basicAuth = "encounter:${KeycloakContainerResource.ENCOUNTER_CLIENT_SECRET}",
+        )
+        assertEquals(400, badScopeEncounter.statusCode())
+        assertEquals("invalid_scope", JsonObject(badScopeEncounter.body()).getString("error"))
     }
 
     @Test

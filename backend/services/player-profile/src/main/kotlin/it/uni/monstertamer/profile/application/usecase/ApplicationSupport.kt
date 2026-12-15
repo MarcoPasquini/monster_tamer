@@ -25,10 +25,13 @@ class ProfileViewAssembler(
         playerId: UUID,
         profile: PlayerProfile?,
         latestInitialization: GameInitialization?,
+        fallbackUsername: String? = null,
     ): PlayerProfileResult {
+        val projectedFallback = PlayerProfile.normalizeProjectedUsername(fallbackUsername)
         if (profile == null) {
             return PlayerProfileResult(
                 playerId = playerId,
+                username = projectedFallback,
                 displayName = null,
                 avatar = null,
                 timezone = PlayerTimezone.UTC.zoneId,
@@ -48,6 +51,7 @@ class ProfileViewAssembler(
         }
         return PlayerProfileResult(
             playerId = profile.playerId,
+            username = profile.username ?: projectedFallback,
             displayName = profile.displayName?.value,
             avatar = avatar,
             timezone = profile.timezone.zoneId,

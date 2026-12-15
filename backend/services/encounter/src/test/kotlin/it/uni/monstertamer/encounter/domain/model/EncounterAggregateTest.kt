@@ -6,6 +6,7 @@ import it.uni.monstertamer.encounter.domain.exception.EncounterVersionConflictEx
 import it.uni.monstertamer.encounter.domain.policy.DeterministicQueueRandom
 import it.uni.monstertamer.encounter.domain.policy.TestCombatFixtures
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -297,5 +298,126 @@ class EncounterAggregateTest {
                 now = now.plusSeconds(1),
             )
         }
+    }
+
+    @Test
+    fun `flight with penalty sets penalized monster HP to zero in encounter state and completion event`() {
+        val m1 = teamMember(slot = 1, hp = 85, speed = 20)
+        val m2 = teamMember(slot = 2, hp = 95, speed = 25)
+        val encounter = Encounter.start(
+            id = UUID.randomUUID(),
+            playerId = playerId,
+            optionSetId = UUID.randomUUID(),
+            startIdempotencyKey = "start-flight-penalty",
+            startFingerprint = "fp-flight-penalty",
+            teamSnapshot = listOf(m1, m2),
+            opponentSnapshot = opponent(),
+            typeEffectiveness = TestCombatFixtures.fullTypeEffectiveness(),
+            now = now,
+        )
+
+        // Roll 0 < 58 triggers penalty; second roll 1 picks slot 2 (m2) from livingOrderedIds
+        val outcome = encounter.executeAction(
+            actionRecordId = UUID.randomUUID(),
+            commandId = UUID.randomUUID(),
+            idempotencyKey = "act-flight",
+            requestFingerprint = "fp-flight",
+            expectedVersion = 1L,
+            action = PlayerAction.Flight,
+            flightPenaltyChancePercent = 58,
+            randomSource = DeterministicQueueRandom(listOf(0, 1)),
+            now = now.plusSeconds(2),
+        )
+
+        val updated = outcome.updatedEncounter
+        assertEquals(EncounterStatus.FLIGHT, updated.status)
+        assertEquals(m2.ownedMonsterId, updated.flightPenaltyMonsterId)
+        assertTrue(updated.knockedOutMonsterIds.isEmpty())
+
+        val m1After = updated.teamMonsters.first { it.ownedMonsterId == m1.ownedMonsterId }
+        val m2After = updated.teamMonsters.first { it.ownedMonsterId == m2.ownedMonsterId }
+        assertEquals(85, m1After.currentHp)
+        assertTrue(m1After.alive)
+        assertEquals(0, m2After.currentHp)
+        assertFalse(m2After.alive)
+
+        val actionTeamM2 = outcome.actionRecord.stateAfterAction.teamMonsters
+            .first { it.ownedMonsterId == m2.ownedMonsterId }
+        assertEquals(0, actionTeamM2.currentHp)
+        assertFalse(actionTeamM2.alive)
+
+        val event = requireNotNull(outcome.completedEvent)
+        assertEquals(m2.ownedMonsterId, event.flightPenaltyMonsterId)
+        assertTrue(event.knockedOutOrder.isEmpty())
+        assertEquals(0, event.teamMonsters.first { it.ownedMonsterId == m2.ownedMonsterId }.remainingHp)
+        assertEquals(85, event.teamMonsters.first { it.ownedMonsterId == m1.ownedMonsterId }.remainingHp)
+    }
+
+    @Test
+    fun `tracks exact chronological knockedOutOrder when slot 2 is knocked out before slot 1`() {
+        val m1 = teamMember(slot = 1, hp = 20, attack = 10, speed = 10, type = ElementType.GRASS)
+        val m2 = teamMember(slot = 2, hp = 20, attack = 10, speed = 10, type = ElementType.GRASS)
+        val encounter = Encounter.start(
+            id = UUID.randomUUID(),
+            playerId = playerId,
+            optionSetId = UUID.randomUUID(),
+            startIdempotencyKey = "start-ko-order",
+            startFingerprint = "fp-ko-order",
+            teamSnapshot = listOf(m1, m2),
+            opponentSnapshot = opponent(maxHp = 200, attack = 60, speed = 40, type = ElementType.FIRE),
+            typeEffectiveness = TestCombatFixtures.fullTypeEffectiveness(),
+            now = now,
+        )
+
+        // Turn 1: voluntary switch to slot 2; opponent immediately KOs slot 2 -> forced switch
+        val turn1 = encounter.executeAction(
+            actionRecordId = UUID.randomUUID(),
+            commandId = UUID.randomUUID(),
+            idempotencyKey = null,
+            requestFingerprint = "fp-t1",
+            expectedVersion = 1L,
+            action = PlayerAction.Switch(m2.ownedMonsterId),
+            flightPenaltyChancePercent = 58,
+            randomSource = DeterministicQueueRandom(listOf(0, 1)),
+            now = now.plusSeconds(2),
+        )
+        assertEquals(EncounterPhase.AWAITING_FORCED_SWITCH, turn1.updatedEncounter.phase)
+        assertEquals(listOf(m2.ownedMonsterId), turn1.updatedEncounter.knockedOutMonsterIds)
+
+        // Forced switch back to slot 1
+        val forced = turn1.updatedEncounter.executeAction(
+            actionRecordId = UUID.randomUUID(),
+            commandId = UUID.randomUUID(),
+            idempotencyKey = null,
+            requestFingerprint = "fp-t2",
+            expectedVersion = turn1.updatedEncounter.version,
+            action = PlayerAction.Switch(m1.ownedMonsterId),
+            flightPenaltyChancePercent = 58,
+            randomSource = DeterministicQueueRandom(emptyList()),
+            now = now.plusSeconds(4),
+        )
+        assertEquals(listOf(m2.ownedMonsterId), forced.updatedEncounter.knockedOutMonsterIds)
+
+        // Turn 2: opponent moves first and KOs slot 1 -> DEFEAT with chronological knockedOutOrder [m2, m1]
+        val turn2 = forced.updatedEncounter.executeAction(
+            actionRecordId = UUID.randomUUID(),
+            commandId = UUID.randomUUID(),
+            idempotencyKey = null,
+            requestFingerprint = "fp-t3",
+            expectedVersion = forced.updatedEncounter.version,
+            action = PlayerAction.Attack(playerMove.id),
+            flightPenaltyChancePercent = 58,
+            randomSource = DeterministicQueueRandom(listOf(0, 1)),
+            now = now.plusSeconds(6),
+        )
+
+        assertEquals(EncounterStatus.DEFEAT, turn2.updatedEncounter.status)
+        assertEquals(
+            listOf(m2.ownedMonsterId, m1.ownedMonsterId),
+            turn2.updatedEncounter.knockedOutMonsterIds,
+        )
+        val completed = requireNotNull(turn2.completedEvent)
+        assertEquals(listOf(m2.ownedMonsterId, m1.ownedMonsterId), completed.knockedOutOrder)
+        assertEquals(listOf(m1.ownedMonsterId, m2.ownedMonsterId), completed.teamMonsters.map { it.ownedMonsterId })
     }
 }

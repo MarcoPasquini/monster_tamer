@@ -2,7 +2,7 @@
 
 ## Scope and decisions
 
-This architecture covers all user stories with acceptance criteria in `docs/User_Stories.md` (US-01 through US-28, including US-05b and US-13b, plus US-30). US-29, challenging a friend, remains outside the current scope.
+This architecture covers the complete normative backlog in `docs/User_Stories.md` (`US-01` through `US-35`).
 
 The backend is divided into **six application domain services**, exposed through an API gateway and consumed by a browser application. Keycloak is the external identity/authorization server. These are business-capability and bounded-context boundaries, not one-service-per-table boundaries. Strategic DDD applies throughout, while tactical DDD is concentrated in the most complex contexts as specified in `../backend/domain-model.md`.
 
@@ -43,7 +43,7 @@ The Game Backend-for-Frontend (BFF) composes data for screens such as the initia
 
 Keycloak owns accounts, unique usernames/emails, credentials, SSO sessions, TOTP, social identity brokering, OAuth/OIDC clients and signing keys. It issues user tokens and audience/scope-restricted service-client tokens.
 
-**Stories:** US-01, US-02 and US-05.
+**Stories:** US-01, US-02, US-05 and US-07.
 
 The complete Keycloak/OIDC flows and external-provider configuration are in `../authentication/authentication.md`.
 
@@ -52,14 +52,14 @@ The complete Keycloak/OIDC flows and external-provider configuration are in `../
 **Responsibilities**
 
 - Store and update player name, avatar and IANA timezone.
-- Project the player's verified Keycloak `preferred_username` locally on player write activity so initialized players (`initialized = true`) are discoverable in US-28 friend search without calling the Keycloak Admin API.
+- Project the player's verified Keycloak `preferred_username` locally on player write activity so initialized players (`initialized = true`) are discoverable in US-33 friend search without calling the Keycloak Admin API.
 - Track whether first-time game initialization has completed.
 - Coordinate initial profile, collection and wallet setup.
 - Manage the player's friends and friend list.
 
-**Stories:** US-04, US-28; supports US-06 and US-07.
+**Stories:** US-04, US-33 and US-34; supports US-08 and US-09.
 
-US-28 covers searching initialized players (`initialized = true`) by their locally projected Keycloak username, sending friend requests to initialized targets, idempotent recipient acceptance, decline/cancel, active-friend removal, separated friends/pending overviews, and strict participant/role authorization. Uninitialized accounts are intentionally not found in search—first-time profile/game initialization is the player's first required action, avoiding any coupling between Player Profile and Keycloak/auth; detailed service contracts live in `../backend/player-profile.md`.
+US-33 and US-34 cover searching initialized players (`initialized = true`) by their locally projected Keycloak username, sending friend requests to initialized targets, idempotent recipient acceptance, decline/cancel, active-friend removal, separated friends/pending overviews, and strict participant/role authorization. Uninitialized accounts are intentionally not found in search—first-time profile/game initialization is the player's first required action, avoiding any coupling between Player Profile and Keycloak/auth; detailed service contracts live in `../backend/player-profile.md`.
 
 ### 2. Monster Catalog
 
@@ -69,7 +69,7 @@ US-28 covers searching initialized players (`initialized = true`) by their local
 - Expose images, names, types, base statistics and abilities.
 - Supply reference data for starter selection, collection views and encounter generation.
 
-**Stories:** US-10, catalog portion of US-11; supports US-07 and US-17.
+**Stories:** US-11, catalog portion of US-12, US-16; supports US-09 and US-20.
 
 The catalog contains global game definitions, not player-owned monster instances.
 
@@ -84,7 +84,7 @@ The catalog contains global game definitions, not player-owned monster instances
 - Validate team ownership, size, uniqueness and monster health.
 - Validate the active team when an encounter starts.
 
-**Stories:** US-06, US-07, US-09, collection portion of US-11, US-12, US-13, US-13b, US-14, US-15, US-16 and US-22.
+**Stories:** US-08, US-09, US-10, collection portion of US-12, US-13, US-14, US-15, US-17, US-18, US-19 and US-25.
 
 Merging Collection and Team allows operations such as replacing a monster or validating a team to use one transaction and one ownership boundary. Clients do not need to coordinate separate collection and team calls.
 
@@ -100,9 +100,9 @@ Merging Collection and Team allows operations such as replacing a monster or val
 - Persist every accepted action so interrupted encounters can resume safely.
 - Initiate exactly one settlement workflow when an encounter ends.
 
-**Stories:** US-17, US-18, US-19, US-20, US-23, US-24 and the interrupted-encounter portion of US-27.
+**Stories:** US-20, US-21, US-22, US-23 (*Visualizzare i dettagli del risultato di un incontro* — immediate battle outcome), US-25 (*Gestire la perdita o il knockdown dei mostri sconfitti* — chronological KO ordering), US-26 (*Abbandonare un incontro* — flight penalty zeroing penalized HP), US-27 and US-31.
 
-Encounter owns battle rules and state. It does not directly edit wallet balances or history tables.
+Encounter owns battle rules and state (validating active teams via `collection-team`'s `POST /internal/v1/collection/teams/validate` with its `encounter` Keycloak `client_credentials` token), returning the immediate battle outcome (`VICTORY`, `DEFEAT` or `FLIGHT`, turns, threshold, end-of-battle HP and `settlementQueued: true`). It does not directly edit wallet balances or history tables; consolidated rewards (including `walletTransactionId`) and Collection consequences (including `upgradedMonster.previousLevel`) for `US-23` are exposed asynchronously through Economy & Progression (`GET /api/v1/economy/settlements/{encounterId}`) and Encounter History (`GET /api/v1/history/encounters/{encounterId}`).
 
 ### 5. Economy & Progression
 
@@ -114,24 +114,24 @@ Encounter owns battle rules and state. It does not directly edit wallet balances
 - Configure potion price/healing rules and orchestrate healing purchases.
 - Configure per-owned-monster paid level-up prices and orchestrate purchases.
 - Calculate victory rewards and duplicate-monster bonus coins.
-- Orchestrate encounter reward settlement with Collection & Team.
+- Orchestrate encounter reward settlement with Collection & Team and expose read-only settlement status (`GET /api/v1/economy/settlements/{encounterId}`) so clients can observe pending versus consolidated rewards and consequences.
 
-**Stories:** US-05b, US-13, US-13b and US-21.
+**Stories:** US-06, US-14, US-15, US-23 (asynchronous settlement status, rewards and Collection consequences) and US-24.
 
 #### Daily bonus and streak rules
 
 - An explicit bonus claim creates one claim record and credits the wallet; login alone does not claim.
 - If the previous eligible claim was on the preceding game day, the streak increases by one.
 - If the previous eligible claim was earlier, the streak resets to one.
-- A repeated claim on the same day returns the existing result without changing the balance or streak.
-- Day one grants 100 coins; each additional consecutive day adds 25 coins to that day's reward.
-- UTC is the temporary configured game timezone until Player Profile provides an authoritative per-player timezone.
+- A repeated claim on the same day with a new `Idempotency-Key` returns the existing result with `alreadyClaimed = true` without changing the balance or streak (reusing an `Idempotency-Key` across different `gameDate`s returns `409 IDEMPOTENCY_KEY_REUSED`).
+- Reward amounts are configurable (`economy.daily-bonus.base-reward-coins`, default `100`; `economy.daily-bonus.consecutive-day-increment-coins`, default `25`). Day one grants the base reward; each additional consecutive day adds the increment to that day's reward.
+- Economy currently uses one global game timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`); Player Profile already persists each player's validated IANA `timezone` preference for future per-player timezone integration.
 
 Claim recording, streak updating, ledger insertion and balance updating must be atomic and idempotent.
 
 #### Encounter rewards
 
-- The implemented US-21 base reward is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`.
+- The implemented US-24 base reward is `ceil(opponentMaxHp × coinsPerOpponentMaxHp × (100 + thresholdIncrementPercent × threshold) / 100)`.
 - Defaults are `coinsPerOpponentMaxHp = 1` and `thresholdIncrementPercent = 25`; the duplicate bonus defaults to `ceil(baseReward × 50 / 100)` and applies only when Collection reports `DUPLICATE_BONUS_ELIGIBLE`.
 - Economy snapshots the configured rule and version in each settlement. Defeat and flight grant no coins.
 - Durable workers recover interrupted purchases and settlements with leases and bounded exponential backoff; an uncertain remote result is retried idempotently, never compensated as a proven failure.
@@ -146,7 +146,7 @@ Claim recording, streak updating, ledger insertion and balance updating must be 
 - Return a player's history in reverse chronological order.
 - Return details only for encounters owned by the requesting player.
 
-**Stories:** US-25 and US-26.
+**Stories:** US-23 (immutable consolidated final result projection), US-28, US-29 and US-30.
 
 History is a read-optimized projection of fully settled encounters, not the source of truth for an encounter still in progress or a settlement still pending. It does not require rich tactical DDD; its primary concerns are idempotency, immutability and ownership-aware queries.
 
@@ -156,7 +156,7 @@ History is a read-optimized projection of fully settled encounters, not the sour
 
 The gateway and domain services validate JWTs. Services derive the player identity from the verified token rather than trusting a client-supplied player ID. Collection & Team, Encounter, Economy & Progression, History and Player Profile must enforce ownership on every protected operation.
 
-US-05 and US-27 are therefore cross-cutting requirements, not reasons to create a separate security or progress service.
+US-05 and US-32 are therefore cross-cutting requirements, not reasons to create a separate security or progress service.
 
 ### Game-state loading
 
@@ -220,8 +220,7 @@ Collection consequences are confirmed before the single final wallet credit so d
 ## Services intentionally not introduced
 
 - No separate Team service: it is merged with Collection.
-- No separate Social service: US-28 belongs to Player Profile.
+- No separate Social service: US-33 and US-34 belong to Player Profile.
 - No separate Reward service: Economy & Progression owns reward calculation and settlement.
 - No Inventory or Shop service: potions and upgrades apply immediately.
 - No Rest service: knockdown has no automatic timeout, and Collection & Team owns knockdown status and potion-based HP restoration.
-- No friend-challenge or matchmaking service: US-29 is outside the current scope.

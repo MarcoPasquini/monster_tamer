@@ -24,6 +24,7 @@ data class EncounterCompleted(
     val totalTurns: Int,
     val threshold: Int,
     val teamMonsters: List<TeamMonsterFinalHp>,
+    val knockedOutOrder: List<UUID> = emptyList(),
     val flightPenaltyMonsterId: UUID?,
     val defeatedOpponent: DefeatedOpponentFact?,
     val teamSnapshot: List<TeamMemberSnapshot>,

@@ -24,7 +24,7 @@ class EncounterHistoryEntryTest {
 
         val duplicateEntry = TestHistoryFixtures.entryFrom(TestHistoryFixtures.victoryDuplicateBonusCommand(playerId = playerId))
         assertEquals(AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE, duplicateEntry.consequences.acquisitionOutcome)
-        assertEquals(175, duplicateEntry.rewards.totalCoins)
+        assertEquals(175L, duplicateEntry.rewards.totalCoins)
 
         val upgradedEntry = TestHistoryFixtures.entryFrom(TestHistoryFixtures.victoryUpgradedCommand(playerId = playerId))
         assertEquals(AcquisitionOutcome.UPGRADED, upgradedEntry.consequences.acquisitionOutcome)
@@ -37,8 +37,16 @@ class EncounterHistoryEntryTest {
 
         val flightEntry = TestHistoryFixtures.entryFrom(TestHistoryFixtures.flightCommand(playerId = playerId, withKnockdownPenalty = false))
         assertEquals(EncounterOutcome.FLIGHT, flightEntry.outcome)
-        assertEquals(0, flightEntry.rewards.totalCoins)
+        assertEquals(0L, flightEntry.rewards.totalCoins)
         assertTrue(flightEntry.consequences.knockedDownMonsters.isEmpty())
+
+        val bigReward = RewardSummary(
+            totalCoins = 4_500_000_000L,
+            baseCoins = 3_000_000_000L,
+            duplicateBonusCoins = 1_500_000_000L,
+            walletTransactionId = UUID.randomUUID(),
+        )
+        assertEquals(4_500_000_000L, bigReward.totalCoins)
     }
 
     @Test
@@ -66,7 +74,10 @@ class EncounterHistoryEntryTest {
     @Test
     fun `rejects inconsistent rewards acquisition outcomes team slots and monster consequences`() {
         assertThrows(DomainValidationException::class.java) {
-            RewardSummary(totalCoins = 200, baseCoins = 100, duplicateBonusCoins = 50)
+            RewardSummary(totalCoins = 200L, baseCoins = 100L, duplicateBonusCoins = 50L)
+        }
+        assertThrows(DomainValidationException::class.java) {
+            RewardSummary(totalCoins = Long.MAX_VALUE, baseCoins = Long.MAX_VALUE, duplicateBonusCoins = 1L)
         }
 
         assertThrows(DomainValidationException::class.java) {

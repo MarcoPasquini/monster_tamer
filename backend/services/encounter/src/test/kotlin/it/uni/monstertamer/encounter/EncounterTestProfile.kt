@@ -1,11 +1,13 @@
 package it.uni.monstertamer.encounter
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager
 import io.quarkus.test.junit.QuarkusTestProfile
 import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import java.net.InetSocketAddress
+import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -15,6 +17,7 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
     private var server: HttpServer? = null
 
     override fun start(): Map<String, String> {
+        val objectMapper = ObjectMapper()
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val catalogTransientFailures = AtomicInteger(0)
         val catalogPersistentFailure = AtomicInteger(0)
@@ -22,6 +25,41 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
         val teamPersistentFailure = AtomicInteger(0)
         val customTeamsByPlayer = ConcurrentHashMap<String, String>()
         val hiddenSpeciesIds = ConcurrentHashMap.newKeySet<String>()
+        val expectedAuthHeader = basicHeader(TEST_SERVICE_CLIENT_ID, TEST_SERVICE_CLIENT_SECRET)
+
+        httpServer.createContext("/protocol/openid-connect/token") { exchange ->
+            if (exchange.requestMethod != "POST") {
+                sendJson(exchange, 405, """{"error":"method_not_allowed"}""")
+                return@createContext
+            }
+            val auth = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+            val form = parseForm(exchange.requestBody.readAllBytes().toString(StandardCharsets.UTF_8))
+            val clientAuthed = auth == expectedAuthHeader ||
+                (form["client_id"] == TEST_SERVICE_CLIENT_ID && form["client_secret"] == TEST_SERVICE_CLIENT_SECRET)
+            if (!clientAuthed) {
+                sendJson(exchange, 401, """{"error":"invalid_client"}""")
+                return@createContext
+            }
+            if (form["grant_type"] != "client_credentials") {
+                sendJson(exchange, 400, """{"error":"unsupported_grant_type"}""")
+                return@createContext
+            }
+            val requestedScopes = form["scope"]?.split(' ')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+            if (requestedScopes != setOf("collection:read")) {
+                sendJson(exchange, 400, """{"error":"invalid_scope"}""")
+                return@createContext
+            }
+            val token = TestJwtTokens.serviceToken(
+                clientId = TEST_SERVICE_CLIENT_ID,
+                scope = "collection:read",
+                audience = "collection-team-internal",
+            )
+            sendJson(
+                exchange,
+                200,
+                """{"access_token":"$token","token_type":"Bearer","expires_in":300,"scope":"collection:read"}""",
+            )
+        }
 
         httpServer.createContext("/__test/control") { exchange ->
             val body = exchange.requestBody.readAllBytes().toString(StandardCharsets.UTF_8).trim()
@@ -95,9 +133,18 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
             sendJson(exchange, 200, EFFECTIVENESS_JSON)
         }
 
-        httpServer.createContext("/api/v1/teams/current") { exchange ->
-            if (!hasBearer(exchange)) {
+        httpServer.createContext("/internal/v1/collection/teams/validate") { exchange ->
+            if (exchange.requestMethod != "POST") {
+                sendJson(exchange, 405, """{"code":"METHOD_NOT_ALLOWED"}""")
+                return@createContext
+            }
+            val auth = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+            if (!auth.startsWith("Bearer ")) {
                 sendJson(exchange, 401, """{"code":"UNAUTHORIZED"}""")
+                return@createContext
+            }
+            if (!verifyServiceAuth(auth, objectMapper)) {
+                sendJson(exchange, 403, """{"code":"FORBIDDEN"}""")
                 return@createContext
             }
             if (teamPersistentFailure.get() == 1 ||
@@ -106,8 +153,19 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
                 sendJson(exchange, 503, """{"code":"TEAM_UNAVAILABLE"}""")
                 return@createContext
             }
-            val playerId = extractSubFromJwt(exchange.requestHeaders.getFirst("Authorization").orEmpty())
+            val reqNode = objectMapper.readTree(exchange.requestBody.readAllBytes())
+            val playerId = reqNode.path("playerId").asText()
             val payload = customTeamsByPlayer[playerId] ?: defaultValidTeamJson(playerId)
+            val teamNode = objectMapper.readTree(payload)
+            if (!teamNode.path("valid").asBoolean(true)) {
+                val firstError = teamNode.path("validationErrors").firstOrNull()?.asText() ?: "TEAM_EMPTY"
+                sendJson(
+                    exchange,
+                    422,
+                    """{"code":"$firstError","title":"Active team is not valid for an encounter","detail":"Active team failed validation ($firstError)"}""",
+                )
+                return@createContext
+            }
             sendJson(exchange, 200, payload)
         }
 
@@ -118,6 +176,10 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
         return mapOf(
             "quarkus.rest-client.monster-catalog.url" to baseUrl,
             "quarkus.rest-client.collection-team.url" to baseUrl,
+            "quarkus.oidc-client.auth-server-url" to baseUrl,
+            "quarkus.oidc-client.client-id" to TEST_SERVICE_CLIENT_ID,
+            "quarkus.oidc-client.credentials.secret" to TEST_SERVICE_CLIENT_SECRET,
+            "quarkus.oidc-client.scopes" to "collection:read",
         )
     }
 
@@ -129,11 +191,34 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
     private fun hasBearer(exchange: HttpExchange): Boolean =
         exchange.requestHeaders.getFirst("Authorization")?.startsWith("Bearer ") == true
 
-    private fun extractSubFromJwt(authHeader: String): String {
-        val token = authHeader.removePrefix("Bearer ").trim()
-        val payloadPart = token.split('.').getOrNull(1) ?: return ""
-        val json = String(Base64.getUrlDecoder().decode(payloadPart), StandardCharsets.UTF_8)
-        return Regex(""""sub"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1).orEmpty()
+    private fun basicHeader(clientId: String, secret: String): String = "Basic " + Base64.getEncoder()
+        .encodeToString("$clientId:$secret".toByteArray(StandardCharsets.UTF_8))
+
+    private fun parseForm(body: String): Map<String, String> = body
+        .split('&')
+        .filter { it.isNotBlank() }
+        .associate { pair ->
+            val parts = pair.split('=', limit = 2)
+            val key = URLDecoder.decode(parts[0], StandardCharsets.UTF_8)
+            val value = if (parts.size == 2) URLDecoder.decode(parts[1], StandardCharsets.UTF_8) else ""
+            key to value
+        }
+
+    private fun verifyServiceAuth(auth: String, objectMapper: ObjectMapper): Boolean {
+        val token = auth.removePrefix("Bearer ").trim()
+        val parts = token.split('.')
+        if (parts.size != 3) {
+            return false
+        }
+        val json = String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8)
+        val claims = objectMapper.readTree(json)
+        val audNode = claims.path("aud")
+        val audiences = if (audNode.isArray) audNode.map { it.asText() }.toSet() else setOf(audNode.asText())
+        val scopes = claims.path("scope").asText().split(' ').toSet()
+        return "collection-team-internal" in audiences &&
+            "collection:read" in scopes &&
+            claims.path("client_id").asText() == TEST_SERVICE_CLIENT_ID &&
+            claims.path("sub").asText().isNotBlank()
     }
 
     private fun sendJson(exchange: HttpExchange, status: Int, body: String) {
@@ -145,6 +230,8 @@ class StubUpstreamServicesResource : QuarkusTestResourceLifecycleManager {
 
     companion object {
         const val UPSTREAM_URL_PROPERTY = "encounter.test.upstream-url"
+        const val TEST_SERVICE_CLIENT_ID = "encounter"
+        const val TEST_SERVICE_CLIENT_SECRET = "test-encounter-service-secret"
         const val PYROKIT_ID = "51111111-1111-4111-8111-000000000001"
         const val AQUAFIN_ID = "51111111-1111-4111-8111-000000000003"
         const val SPROUTLING_ID = "51111111-1111-4111-8111-000000000005"

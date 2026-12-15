@@ -7,6 +7,7 @@ CA_CERT="${CA_CERT:-$ROOT_DIR/.local/secrets/traefik-tls-cert.pem}"
 COLLECTION_CLIENT_SECRET_FILE="${COLLECTION_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/collection-team-client-secret}"
 ECONOMY_CLIENT_SECRET_FILE="${ECONOMY_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/economy-service-client-secret}"
 PROFILE_CLIENT_SECRET_FILE="${PROFILE_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/player-profile-client-secret}"
+ENCOUNTER_CLIENT_SECRET_FILE="${ENCOUNTER_CLIENT_SECRET_FILE:-$ROOT_DIR/.local/secrets/encounter-service-client-secret}"
 REDIRECT_URI="http://localhost:3000/auth/callback"
 CLIENT_ID="monster-tamer-web"
 PASSWORD="correct-horse"
@@ -26,8 +27,47 @@ json_field() {
 
 db_scalar() {
     docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
-        exec -T postgres psql -U postgres -d monster_tamer -Atqc "$1"
+        exec -T postgres bash -c \
+        'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/postgres-tls/server.crt psql -h 127.0.0.1 -U postgres -d monster_tamer -Atqc "$1"' \
+        _ "$1"
 }
+
+# Verify PostgreSQL TLS enforcement and plaintext TCP rejection
+[[ "$(db_scalar "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid();")" == "t" ]] || {
+    echo "PostgreSQL smoke-test connection did not use TLS" >&2
+    exit 1
+}
+if docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
+    exec -T postgres bash -c \
+    'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=disable psql -h 127.0.0.1 -U postgres -d monster_tamer -c "SELECT 1;"' >/dev/null 2>&1; then
+    echo "PostgreSQL unexpectedly accepted a plaintext TCP connection" >&2
+    exit 1
+fi
+
+# Verify Traefik returns explicit 404 Problem Details (never 200 HTML) on internal/admin/actuator paths
+for blocked_path in \
+    "/internal/v1/collection/starters" \
+    "/internal/v1/collection/teams/validate" \
+    "/internal/v1/economy/wallets/initialize" \
+    "/internal/v1/catalog/species" \
+    "/q/health/ready" \
+    "/q/metrics" \
+    "/q/openapi" \
+    "/admin/master/console/" \
+    "/realms/master/.well-known/openid-configuration"; do
+    blocked_meta="$(curl -sS -o "$TEMP_DIR/blocked.out" -w '%{http_code} %{content_type}' \
+        --cacert "$CA_CERT" "$BASE_URL$blocked_path")"
+    blocked_status="${blocked_meta%% *}"
+    blocked_ct="${blocked_meta#* }"
+    [[ "$blocked_status" == "404" && "$blocked_ct" == application/problem+json* ]] || {
+        echo "Blocked path $blocked_path returned '$blocked_meta' instead of 404 application/problem+json" >&2
+        exit 1
+    }
+    [[ "$(json_field code < "$TEMP_DIR/blocked.out")" == "RESOURCE_NOT_FOUND" ]] || {
+        echo "Blocked path $blocked_path returned unexpected error code" >&2
+        exit 1
+    }
+done
 
 python3 "$ROOT_DIR/infra/scripts/keycloak-onboarding-smoke.py" \
     --base-url "$BASE_URL" \
@@ -145,11 +185,44 @@ body = (msg.get("Text") or "") + "\n" + (msg.get("HTML") or "")
 assert f"{base_url}/realms/monster-tamer/" in body, "Reset email missing public realm URL"
 PY
 
-bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
+bff_status="$(curl -sS -D "$TEMP_DIR/bff.headers" -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/game/bootstrap")"
-[[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
-[[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
+[[ "$bff_status" == "200" ]] || { echo "Authenticated BFF bootstrap route returned $bff_status instead of 200" >&2; exit 1; }
+grep -qi '^cache-control:.*no-store' "$TEMP_DIR/bff.headers" || { echo "BFF bootstrap response missing Cache-Control: no-store" >&2; exit 1; }
+python3 -c '
+import json, sys
+boot = json.load(sys.stdin)
+assert boot["onboardingRequired"] is True, boot
+assert boot["bootstrapState"] == "ONBOARDING_REQUIRED", boot
+assert boot["onboarding"]["starterCatalogStatus"] == "AVAILABLE", boot
+assert len(boot["onboarding"]["availableStarters"]) == 12, boot
+' < "$TEMP_DIR/bff.json"
+
+bff_unknown_status="$(curl -sS -o "$TEMP_DIR/bff-unknown.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/game/unknown-route")"
+[[ "$bff_unknown_status" == "404" && "$(json_field code < "$TEMP_DIR/bff-unknown.json")" == "RESOURCE_NOT_FOUND" ]] || {
+    echo "Unknown BFF route returned $bff_unknown_status instead of 404 RESOURCE_NOT_FOUND" >&2
+    exit 1
+}
+
+for bff_route in "/api/v1/game/bootstrap" "/api/v1/game/preparation"; do
+    bff_method_status="$(curl -sS -o "$TEMP_DIR/bff-method.json" -w '%{http_code}' \
+        --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+        -X POST "$BASE_URL$bff_route")"
+    [[ "$bff_method_status" == "405" && "$(json_field code < "$TEMP_DIR/bff-method.json")" == "METHOD_NOT_ALLOWED" ]] || {
+        echo "POST to BFF $bff_route returned $bff_method_status instead of 405 METHOD_NOT_ALLOWED" >&2
+        exit 1
+    }
+done
+
+bff_fallback_method_status="$(curl -sS -o "$TEMP_DIR/bff-fallback-method.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -X POST "$BASE_URL/api/v1/not-a-service")"
+[[ "$bff_fallback_method_status" == "405" && "$(json_field code < "$TEMP_DIR/bff-fallback-method.json")" == "METHOD_NOT_ALLOWED" ]] || {
+    echo "POST to public BFF fallback returned $bff_fallback_method_status instead of 405 METHOD_NOT_ALLOWED" >&2
+    exit 1
+}
 
 unauthenticated_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/game/bootstrap")"
 [[ "$unauthenticated_status" == "401" ]] || { echo "Unauthenticated BFF route did not return 401" >&2; exit 1; }
@@ -177,13 +250,35 @@ claim_key="$(openssl rand -hex 16)"
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
     -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-claim.json"
-[[ "$(json_field coinsGranted < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus amount was not 100" >&2; exit 1; }
-[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-claim.json")" == "100" ]] || { echo "Daily bonus was not credited to the wallet" >&2; exit 1; }
+python3 -c '
+import json, sys
+claim = json.load(sys.stdin)
+assert claim["alreadyClaimed"] is False, claim
+assert claim["coinsGranted"] == 100, claim
+assert claim["walletBalanceCoins"] == 100, claim
+' < "$TEMP_DIR/daily-bonus-claim.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key" \
     -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-retry.json"
-[[ "$(json_field walletBalanceCoins < "$TEMP_DIR/daily-bonus-retry.json")" == "100" ]] || { echo "Daily bonus idempotent retry changed the balance" >&2; exit 1; }
+python3 -c '
+import json, sys
+retry = json.load(sys.stdin)
+assert retry["alreadyClaimed"] is False, retry
+assert retry["walletBalanceCoins"] == 100, retry
+' < "$TEMP_DIR/daily-bonus-retry.json"
+
+claim_key_second="$(openssl rand -hex 16)"
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" -H "Idempotency-Key: $claim_key_second" \
+    -X POST "$BASE_URL/api/v1/economy/daily-bonus/claim" > "$TEMP_DIR/daily-bonus-second.json"
+python3 -c '
+import json, sys
+second = json.load(sys.stdin)
+assert second["alreadyClaimed"] is True, second
+assert second["coinsGranted"] == 100, second
+assert second["walletBalanceCoins"] == 100, second
+' < "$TEMP_DIR/daily-bonus-second.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/economy/wallet" > "$TEMP_DIR/claimed-wallet.json"
@@ -260,15 +355,15 @@ team_empty_status="$(curl -sS -o "$TEMP_DIR/team-empty.json" -w '%{http_code}' -
     exit 1
 }
 
-internal_public_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/collection/starters")"
-[[ "$internal_public_status" != "200" && "$internal_public_status" != "201" ]] || {
-    echo "Internal collection endpoint should not be routed publicly" >&2
+internal_public_meta="$(curl -sS -o "$TEMP_DIR/internal-public.json" -w '%{http_code} %{content_type}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/collection/starters")"
+[[ "${internal_public_meta%% *}" == "404" && "${internal_public_meta#* }" == application/problem+json* ]] || {
+    echo "Internal collection endpoint did not return 404 Problem Details publicly ($internal_public_meta)" >&2
     exit 1
 }
 
-internal_economy_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/economy/wallets/initialize")"
-[[ "$internal_economy_status" != "200" && "$internal_economy_status" != "201" ]] || {
-    echo "Internal economy endpoint should not be routed publicly" >&2
+internal_economy_meta="$(curl -sS -o "$TEMP_DIR/internal-economy.json" -w '%{http_code} %{content_type}' --cacert "$CA_CERT" -X POST -H "Authorization: Bearer $access_token" "$BASE_URL/internal/v1/economy/wallets/initialize")"
+[[ "${internal_economy_meta%% *}" == "404" && "${internal_economy_meta#* }" == application/problem+json* ]] || {
+    echo "Internal economy endpoint did not return 404 Problem Details publicly ($internal_economy_meta)" >&2
     exit 1
 }
 
@@ -305,8 +400,8 @@ print(token)
         --cacert "$CA_CERT" \
         -H "Authorization: Bearer $service_access_token" \
         "$BASE_URL/internal/v1/catalog/species")"
-    if [[ "$internal_catalog_meta" == 200*application/json* ]] || grep -Fq '"pyrokit"' "$TEMP_DIR/internal-catalog-public.out"; then
-        echo "Internal catalog endpoint should not be routed publicly ($internal_catalog_meta)" >&2
+    if [[ "${internal_catalog_meta%% *}" != "404" || "${internal_catalog_meta#* }" != application/problem+json* ]] || grep -Fq '"pyrokit"' "$TEMP_DIR/internal-catalog-public.out"; then
+        echo "Internal catalog endpoint did not return 404 Problem Details publicly ($internal_catalog_meta)" >&2
         exit 1
     fi
 
@@ -454,6 +549,43 @@ assert "collection-team-internal" in aud and "economy-progression-internal" not 
 scopes = set(claims["scope"].split())
 assert {"collection:read", "collection:write"}.issubset(scopes), claims
 ' < "$TEMP_DIR/economy-service-token.json"
+fi
+
+if [[ -f "$ENCOUNTER_CLIENT_SECRET_FILE" ]]; then
+    encounter_client_secret="$(cat "$ENCOUNTER_CLIENT_SECRET_FILE")"
+    printf 'user = "encounter:%s"\n' "$encounter_client_secret" | \
+        curl -sS --fail-with-body --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=collection:read' \
+            "$TOKEN_ENDPOINT" > "$TEMP_DIR/encounter-service-token.json"
+    python3 -c '
+import base64, json, sys, uuid
+body = json.load(sys.stdin)
+assert body["token_type"] == "Bearer", body
+assert "refresh_token" not in body, body
+payload = body["access_token"].split(".")[1]
+payload += "=" * (-len(payload) % 4)
+claims = json.loads(base64.urlsafe_b64decode(payload))
+uuid.UUID(claims["sub"])
+assert claims["client_id"] == "encounter", claims
+aud = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
+assert "collection-team-internal" in aud and "economy-progression-internal" not in aud, claims
+scopes = set(claims["scope"].split())
+assert "collection:read" in scopes and "collection:write" not in scopes, claims
+' < "$TEMP_DIR/encounter-service-token.json"
+
+    encounter_bad_scope="$(printf 'user = "encounter:%s"\n' "$encounter_client_secret" | \
+        curl -sS -o "$TEMP_DIR/encounter-bad-scope.json" -w '%{http_code}' \
+            --cacert "$CA_CERT" -K - \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'scope=collection:write' \
+            "$TOKEN_ENDPOINT")"
+    [[ "$encounter_bad_scope" == "400" && "$(json_field error < "$TEMP_DIR/encounter-bad-scope.json")" == "invalid_scope" ]] || {
+        echo "Unauthorized scope on encounter client did not return 400 invalid_scope (got $encounter_bad_scope)" >&2
+        exit 1
+    }
 fi
 
 sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
@@ -607,45 +739,59 @@ def call(token, method, path, body=None, key=None, expected=(200,)):
 
 
 avatars = call(token_a, "GET", "/api/v1/players/avatars")["avatars"]
-assert len(avatars) == 6
+assert len(avatars) == 4
+assert [a["code"] for a in avatars] == ["moon-traveler", "mushroom-scout", "cactus-ranger", "kettle-explorer"]
+assert all(
+    a["imageKey"].endswith(".png") and a["imageUrl"].startswith(base_url + "/api/v1/players/assets/avatars/")
+    for a in avatars
+)
+for avatar in avatars:
+    with urllib.request.urlopen(urllib.request.Request(avatar["imageUrl"], method="GET"), context=context) as asset_resp:
+        assert asset_resp.status == 200
+        assert asset_resp.headers.get("Content-Type", "").startswith("image/png")
+        assert asset_resp.headers.get("Cache-Control") == "public, max-age=31536000, immutable"
+        assert asset_resp.read(8) == b"\x89PNG\r\n\x1a\n"
 call(token_a, "GET", "/api/v1/players/factions", expected=(404,))
 
 me_before = call(token_a, "GET", "/api/v1/players/me")
-assert me_before["playerId"] == player_a and me_before["initialized"] is False and me_before["version"] == 0
+assert me_before["playerId"] == player_a and me_before["username"] == name_a
+assert me_before["initialized"] is False and me_before["version"] == 0
 
 # Identity is derived strictly from JWT sub (ignoring client-supplied playerId)
 me_spoof = call(token_a, "GET", f"/api/v1/players/me?playerId={player_b}")
 assert me_spoof["playerId"] == player_a
 
-# GET /api/v1/players/me is strictly read-only: player C is not searchable or invitable before initialization
+# GET /api/v1/players/me is strictly read-only: player C is not searchable, and uninitialized sender cannot invite (422)
 me_c = call(token_c, "GET", "/api/v1/players/me")
 assert me_c["playerId"] == player_c and me_c["version"] == 0
 inactive_search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_c))
 assert inactive_search["totalCount"] == 0
-inactive_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
-assert inactive_invite["code"] == "PLAYER_NOT_FOUND"
+inactive_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(422,))
+assert inactive_invite["code"] == "PLAYER_NOT_INITIALIZED"
 
-# US-04 profile customization projects preferred_username locally
+# US-04 profile customization projects preferred_username locally and supports Unicode accented display names
+unicode_name_a = f"Nicolò_{name_a[-6:]}"
 updated_a = call(
     token_a,
     "PATCH",
     "/api/v1/players/me",
     {
-        "displayName": f"Tamer_{name_a[-6:]}",
+        "displayName": unicode_name_a,
         "avatarId": avatars[0]["id"],
         "timezone": "UTC",
         "expectedVersion": 0,
     },
 )
-assert updated_a["version"] == 1 and updated_a["avatar"]["id"] == avatars[0]["id"]
+assert updated_a["version"] == 1 and updated_a["username"] == name_a and updated_a["displayName"] == unicode_name_a
+assert updated_a["avatar"]["id"] == avatars[0]["id"] and updated_a["avatar"]["imageUrl"] == avatars[0]["imageUrl"]
 
-# Player C PATCH without initialization keeps initialized=False, so player C stays intentionally hidden from search/invites
+# Player C PATCH without initialization keeps initialized=False, so player C stays hidden and cannot send invites
 patched_c = call(token_c, "PATCH", "/api/v1/players/me", {"timezone": "UTC"})
 assert patched_c["initialized"] is False
 patched_uninit_search = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_c))
 assert patched_uninit_search["totalCount"] == 0 and len(patched_uninit_search["players"]) == 0
-patched_uninit_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
-assert patched_uninit_invite["code"] == "PLAYER_NOT_FOUND"
+patched_uninit_invite = call(token_c, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_a}, expected=(422,))
+assert patched_uninit_invite["code"] == "PLAYER_NOT_INITIALIZED"
 
 # Invalid display name and removed factionId field are rejected
 bad_name = call(token_a, "PATCH", "/api/v1/players/me", {"displayName": "<script>"}, expected=(400,))
@@ -681,9 +827,16 @@ init_body = {
 }
 init_res = call(token_b, "POST", "/api/v1/players/me/initialization", init_body, key=init_key, expected=(201,))
 assert init_res["status"] == "COMPLETED" and init_res["replayed"] is False
-assert init_res["profile"]["initialized"] is True and init_res["walletBalanceCoins"] == 0
+assert init_res["profile"]["initialized"] is True and init_res["profile"]["username"] == name_b
+assert init_res["walletBalanceCoins"] == 0
 assert init_res["walletOperationId"] is not None
 assert len(init_res["grantedStarters"]) == 1 and init_res["grantedStarters"][0]["speciesCode"] == "pyrokit"
+
+# Initialized sender cannot invite uninitialized target (404), and uninitialized sender still fails (422) even when target is initialized
+uninit_target_invite = call(token_b, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
+assert uninit_target_invite["code"] == "PLAYER_NOT_FOUND"
+uninit_sender_invite = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_b}, expected=(422,))
+assert uninit_sender_invite["code"] == "PLAYER_NOT_INITIALIZED"
 
 # Player C completes initialization without setting displayName so player C becomes discoverable by projected username
 init_c = call(
@@ -718,30 +871,30 @@ assert search_c["players"][0]["player"]["username"] == name_c and search_c["play
 search_limited = call(token_a, "GET", "/api/v1/players/search?query=smoke&limit=1")
 assert len(search_limited["players"]) == 1 and search_limited["totalCount"] >= 2
 
-# Initialized player C can now be invited and cancelled
-req_c = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
+# Initialized player C can now be invited by initialized player B and cancelled
+req_c = call(token_b, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
 assert req_c["otherPlayer"]["username"] == name_c
-call(token_a, "DELETE", f"/api/v1/friends/requests/{req_c['friendshipId']}", expected=(204,))
+call(token_b, "DELETE", f"/api/v1/friends/requests/{req_c['friendshipId']}", expected=(204,))
 
-# Full friend lifecycle A <-> B with idempotent accept retry and ownership check
-req = call(token_a, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_b}, expected=(201,))
+# Full friend lifecycle B <-> C with idempotent accept retry and ownership check (keeps A uninitialized for SQL roster seeding)
+req = call(token_b, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(201,))
 friendship_id = req["friendshipId"]
-sender_accept = call(token_a, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
+sender_accept = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
 assert sender_accept["code"] == "OWNERSHIP_VIOLATION"
 
-accepted = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
+accepted = call(token_c, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
 assert accepted["status"] == "ACCEPTED"
-accepted_retry = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
+accepted_retry = call(token_c, "POST", f"/api/v1/friends/requests/{friendship_id}/accept")
 assert accepted_retry["status"] == "ACCEPTED" and accepted_retry["acceptedAt"] == accepted["acceptedAt"]
-sender_accept_after = call(token_a, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
+sender_accept_after = call(token_b, "POST", f"/api/v1/friends/requests/{friendship_id}/accept", expected=(403,))
 assert sender_accept_after["code"] == "OWNERSHIP_VIOLATION"
 
-overview_a = call(token_a, "GET", "/api/v1/friends")
-assert len(overview_a["friends"]) == 1 and overview_a["friends"][0]["otherPlayer"]["playerId"] == player_b
-assert overview_a["friends"][0]["otherPlayer"]["username"] == name_b
-call(token_a, "DELETE", f"/api/v1/friends/{player_b}", expected=(204,))
 overview_b = call(token_b, "GET", "/api/v1/friends")
-assert len(overview_b["friends"]) == 0
+assert len(overview_b["friends"]) == 1 and overview_b["friends"][0]["otherPlayer"]["playerId"] == player_c
+assert overview_b["friends"][0]["otherPlayer"]["username"] == name_c
+call(token_b, "DELETE", f"/api/v1/friends/{player_c}", expected=(204,))
+overview_c = call(token_c, "GET", "/api/v1/friends")
+assert len(overview_c["friends"]) == 0
 PY
 
 # Verify Economy wallet initialization actually persisted a row in economy_progression.wallets for player B
@@ -751,7 +904,8 @@ wallet_b_rows="$(db_scalar "SELECT count(*) FROM economy_progression.wallets WHE
     exit 1
 }
 
-# Seed a high-level 5-monster roster fixture for player A so the battle/settlement/history assertions remain deterministic.
+# Seed a high-level 5-monster roster fixture for player A and mark its profile initialized
+# so the post-battle/settlement/history and BFF bootstrap/preparation assertions remain deterministic.
 heal_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 upgrade_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 battle_monster_1_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
@@ -759,7 +913,11 @@ battle_monster_2_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 battle_monster_3_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 gameplay_team_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
-    exec -T postgres psql -U postgres -d monster_tamer -v ON_ERROR_STOP=1 <<SQL
+    exec -T postgres bash -c \
+    'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/postgres-tls/server.crt psql -h 127.0.0.1 -U postgres -d monster_tamer -v ON_ERROR_STOP=1' <<SQL
+UPDATE player_profile.player_profiles
+SET initialized = TRUE, initialized_at = NOW(), updated_at = NOW()
+WHERE player_id = '$player_id';
 INSERT INTO collection_team.owned_monsters
     (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
 VALUES
@@ -922,6 +1080,51 @@ settled_encounter_id="$(json_field encounterId < "$TEMP_DIR/gameplay.json")"
 settlement_row="$(db_scalar "SELECT status || '|' || (base_reward_coins + duplicate_bonus_coins) FROM economy_progression.encounter_settlements WHERE encounter_id = '$settled_encounter_id'")"
 [[ "$settlement_row" == COMPLETED\|* ]] || { echo "Encounter settlement did not complete: $settlement_row" >&2; exit 1; }
 reward_coins="${settlement_row#*|}"
+
+# Verify public GET /api/v1/economy/settlements/{encounterId} status, ownership (403), and missing (404)
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/settlements/$settled_encounter_id" > "$TEMP_DIR/settlement-status.json"
+settlement_wallet_tx_id="$(python3 -c '
+import json, sys, uuid
+encounter_id = sys.argv[1]
+reward_coins = int(sys.argv[2])
+data = json.load(sys.stdin)
+assert data["encounterId"] == encounter_id, data
+assert data["status"] == "COMPLETED", data
+assert data["outcome"] == "VICTORY", data
+assert data["settledAt"], data
+assert data["rewards"]["totalCoins"] == reward_coins, data
+tx_id = data["rewards"]["walletTransactionId"]
+assert tx_id, data
+uuid.UUID(tx_id)
+assert data["consequences"]["acquisitionOutcome"] in ("ACQUIRED", "UPGRADED", "DUPLICATE_BONUS_ELIGIBLE"), data
+print(tx_id)
+' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/settlement-status.json")"
+
+settlement_foreign_status="$(curl -sS -o "$TEMP_DIR/settlement-foreign.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token_b" \
+    "$BASE_URL/api/v1/economy/settlements/$settled_encounter_id")"
+[[ "$settlement_foreign_status" == "403" && "$(json_field code < "$TEMP_DIR/settlement-foreign.json")" == "OWNERSHIP_VIOLATION" ]] || {
+    echo "Foreign settlement status check did not return 403 OWNERSHIP_VIOLATION (got $settlement_foreign_status)" >&2
+    exit 1
+}
+
+settlement_missing_status="$(curl -sS -o "$TEMP_DIR/settlement-missing.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/economy/settlements/11111111-1111-4111-8111-111111111111")"
+[[ "$settlement_missing_status" == "404" && "$(json_field code < "$TEMP_DIR/settlement-missing.json")" == "SETTLEMENT_NOT_FOUND" ]] || {
+    echo "Missing settlement status check did not return 404 SETTLEMENT_NOT_FOUND (got $settlement_missing_status)" >&2
+    exit 1
+}
+
+foreign_quote_status="$(curl -sS -o "$TEMP_DIR/foreign-quote.json" -w '%{http_code}' \
+    --cacert "$CA_CERT" -H "Authorization: Bearer $access_token_b" \
+    "$BASE_URL/api/v1/economy/upgrades/quote?ownedMonsterId=$upgrade_monster_id")"
+[[ "$foreign_quote_status" == "403" && "$(json_field code < "$TEMP_DIR/foreign-quote.json")" == "OWNERSHIP_VIOLATION" ]] || {
+    echo "Foreign monster upgrade quote did not return 403 OWNERSHIP_VIOLATION (got $foreign_quote_status)" >&2
+    exit 1
+}
 rewarded_balance="$(json_field rewardedBalance < "$TEMP_DIR/gameplay.json")"
 final_balance="$(json_field finalBalance < "$TEMP_DIR/gameplay.json")"
 [[ "$rewarded_balance" == "$((100 + reward_coins))" ]] || { echo "Wallet does not match the persisted US-21 reward" >&2; exit 1; }
@@ -969,13 +1172,70 @@ python3 -c '
 import json, sys
 encounter_id = sys.argv[1]
 reward_coins = int(sys.argv[2])
+expected_wallet_tx_id = sys.argv[3]
 detail = json.load(sys.stdin)
 assert detail["encounterId"] == encounter_id, detail
 assert detail["outcome"] == "VICTORY", detail
 assert detail["rewards"]["totalCoins"] == reward_coins, detail
+assert detail["rewards"]["walletTransactionId"] == expected_wallet_tx_id, detail
 assert len(detail["team"]) == 3, detail
 assert detail["opponent"]["abilities"], detail
-' "$settled_encounter_id" "$reward_coins" < "$TEMP_DIR/history-detail.json"
+' "$settled_encounter_id" "$reward_coins" "$settlement_wallet_tx_id" < "$TEMP_DIR/history-detail.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/game/bootstrap" > "$TEMP_DIR/bff-ready-bootstrap.json"
+python3 -c '
+import json, sys
+encounter_id = sys.argv[1]
+expected_coins = int(sys.argv[2])
+boot = json.load(sys.stdin)
+assert boot["onboardingRequired"] is False, boot
+assert boot["bootstrapState"] == "READY", boot
+assert boot["economy"]["coins"] == expected_coins, boot
+assert boot["collection"]["status"] == "AVAILABLE" and boot["collection"]["totalCount"] >= 3, boot
+assert boot["collection"]["upgradeQuotesStatus"] == "AVAILABLE", boot
+assert boot["team"]["status"] == "AVAILABLE" and len(boot["team"]["data"]["slots"]) >= 1, boot
+assert boot["encounter"]["historyStatus"] == "AVAILABLE", boot
+assert boot["encounter"]["latestCompletedEncounter"]["encounterId"] == encounter_id, boot
+assert boot["warnings"] == [], boot
+assert boot["degradedServices"] == [], boot
+' "$settled_encounter_id" "$final_balance" < "$TEMP_DIR/bff-ready-bootstrap.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token_b" \
+    "$BASE_URL/api/v1/game/bootstrap" > "$TEMP_DIR/bff-player-b-bootstrap.json"
+python3 -c '
+import json, sys
+boot = json.load(sys.stdin)
+assert boot["onboardingRequired"] is False, boot
+assert boot["bootstrapState"] == "READY", boot
+assert boot["economy"]["coins"] == 0, boot
+assert boot["collection"]["status"] == "AVAILABLE" and boot["collection"]["totalCount"] == 1, boot
+assert boot["collection"]["upgradeQuotesStatus"] == "AVAILABLE", boot
+assert boot["collection"]["monsters"][0]["speciesCode"] == "pyrokit", boot
+assert boot["collection"]["monsters"][0]["nextUpgradeQuote"]["priceCoins"] == 500, boot
+assert boot["team"]["status"] == "AVAILABLE", boot
+assert boot["warnings"] == [], boot
+assert boot["degradedServices"] == [], boot
+' < "$TEMP_DIR/bff-player-b-bootstrap.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/game/preparation" > "$TEMP_DIR/bff-preparation.json"
+python3 -c '
+import json, sys
+expected_coins = int(sys.argv[1])
+prep = json.load(sys.stdin)
+assert prep["economy"]["coins"] == expected_coins, prep
+assert prep["economy"]["potionsStatus"] == "AVAILABLE" and len(prep["economy"]["potions"]) == 3, prep
+assert prep["collection"]["totalCount"] >= 3, prep
+assert prep["collection"]["upgradeQuotesStatus"] == "AVAILABLE", prep
+assert prep["activeEncounter"]["active"] is False, prep
+assert prep["encounterPreview"]["status"] in ("AVAILABLE", "BLOCKED_INVALID_TEAM"), prep
+assert prep["warnings"] == [], prep
+assert prep["degradedServices"] == [], prep
+' "$final_balance" < "$TEMP_DIR/bff-preparation.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \

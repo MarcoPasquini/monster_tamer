@@ -94,6 +94,9 @@ class EconomyIdempotencyRecordJpaEntity {
     @Column(name = "response_balance_coins", nullable = false)
     var responseBalanceCoins: Long = 0L
 
+    @Column(name = "already_claimed", nullable = false)
+    var alreadyClaimed: Boolean = false
+
     @Column(name = "created_at", nullable = false)
     lateinit var createdAt: Instant
 }

@@ -119,7 +119,7 @@ class HistoryUseCasesTest {
         val duplicateEncounter = useCase.execute(secondEvent)
         assertEquals(RecordHistoryStatus.DUPLICATE_ENCOUNTER, duplicateEncounter.status)
         assertEquals(first.entry, duplicateEncounter.entry)
-        assertEquals(120, historyRepo.findByEncounterId(command.encounterId)?.rewards?.totalCoins)
+        assertEquals(120L, historyRepo.findByEncounterId(command.encounterId)?.rewards?.totalCoins)
         assertEquals(1, historyRepo.entriesByEncounterId.size)
         assertEquals(ProcessedEventResult.DUPLICATE_ENCOUNTER, processedRepo.events[secondEventId]?.processingResult)
     }
@@ -203,7 +203,7 @@ class HistoryUseCasesTest {
         assertEquals(1, historyRepo.entriesByEncounterId.size)
         assertEquals(1, processedRepo.events.size)
         assertEquals(recorded.entry, historyRepo.findByEncounterId(original.encounterId))
-        assertEquals(120, historyRepo.findByEncounterId(original.encounterId)?.rewards?.totalCoins)
+        assertEquals(120L, historyRepo.findByEncounterId(original.encounterId)?.rewards?.totalCoins)
         assertEquals(original.canonicalPayloadHash(), processedRepo.findByEventId(original.eventId)?.payloadHash)
     }
 

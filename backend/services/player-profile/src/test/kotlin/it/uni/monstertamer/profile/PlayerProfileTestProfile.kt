@@ -443,7 +443,12 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
 }
 
 class PlayerProfileTestProfile : QuarkusTestProfile {
-    override fun getConfigOverrides(): Map<String, String> = KeycloakTestTokens.oidcConfigOverrides()
+    override fun getConfigOverrides(): Map<String, String> {
+        val testPort = System.getProperty("quarkus.http.test-port", "8081")
+        return KeycloakTestTokens.oidcConfigOverrides() + mapOf(
+            "profile.assets.base-url" to "http://localhost:$testPort/api/v1/players/assets",
+        )
+    }
 
     override fun testResources(): List<QuarkusTestProfile.TestResourceEntry> =
         listOf(QuarkusTestProfile.TestResourceEntry(StubUpstreamServerResource::class.java))

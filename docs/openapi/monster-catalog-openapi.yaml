@@ -1,211 +1,5 @@
 ---
 openapi: 3.1.0
-paths:
-  /api/v1/catalog/abilities:
-    get:
-      parameters:
-      - description: Optional elemental type filter
-        required: false
-        name: type
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AbilityCatalogResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: List Abilities
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/abilities/{abilityId}:
-    get:
-      parameters:
-      - name: abilityId
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AbilityResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get Ability
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/assets/species/{fileName}:
-    get:
-      parameters:
-      - description: Static species sprite or versioned ASCII manifest file name
-        required: true
-        name: fileName
-        in: path
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: {}
-      summary: Get Species Asset
-      tags:
-      - Catalog Asset Resource
-  /api/v1/catalog/species:
-    get:
-      parameters:
-      - description: Optional case-insensitive name or code filter
-        required: false
-        name: name
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      - description: Optional elemental type filter
-        required: false
-        name: type
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SpeciesCatalogResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: List Species
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/species/{speciesId}:
-    get:
-      parameters:
-      - name: speciesId
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SpeciesResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get Species
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /api/v1/catalog/type-effectiveness:
-    get:
-      parameters:
-      - description: Optional attacking elemental type filter
-        required: false
-        name: attackingType
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      - description: Optional defending elemental type filter
-        required: false
-        name: defendingType
-        in: query
-        schema:
-          type:
-          - string
-          - "null"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TypeEffectivenessResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get Type Effectiveness
-      tags:
-      - Catalog Resource
-      security:
-      - SecurityScheme: []
-  /internal/v1/catalog/species:
-    get:
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SpeciesCatalogResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: List Species
-      tags:
-      - Internal Catalog Resource
-      security:
-      - SecurityScheme: []
-  /internal/v1/catalog/species/{speciesId}:
-    get:
-      parameters:
-      - name: speciesId
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SpeciesResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Get Species
-      tags:
-      - Internal Catalog Resource
-      security:
-      - SecurityScheme: []
 components:
   schemas:
     AbilityCatalogResponse:
@@ -236,6 +30,14 @@ components:
           type: string
         type:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         power:
           type: integer
           format: int32
@@ -244,6 +46,39 @@ components:
           format: int32
         description:
           type: string
+    ProblemDetails:
+      description: RFC 9457 Problem Details error response
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        fieldErrors:
+          type:
+          - object
+          - "null"
+          additionalProperties:
+            type: string
     SpeciesCatalogResponse:
       type: object
       required:
@@ -274,6 +109,14 @@ components:
           type: string
         type:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         description:
           type: string
         imageUrl:
@@ -311,8 +154,24 @@ components:
       properties:
         attackingType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         defendingType:
           type: string
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
         multiplier:
           type: number
           format: double
@@ -326,19 +185,416 @@ components:
           type: array
           items:
             type: string
+          description: All canonical elemental types
+          maxItems: 7
+          minItems: 7
         entries:
           type: array
           items:
             $ref: "#/components/schemas/TypeEffectivenessEntryResponse"
   securitySchemes:
-    SecurityScheme:
-      type: openIdConnect
-      description: Authentication
+    bearerAuth:
+      type: http
+      description: Keycloak-issued RS256 JWT access token with audience monster-tamer-api/monster-catalog-internal
+        and required game:read or catalog:read scope.
+      scheme: bearer
+      bearerFormat: JWT
 info:
+  description: "Authoritative read-only reference catalog of monster species, abilities,\
+    \ elemental type effectiveness, and static sprite/ASCII assets."
   title: monster-catalog-service API
   version: 1.0.0-SNAPSHOT
 servers:
-- url: http://localhost:8080
-  description: Auto generated value
-- url: http://0.0.0.0:8080
-  description: Auto generated value
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
+tags:
+- name: Catalog Assets
+  description: Public static species sprites and ASCII art manifest assets
+- name: Internal Catalog
+  description: Service-to-service catalog endpoints (never routed publicly via Traefik)
+- name: Monster Catalog
+  description: "Authenticated public catalog queries for species, abilities, and elemental\
+    \ type effectiveness"
+paths:
+  /api/v1/catalog/abilities:
+    get:
+      summary: List monster abilities
+      description: "Returns monster abilities ordered deterministically, optionally\
+        \ filtered by elemental type."
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Optional elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: type
+        in: query
+      responses:
+        "200":
+          description: Filtered list of abilities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AbilityCatalogResponse"
+        "400":
+          description: Invalid elemental type filter (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/abilities/{abilityId}:
+    get:
+      summary: Get ability by ID
+      description: Returns detailed reference data for one monster ability.
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Ability UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: abilityId
+        in: path
+      responses:
+        "200":
+          description: Ability details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AbilityResponse"
+        "400":
+          description: Malformed abilityId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Ability not found (ABILITY_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/assets/species/{fileName}:
+    get:
+      summary: Download a static monster species asset
+      description: "Serves a service-owned species sprite (SVG, PNG, WebP) or versioned\
+        \ ASCII art manifest (JSON) with immutable caching headers."
+      tags:
+      - Catalog Assets
+      parameters:
+      - description: Static species sprite or versioned ASCII manifest file name
+        required: true
+        name: fileName
+        in: path
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Static species asset bytes or ASCII manifest
+          content:
+            image/svg+xml: {}
+            image/png: {}
+            image/webp: {}
+            application/json: {}
+        "400":
+          description: Invalid asset file name (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Catalog asset not found (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/catalog/species:
+    get:
+      summary: List monster species
+      description: "Returns monster species ordered deterministically, optionally\
+        \ filtered by elemental type or name/code substring."
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Optional case-insensitive name or code filter
+        required: false
+        name: name
+        in: query
+        schema:
+          type:
+          - string
+          - "null"
+      - description: Optional elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: type
+        in: query
+      responses:
+        "200":
+          description: Filtered list of monster species
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesCatalogResponse"
+        "400":
+          description: Invalid elemental type filter (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/species/{speciesId}:
+    get:
+      summary: Get monster species by ID
+      description: "Returns full reference details, base stats, abilities, and asset\
+        \ URLs for one monster species."
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Monster species UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: speciesId
+        in: path
+      responses:
+        "200":
+          description: Monster species details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesResponse"
+        "400":
+          description: Malformed speciesId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Species not found (SPECIES_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/catalog/type-effectiveness:
+    get:
+      summary: Get elemental type effectiveness matrix
+      description: "Returns elemental effectiveness multipliers, optionally filtered\
+        \ by attackingType and/or defendingType."
+      tags:
+      - Monster Catalog
+      parameters:
+      - description: Optional attacking elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: attackingType
+        in: query
+      - description: Optional defending elemental type filter
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+          enum:
+          - FIRE
+          - WATER
+          - GRASS
+          - ELECTRIC
+          - EARTH
+          - ICE
+          - NORMAL
+        name: defendingType
+        in: query
+      responses:
+        "200":
+          description: Elemental type effectiveness multipliers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TypeEffectivenessResponse"
+        "400":
+          description: Invalid attackingType or defendingType filter (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/catalog/species:
+    get:
+      summary: List monster species (internal)
+      description: Internal service-to-service endpoint returning all monster species
+        for authorized backend callers.
+      tags:
+      - Internal Catalog
+      responses:
+        "200":
+          description: All monster species
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesCatalogResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Unauthorized service client, audience, or scope"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /internal/v1/catalog/species/{speciesId}:
+    get:
+      summary: Get monster species by ID (internal)
+      description: Internal service-to-service endpoint returning one monster species
+        for authorized backend callers.
+      tags:
+      - Internal Catalog
+      parameters:
+      - description: Monster species UUID
+        required: true
+        schema:
+          type: string
+          format: uuid
+        name: speciesId
+        in: path
+      responses:
+        "200":
+          description: Monster species details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeciesResponse"
+        "400":
+          description: Malformed speciesId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Unauthorized service client, audience, or scope"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Species not found (SPECIES_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []

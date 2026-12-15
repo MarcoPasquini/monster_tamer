@@ -40,7 +40,7 @@ data class DisplayName private constructor(
     companion object {
         const val MIN_LENGTH = 3
         const val MAX_LENGTH = 32
-        private val ALLOWED_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9 ._'-]{1,30}[A-Za-z0-9]$")
+        private val ALLOWED_PATTERN = Regex("^[\\p{L}\\p{N}][\\p{L}\\p{N} ._'-]{1,30}[\\p{L}\\p{N}]$")
 
         fun parse(raw: String?, field: String = "displayName"): DisplayName {
             if (raw == null) {

@@ -27,7 +27,7 @@ The following terms have one intended meaning in backend documentation and code.
 | Account | Keycloak authentication identity with username, email, credentials and account status. |
 | Player ID | Stable Keycloak user UUID copied from the verified token `sub`. It is an identifier, not a foreign key across service databases. |
 | Player profile | Player-facing display name, projected Keycloak username, avatar, timezone and initialization state. Owned by Player Profile. |
-| Friendship | Relationship between two player IDs (`PENDING` or `ACCEPTED`). Owned by Player Profile per US-28. |
+| Friendship | Relationship between two player IDs (`PENDING` or `ACCEPTED`). Owned by Player Profile per US-33 and US-34. |
 | Monster species | Global definition of a kind of monster, including base statistics and available abilities. Owned by Monster Catalog. |
 | Ability | Global definition of an action available to one or more species. Owned by Monster Catalog. |
 | Owned monster | Progress-bearing monster instance belonging to a player. Owned by Collection & Team. |
@@ -69,13 +69,13 @@ Keycloak is identity infrastructure rather than a gameplay bounded context. It o
 
 ### PlayerProfile
 
-`PlayerProfile` owns player-facing state and valid transitions for display name, avatar, IANA timezone, and initialization completion. The player ID matches the Keycloak user UUID (`sub`) and is stored locally alongside a locally projected Keycloak `username` (captured from verified `preferred_username` JWT claims on player write activity). By explicit architectural choice, US-28 friend search (`GET /api/v1/players/search`) and friend-request target validation (`POST /api/v1/friends/requests`) include only initialized profiles (`initialized = true`): because first-time profile/game initialization is a player's first required action, uninitialized accounts are intentionally omitted so Player Profile requires zero coupling with Keycloak's Admin API or auth state.
+`PlayerProfile` owns player-facing state and valid transitions for display name (supports Unicode letters/digits with punctuation delimiters), projected Keycloak `username` (exposed on `/api/v1/players/me`), avatar, IANA timezone, and initialization completion. The player ID matches the Keycloak user UUID (`sub`) and is stored locally alongside a locally projected Keycloak `username` (captured from verified `preferred_username` JWT claims). By explicit architectural choice, US-33 friend search (`GET /api/v1/players/search`) and friend-request endpoints (`POST /api/v1/friends/requests`) enforce initialization: uninitialized targets return `404 PLAYER_NOT_FOUND`, and uninitialized callers fail fast with `422 PLAYER_NOT_INITIALIZED` without creating an uninitialized profile row so Player Profile requires zero coupling with Keycloak's Admin API or auth state.
 
 The profile must not contain a roster, wallet or history collection. Initialization status is a workflow marker, not ownership of the initialized resources.
 
 ### Friendship
 
-`Friendship` is a separate model from `PlayerProfile`, even though both live in Player Profile. It references two player IDs (`requesterId` and `addresseeId`) ordered into a `CanonicalPlayerPair` (`player_low_id < player_high_id` using unsigned UUID ordering) and enforces the US-28 lifecycle: `PENDING` requests, idempotent recipient acceptance (`ACCEPTED`), recipient decline / sender cancel (deleting the pending row so future requests remain possible), mutual active-friend removal, and strict participant/role ownership checks.
+`Friendship` is a separate model from `PlayerProfile`, even though both live in Player Profile. It references two player IDs (`requesterId` and `addresseeId`) ordered into a `CanonicalPlayerPair` (`player_low_id < player_high_id` using unsigned UUID ordering) and enforces the US-33/US-34 lifecycle: `PENDING` requests, idempotent recipient acceptance (`ACCEPTED`), recipient decline / sender cancel (deleting the pending row so future requests remain possible), mutual active-friend removal, and strict participant/role ownership checks.
 
 Database constraints (`chk_friendships_no_self`, `chk_friendships_participants`, `uq_friendships_canonical_pair`) prevent self-friendship and duplicate relationships regardless of request direction.
 
@@ -156,7 +156,7 @@ Use rich domain behavior for monster progress and team rules. Keep persistence a
 - Current turn and action sequence.
 - Start, update and completion timestamps.
 
-Valid player intentions include attack, switch and flight. The aggregate rejects actions that are invalid for the current status, turn, active monster or expected version.
+Valid player intentions include attack, switch and flight. The aggregate tracks chronological combat KO order (`knockedOutMonsterIds`), zeroes the HP of any monster hit by a `FLIGHT` penalty immediately, and rejects actions that are invalid for the current status, turn, active monster or expected version.
 
 The action log may be persisted separately and paginated or loaded only when required. An implementation must not load an unbounded action collection every time it executes one action merely to satisfy an aggregate-shaped object graph.
 
@@ -211,9 +211,9 @@ The database enforces unique idempotency references such as encounter rewards an
 
 `PlayerStreak` tracks current streak and last eligible game date. `DailyBonusClaim` records the game date, streak used, amount granted and wallet transaction reference.
 
-Every new wallet starts at zero coins. The current daily-bonus rule grants 100 coins on streak day 1 and adds 25 coins for each additional consecutive day; a missed game date resets the streak. One application use case computes the configured game date and performs claim insertion, streak update, ledger insertion and balance update atomically. `(playerId, gameDate)` uniqueness is the final concurrent-claim safeguard.
+Every new wallet starts at zero coins. The configurable daily-bonus rule (`economy.daily-bonus.base-reward-coins`, default `100`; `economy.daily-bonus.consecutive-day-increment-coins`, default `25`) grants `baseRewardCoins` on streak day 1 and adds `consecutiveDayIncrementCoins` for each additional consecutive day; a missed game date resets the streak. One application use case computes the configured game date, binds `Idempotency-Key` to `gameDate` (`409 IDEMPOTENCY_KEY_REUSED` across different game dates), sets `alreadyClaimed` (`false` on new claim or creating-key replay; `true` on subsequent keys the same day), and performs claim insertion, streak update, ledger insertion and balance update atomically. `(playerId, gameDate)` uniqueness is the final concurrent-claim safeguard.
 
-Until Player Profile provides a user timezone preference, Economy uses one configured IANA timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`). The status query is read-only and returns claim dates for the current month plus reward previews for today and the next game date; a calendar UI may consume it without making `GET` mutate state.
+Economy uses one configured global IANA game timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`); Player Profile already stores each player's validated IANA `timezone` preference for future per-player timezone propagation. The status query is read-only and returns claim dates for the current month plus reward previews for today and the next game date; a calendar UI may consume it without making `GET` mutate state.
 
 ### PurchaseOperation
 

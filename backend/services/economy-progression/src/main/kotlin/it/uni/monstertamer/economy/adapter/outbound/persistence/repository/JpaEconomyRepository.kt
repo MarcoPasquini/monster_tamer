@@ -70,6 +70,7 @@ class JpaEconomyRepository(
             claim = EconomyPersistenceMapper.toDomain(claim),
             requestFingerprint = record.requestFingerprint,
             responseBalanceCoins = record.responseBalanceCoins,
+            alreadyClaimed = record.alreadyClaimed,
         )
     }
 
@@ -146,6 +147,7 @@ class JpaEconomyRepository(
             idempotencyKey = idempotencyKey,
             requestFingerprint = requestFingerprint,
             responseBalanceCoins = wallet.balanceCoins,
+            alreadyClaimed = false,
             now = now,
         )
         entityManager.flush()
@@ -158,6 +160,7 @@ class JpaEconomyRepository(
         idempotencyKey: String,
         requestFingerprint: String,
         responseBalanceCoins: Long,
+        alreadyClaimed: Boolean,
         now: Instant,
     ) {
         entityManager.persist(
@@ -166,6 +169,7 @@ class JpaEconomyRepository(
                 this.requestFingerprint = requestFingerprint
                 claimId = claim.id
                 this.responseBalanceCoins = responseBalanceCoins
+                this.alreadyClaimed = alreadyClaimed
                 createdAt = now
             },
         )

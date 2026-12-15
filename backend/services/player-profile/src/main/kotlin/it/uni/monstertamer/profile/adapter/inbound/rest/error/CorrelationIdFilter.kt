@@ -35,7 +35,10 @@ class CorrelationIdFilter : ContainerRequestFilter, ContainerResponseFilter {
     }
 
     private fun isProtectedApiPath(path: String): Boolean =
-        path.startsWith(PLAYERS_PREFIX) || path.startsWith(FRIENDS_PREFIX)
+        (path.startsWith(PLAYERS_PREFIX) && !isStaticAssetPath(path)) || path.startsWith(FRIENDS_PREFIX)
+
+    private fun isStaticAssetPath(path: String): Boolean =
+        path == ASSETS_PREFIX || path.startsWith("$ASSETS_PREFIX/")
 
     private fun resolveCorrelationId(requestContext: ContainerRequestContext): String {
         val supplied = requestContext.getHeaderString(CORRELATION_HEADER)
@@ -46,6 +49,7 @@ class CorrelationIdFilter : ContainerRequestFilter, ContainerResponseFilter {
         private const val CORRELATION_HEADER = "X-Correlation-ID"
         private const val CORRELATION_KEY = "correlationId"
         private const val PLAYERS_PREFIX = "/api/v1/players"
+        private const val ASSETS_PREFIX = "/api/v1/players/assets"
         private const val FRIENDS_PREFIX = "/api/v1/friends"
         private val CORRELATION_VALUE = Regex("[A-Za-z0-9._-]{8,128}")
     }

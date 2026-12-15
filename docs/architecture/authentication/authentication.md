@@ -65,7 +65,7 @@ The realm rotates refresh tokens and rejects reuse. The SPA coordinates concurre
 Player access tokens contain:
 
 - `sub`: stable Keycloak user UUID, also the player ID used by gameplay services.
-- `preferred_username`: Keycloak account username, supplied by an explicit `username` protocol mapper and projected locally by Player Profile on player write activity so initialized players (`initialized = true`) can be discovered in US-28 friend search without coupling Player Profile to Keycloak or auth APIs (uninitialized accounts are intentionally omitted from search).
+- `preferred_username`: Keycloak account username, supplied by an explicit `username` protocol mapper and projected locally by Player Profile on player write activity so initialized players (`initialized = true`) can be discovered in US-33 friend search without coupling Player Profile to Keycloak or auth APIs (uninitialized accounts are intentionally omitted from search).
 - `iss`: `${KEYCLOAK_PUBLIC_URL}/realms/monster-tamer`.
 - `aud`: includes `monster-tamer-api`.
 - `scope`: requested granted scopes, including `game:read` and/or `game:write`.
@@ -97,6 +97,7 @@ Each calling service deployable has one confidential Keycloak client using `clie
 | --- | --- | --- | --- |
 | `collection-team` | `catalog:read` | `monster-catalog-internal` | `monster-catalog-service` (`/internal/v1/catalog/**`) |
 | `economy-progression` | `collection:read`, `collection:write` | `collection-team-internal` | `collection-team-service` (`/internal/v1/collection/**`) |
+| `encounter` | `collection:read` | `collection-team-internal` | `collection-team-service` (`/internal/v1/collection/teams/validate`) |
 | `player-profile` | `collection:write`, `economy:write` | `collection-team-internal` (for `collection:write`), `economy-progression-internal` (for `economy:write`) | `collection-team-service` and `economy-progression-service` (`/internal/v1/economy/wallets/initialize`) |
 
 Because each audience mapper lives on the target's optional scope rather than as a default mapper on the client, requesting `collection:write` yields a token scoped strictly to `collection-team-internal`, while requesting `economy:write` yields a token scoped strictly to `economy-progression-internal` — maintaining per-target audience isolation with one secret per calling deployable. Named `@OidcClientFilter("economy-progression")` handles the secondary token scope when a service calls more than one downstream audience.
@@ -136,11 +137,11 @@ Non-secret defaults live in the versioned realm JSON and Compose. Deployment sup
 
 - Keycloak database and bootstrap-admin secrets.
 - The public base URL and each service's internal auth-server/public-issuer settings.
-- The service-client secrets (`collection-team`, `economy-progression`, and `player-profile`).
+- The service-client secrets (`collection-team-client-secret`, `economy-service-client-secret`, `player-profile-client-secret`, and `encounter-service-client-secret`).
 - SMTP settings and, when authentication is enabled, its password.
 - Google/Facebook client IDs and secrets when those providers are enabled.
 
-Backups must include the `keycloak` schema and every authoritative gameplay schema. Realm JSON import is baseline provisioning, not a replacement for database backups. Because imports skip an existing realm, the Keycloak entrypoint reconciles the Declarative User Profile (`users/profile`) and the web client's API-audience, `subject` and `username` protocol mappers on every startup so persistent realms receive the current registration and token contracts. Client-secret rotation, SMTP credentials and Keycloak signing-key rotation are operational procedures and must not print secret values.
+Backups must include the `keycloak` schema and every authoritative gameplay schema. Realm JSON import is baseline provisioning, not a replacement for database backups. Because imports skip an existing realm, the Keycloak entrypoint reconciles the `encounter` confidential service client (`ensure_encounter_service_client`), syncs all four service client secrets, and reconciles the Declarative User Profile (`users/profile`) and the web client's API-audience, `subject` and `username` protocol mappers on every startup so persistent realms receive the current registration and token contracts. Client-secret rotation, SMTP credentials and Keycloak signing-key rotation are operational procedures and must not print secret values.
 
 Resource servers disable `OidcProvider` verification logging because its underlying JOSE errors can include the complete compact JWT. Traefik drops both `RequestPath` and `RequestURI` from access logs so OAuth authorization codes, transaction state and other query values are not retained; method, status, router and timing remain available for diagnosis.
 

@@ -41,7 +41,7 @@ The schema names are logical ownership names. Local development may host them in
 - Packages: lowercase with no underscores.
 - Constants: `UPPER_SNAKE_CASE` when they are true constants.
 - Type parameters: conventional short PascalCase names.
-- Acronyms use normal class casing: `EncounterId`, `JwtService`, `JpaEncounterRepository`, not `EncounterID`, `JWTService` or `JPAEncounterRepository`.
+- Acronyms use normal class casing: `EncounterId`, `JwtClaims`, `JpaEncounterRepository`, not `EncounterID`, `JWTClaims` or `JPAEncounterRepository`.
 
 Domain classes use singular business names: `OwnedMonster`, `Team`, `WalletTransaction`, `DailyBonusClaim`. Collections and query results use plural names where appropriate.
 
@@ -105,6 +105,7 @@ GET   /api/v1/economy/potions
 POST  /api/v1/economy/purchases/heal
 GET   /api/v1/economy/upgrades/quote?ownedMonsterId={ownedMonsterId}
 POST  /api/v1/economy/purchases/upgrade
+GET   /api/v1/economy/settlements/{encounterId}
 GET   /api/v1/history/encounters
 GET   /api/v1/history/encounters/{encounterId}
 GET   /api/v1/game/bootstrap
@@ -125,6 +126,8 @@ Conventions:
 - Economy's daily-bonus status `GET` is a read-only calendar query; the claim `POST` requires `Idempotency-Key`.
 - Economy's potion catalog `GET` is read-only and reports configured prices/healing. A heal-purchase `POST` accepts the tier and owned-monster ID, derives player identity from the user JWT, and requires `Idempotency-Key`; the client never supplies the amount or price.
 - Economy's upgrade quote `GET` is read-only and reports Collection's current level plus the configured next price. The upgrade `POST` requires `Idempotency-Key` and the quote's `expectedSuccessfulUpgradeCount`; that count is only a stale-quote precondition. Economy derives the price from server-owned state/configuration, while Collection owns monster validation and mutation.
+- Economy's settlement status `GET /api/v1/economy/settlements/{encounterId}` is read-only (`game:read`) and reports the asynchronous settlement lifecycle (`PENDING`, `COLLECTION_APPLIED`, `COMPLETED`, `FAILED`), `outcome`, timestamps (`completedAt`, nullable `settledAt`), nullable `rewards` and nullable actual Collection `consequences` for the authenticated owner (`400 VALIDATION_FAILED` for invalid UUIDs, `403 OWNERSHIP_VIOLATION` for another player's settlement, `404 SETTLEMENT_NOT_FOUND` when absent or still queued in Encounter's outbox).
+- All five player-owned services (`player-profile`, `collection-team`, `encounter`, `economy-progression`, `encounter-history`) enforce cross-player ownership uniformly with `403 OWNERSHIP_VIOLATION` on existing resources belonging to another player and `404` only for nonexistent resources, reject unknown JSON properties with `400 MALFORMED_REQUEST`, and emit `Cache-Control: no-store` on protected API responses.
 
 Services receive the full `/api/v1/...` path. Traefik does not strip this prefix under the baseline configuration. Keycloak OIDC endpoints use `/realms/monster-tamer/protocol/openid-connect/*`; discovery uses `/realms/monster-tamer/.well-known/openid-configuration`. Paths are forwarded unchanged.
 
@@ -173,6 +176,7 @@ The example hostname is a documentation identifier, not a deployment requirement
 | `401` | Missing, expired or invalid authentication |
 | `403` | Authenticated caller lacks permission or ownership |
 | `404` | Resource does not exist or must not be disclosed |
+| `405` | HTTP method is not supported on the matched route (`METHOD_NOT_ALLOWED`) |
 | `409` | Version conflict, incompatible operation state or idempotency-key reuse with a different request |
 | `422` | Syntactically valid request violates a domain rule |
 | `429` | Edge or application rate limit exceeded |
@@ -293,8 +297,8 @@ No cross-schema foreign keys are allowed. Cross-service identifiers are validate
 Each persistent service owns versioned migrations under its own `src/main/resources/db/migration`. Migration filenames follow:
 
 ```text
-V1__create_accounts.sql
-V2__add_account_status.sql
+V1__create_player_profile_tables.sql
+V4__add_projected_username.sql
 ```
 
 Migration versions are never reused or edited after promotion to a shared environment. Roll-forward changes use a new migration. Initialization and tests must not rely on production schema creation through unrestricted Hibernate auto-update.

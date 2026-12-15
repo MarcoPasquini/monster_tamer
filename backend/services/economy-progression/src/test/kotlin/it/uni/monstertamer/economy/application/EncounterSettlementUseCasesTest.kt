@@ -3,6 +3,9 @@ package it.uni.monstertamer.economy.application
 import it.uni.monstertamer.economy.SettlementTestFixtures
 import it.uni.monstertamer.economy.application.exception.CollectionSettlementRejectedException
 import it.uni.monstertamer.economy.application.exception.CollectionSettlementUnavailableException
+import it.uni.monstertamer.economy.application.exception.InvalidEncounterIdException
+import it.uni.monstertamer.economy.application.exception.SettlementNotFoundException
+import it.uni.monstertamer.economy.application.exception.SettlementOwnershipViolationException
 import it.uni.monstertamer.economy.application.port.outbound.AcquisitionOutcome
 import it.uni.monstertamer.economy.application.port.outbound.CollectionConsequenceResult
 import it.uni.monstertamer.economy.application.port.outbound.CollectionSettlementGateway
@@ -10,15 +13,20 @@ import it.uni.monstertamer.economy.application.port.outbound.EncounterCompletedC
 import it.uni.monstertamer.economy.application.port.outbound.EncounterOutcome
 import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlement
 import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlementRepository
+import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlementView
 import it.uni.monstertamer.economy.application.port.outbound.GameTimeProvider
+import it.uni.monstertamer.economy.application.port.outbound.SettlementConsequenceSummary
 import it.uni.monstertamer.economy.application.port.outbound.SettlementOutboxEvent
 import it.uni.monstertamer.economy.application.port.outbound.SettlementRetry
+import it.uni.monstertamer.economy.application.port.outbound.SettlementRewardSummary
 import it.uni.monstertamer.economy.application.port.outbound.SettlementStatus
 import it.uni.monstertamer.economy.application.usecase.AdvanceEncounterSettlementUseCase
+import it.uni.monstertamer.economy.application.usecase.GetEncounterSettlementStatusUseCase
 import it.uni.monstertamer.economy.domain.model.EncounterRewardRule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
@@ -93,6 +101,46 @@ class EncounterSettlementUseCasesTest {
         assertNull(repository.retry)
     }
 
+    @Test
+    fun `settlement status query returns pending and completed states and enforces validation and ownership`() {
+        val playerId = UUID.randomUUID()
+        val otherPlayerId = UUID.randomUUID()
+        val command = SettlementTestFixtures.command(playerId = playerId, opponentMaxHp = 100, threshold = 1)
+        val repository = FakeSettlementRepository(command)
+        val query = GetEncounterSettlementStatusUseCase(repository)
+
+        val pending = query.execute(playerId, command.encounterId.toString())
+        assertEquals(command.encounterId, pending.encounterId)
+        assertEquals(SettlementStatus.PENDING, pending.status)
+        assertEquals(EncounterOutcome.VICTORY, pending.outcome)
+        assertEquals(command.completedAt, pending.completedAt)
+        assertNull(pending.settledAt)
+        assertNull(pending.rewards)
+        assertNull(pending.consequences)
+
+        assertThrows(InvalidEncounterIdException::class.java) {
+            query.execute(playerId, "not-a-uuid")
+        }
+        assertThrows(SettlementNotFoundException::class.java) {
+            query.execute(playerId, UUID.randomUUID().toString())
+        }
+        assertThrows(SettlementOwnershipViolationException::class.java) {
+            query.execute(otherPlayerId, command.encounterId.toString())
+        }
+
+        AdvanceEncounterSettlementUseCase(
+            repository,
+            FakeCollectionGateway(AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE),
+            FixedTime,
+        ).advanceNext(Duration.ofMinutes(1), 20)
+
+        val completed = query.execute(playerId, command.encounterId.toString())
+        assertEquals(SettlementStatus.COMPLETED, completed.status)
+        assertEquals(FixedTime.now(), completed.settledAt)
+        assertEquals(SettlementRewardSummary(125, 63, 188), completed.rewards)
+        assertEquals(AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE, completed.consequences?.acquisitionOutcome)
+    }
+
     private object FixedTime : GameTimeProvider {
         override fun now(): Instant = Instant.parse("2026-12-12T12:00:00Z")
         override fun gameDateAt(instant: Instant): LocalDate = instant.atZone(java.time.ZoneOffset.UTC).toLocalDate()
@@ -133,9 +181,41 @@ class EncounterSettlementUseCasesTest {
         )
         var completeCalls = 0
         var failedCalls = 0
+        var settledAt: Instant? = null
         var retry: SettlementRetry? = null
 
         override fun intake(command: EncounterCompletedCommand, requestFingerprint: String, rewardRule: EncounterRewardRule, now: Instant) = Unit
+
+        override fun findByEncounterId(encounterId: UUID): EncounterSettlementView? {
+            val current = settlement?.takeIf { it.command.encounterId == encounterId } ?: return null
+            val base = current.baseRewardCoins
+            val dup = current.duplicateBonusCoins
+            return EncounterSettlementView(
+                settlementId = current.id,
+                encounterId = current.command.encounterId,
+                playerId = current.command.playerId,
+                status = current.status,
+                outcome = current.command.outcome,
+                completedAt = current.command.completedAt,
+                settledAt = if (current.status == SettlementStatus.COMPLETED) settledAt else null,
+                rewards = if (base != null && dup != null) {
+                    SettlementRewardSummary(base, dup, Math.addExact(base, dup))
+                } else {
+                    null
+                },
+                consequences = current.consequenceResult?.let {
+                    SettlementConsequenceSummary(
+                        acquisitionOutcome = it.acquisitionOutcome,
+                        acquiredMonster = null,
+                        upgradedMonster = null,
+                        duplicateSpeciesId = null,
+                        lostMonsterIds = emptyList(),
+                        lostMonsters = emptyList(),
+                        knockedDownMonsters = emptyList(),
+                    )
+                },
+            )
+        }
 
         override fun claimNext(now: Instant, leaseUntil: Instant): EncounterSettlement? = settlement
 
@@ -158,6 +238,7 @@ class EncounterSettlementUseCasesTest {
 
         override fun complete(settlement: EncounterSettlement, now: Instant): EncounterSettlement {
             completeCalls++
+            settledAt = now
             val updated = settlement.copy(status = SettlementStatus.COMPLETED)
             this.settlement = updated
             return updated

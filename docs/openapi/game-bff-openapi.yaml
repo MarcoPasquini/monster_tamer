@@ -1,0 +1,1826 @@
+---
+openapi: 3.1.0
+components:
+  schemas:
+    ApplicablePotionDto:
+      description: Healing potion option annotated with affordability for a monster
+      type: object
+      required:
+      - tier
+      - priceCoins
+      - healAmountHp
+      - affordable
+      properties:
+        tier:
+          type: string
+        priceCoins:
+          type: integer
+          format: int64
+        healAmountHp:
+          type: integer
+          format: int32
+        affordable:
+          type: boolean
+    AvatarDto:
+      description: Avatar summary
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - imageKey
+      - imageUrl
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        imageKey:
+          type: string
+        imageUrl:
+          type: string
+    BattleMonsterDto:
+      description: Active battle monster snapshot
+      type: object
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - active
+      - abilities
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        active:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityDto"
+    BootstrapCollectionSectionDto:
+      description: Collection roster and next upgrade quotes section
+      type: object
+      required:
+      - status
+      - upgradeQuotesStatus
+      - totalCount
+      - availableCount
+      - knockedDownCount
+      - monsters
+      properties:
+        status:
+          $ref: "#/components/schemas/SectionStatus"
+        upgradeQuotesStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        totalCount:
+          type:
+          - integer
+          - "null"
+          format: int32
+        availableCount:
+          type:
+          - integer
+          - "null"
+          format: int32
+        knockedDownCount:
+          type:
+          - integer
+          - "null"
+          format: int32
+        monsters:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/OwnedMonsterSummaryDto"
+    BootstrapEconomySectionDto:
+      description: "Economy wallet, daily bonus, and potion catalog section"
+      type: object
+      required:
+      - walletStatus
+      - coins
+      - dailyBonusStatus
+      - dailyBonus
+      - potionsStatus
+      - potions
+      properties:
+        walletStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        coins:
+          type:
+          - integer
+          - "null"
+          format: int64
+        dailyBonusStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        dailyBonus:
+          anyOf:
+          - $ref: "#/components/schemas/DailyBonusStatusDto"
+          - type: "null"
+        potionsStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        potions:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/PotionOptionDto"
+    BootstrapEncounterSectionDto:
+      description: "Active encounter, pending settlement, and recent history section"
+      type: object
+      required:
+      - state
+      - activeEncounterStatus
+      - activeEncounter
+      - pendingSettlementStatus
+      - pendingSettlement
+      - historyStatus
+      - recentHistory
+      - latestCompletedEncounter
+      properties:
+        state:
+          $ref: "#/components/schemas/EncounterContextState"
+        activeEncounterStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        activeEncounter:
+          anyOf:
+          - $ref: "#/components/schemas/EncounterDto"
+          - type: "null"
+        pendingSettlementStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        pendingSettlement:
+          anyOf:
+          - $ref: "#/components/schemas/SettlementStatusDto"
+          - type: "null"
+        historyStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        recentHistory:
+          anyOf:
+          - $ref: "#/components/schemas/EncounterHistoryListDto"
+          - type: "null"
+        latestCompletedEncounter:
+          anyOf:
+          - $ref: "#/components/schemas/EncounterHistorySummaryDto"
+          - type: "null"
+    BootstrapFriendsSectionDto:
+      description: Friends and pending requests section
+      type: object
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: "#/components/schemas/SectionStatus"
+        data:
+          anyOf:
+          - $ref: "#/components/schemas/FriendsOverviewDto"
+          - type: "null"
+    BootstrapOnboardingSectionDto:
+      description: Onboarding guidance and starter catalog section
+      type: object
+      required:
+      - nextStep
+      - starterCatalogStatus
+      - availableStarters
+      properties:
+        nextStep:
+          $ref: "#/components/schemas/OnboardingNextStep"
+        starterCatalogStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        availableStarters:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/StarterSpeciesDto"
+    BootstrapProfileSectionDto:
+      description: Player profile section
+      type: object
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: "#/components/schemas/SectionStatus"
+        data:
+          $ref: "#/components/schemas/PlayerProfileDto"
+    BootstrapState:
+      type: string
+      enum:
+      - READY
+      - ACTIVE_ENCOUNTER
+      - SETTLEMENT_PENDING
+      - ONBOARDING_REQUIRED
+      - INITIALIZATION_IN_PROGRESS
+      - INITIALIZATION_FAILED
+    BootstrapTeamSectionDto:
+      description: Current active team section
+      type: object
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: "#/components/schemas/SectionStatus"
+        data:
+          anyOf:
+          - $ref: "#/components/schemas/TeamDto"
+          - type: "null"
+    DailyBonusStatusDto:
+      type: object
+      description: Daily bonus status and monthly calendar
+      required:
+      - gameDate
+      - walletBalanceCoins
+      - claimedToday
+      - streakDaysIfClaimedToday
+      - todayRewardCoins
+      - nextGameDate
+      - nextDayRewardCoins
+      - claimedDatesThisMonth
+      properties:
+        gameDate:
+          $ref: "#/components/schemas/LocalDate"
+        walletBalanceCoins:
+          type: integer
+          format: int64
+        claimedToday:
+          type: boolean
+        streakDaysIfClaimedToday:
+          type: integer
+          format: int32
+        todayRewardCoins:
+          type: integer
+          format: int64
+        nextGameDate:
+          $ref: "#/components/schemas/LocalDate"
+        nextDayRewardCoins:
+          type: integer
+          format: int64
+        claimedDatesThisMonth:
+          type: array
+          items:
+            type: string
+            format: date
+            examples:
+            - 2022-03-10
+    DegradedServiceDto:
+      description: Degraded optional downstream service notice
+      type: object
+      required:
+      - service
+      - section
+      - status
+      - code
+      - message
+      properties:
+        service:
+          type: string
+        section:
+          type: string
+        status:
+          $ref: "#/components/schemas/SectionStatus"
+        code:
+          type: string
+        message:
+          type: string
+    EncounterContextState:
+      type: string
+      enum:
+      - ACTIVE
+      - SETTLEMENT_PENDING
+      - SETTLEMENT_FAILED
+      - IDLE
+      - NOT_INITIALIZED
+    EncounterDto:
+      type: object
+      description: Active or resumable encounter state
+      required:
+      - encounterId
+      - playerId
+      - optionGenerationId
+      - status
+      - phase
+      - version
+      - turnNumber
+      - threshold
+      - activeMonsterId
+      - flightPenaltyMonsterId
+      - teamMonsters
+      - opponent
+      - immediateResult
+      - startedAt
+      - updatedAt
+      - completedAt
+      properties:
+        encounterId:
+          type: string
+        playerId:
+          type: string
+        optionGenerationId:
+          type: string
+        status:
+          type: string
+        phase:
+          type: string
+        version:
+          type: integer
+          format: int64
+        turnNumber:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        activeMonsterId:
+          type: string
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - "null"
+        teamMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/BattleMonsterDto"
+        opponent:
+          $ref: "#/components/schemas/OpponentBattleDto"
+        immediateResult:
+          anyOf:
+          - $ref: "#/components/schemas/ImmediateOutcomeDto"
+          - type: "null"
+        startedAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+        completedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    EncounterHistoryListDto:
+      type: object
+      description: Recent encounter history list
+      required:
+      - entries
+      - totalCount
+      - limit
+      - offset
+      - hasMore
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/EncounterHistorySummaryDto"
+        totalCount:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+          format: int32
+        offset:
+          type: integer
+          format: int32
+        hasMore:
+          type: boolean
+    EncounterHistorySummaryDto:
+      type: object
+      description: Settled encounter history entry summary
+      required:
+      - historyId
+      - encounterId
+      - settlementId
+      - playerId
+      - outcome
+      - completedAt
+      - settledAt
+      - recordedAt
+      - totalTurns
+      - threshold
+      - opponent
+      - team
+      - rewards
+      - consequences
+      properties:
+        historyId:
+          type: string
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        playerId:
+          type: string
+        outcome:
+          type: string
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+        settledAt:
+          $ref: "#/components/schemas/Instant"
+        recordedAt:
+          $ref: "#/components/schemas/Instant"
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        opponent:
+          $ref: "#/components/schemas/HistoryOpponentSummaryDto"
+        team:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryTeamMemberSummaryDto"
+        rewards:
+          $ref: "#/components/schemas/HistoryRewardSummaryDto"
+        consequences:
+          $ref: "#/components/schemas/HistoryConsequenceSummaryDto"
+    EncounterOptionsDto:
+      description: Locked encounter opponent preview bound to current team
+      type: object
+      required:
+      - optionGenerationId
+      - playerId
+      - teamVersion
+      - teamHarmonicLevel
+      - options
+      - createdAt
+      - updatedAt
+      properties:
+        optionGenerationId:
+          type: string
+        playerId:
+          type: string
+        teamVersion:
+          type: integer
+          format: int64
+        teamHarmonicLevel:
+          type: integer
+          format: int32
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpponentOptionDto"
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+    FriendRequestPreviewDto:
+      type: object
+      description: Pending received friend request preview
+      required:
+      - friendshipId
+      - requesterId
+      - addresseeId
+      - otherPlayer
+      - createdAt
+      properties:
+        friendshipId:
+          type: string
+        requesterId:
+          type: string
+        addresseeId:
+          type: string
+        otherPlayer:
+          $ref: "#/components/schemas/PublicPlayerSummaryDto"
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+    FriendsOverviewDto:
+      type: object
+      description: Friends count and pending requests preview
+      required:
+      - friendsCount
+      - pendingReceivedCount
+      - pendingSentCount
+      - pendingReceivedPreview
+      properties:
+        friendsCount:
+          type: integer
+          format: int32
+        pendingReceivedCount:
+          type: integer
+          format: int32
+        pendingSentCount:
+          type: integer
+          format: int32
+        pendingReceivedPreview:
+          type: array
+          items:
+            $ref: "#/components/schemas/FriendRequestPreviewDto"
+    GameBootstrapResponse:
+      description: Aggregated initial game bootstrap response
+      type: object
+      required:
+      - bootstrapState
+      - onboardingRequired
+      - profile
+      - friends
+      - onboarding
+      - economy
+      - collection
+      - team
+      - encounter
+      - warnings
+      - degradedServices
+      properties:
+        bootstrapState:
+          $ref: "#/components/schemas/BootstrapState"
+        onboardingRequired:
+          type: boolean
+        profile:
+          $ref: "#/components/schemas/BootstrapProfileSectionDto"
+        friends:
+          $ref: "#/components/schemas/BootstrapFriendsSectionDto"
+        onboarding:
+          $ref: "#/components/schemas/BootstrapOnboardingSectionDto"
+        economy:
+          $ref: "#/components/schemas/BootstrapEconomySectionDto"
+        collection:
+          $ref: "#/components/schemas/BootstrapCollectionSectionDto"
+        team:
+          $ref: "#/components/schemas/BootstrapTeamSectionDto"
+        encounter:
+          $ref: "#/components/schemas/BootstrapEncounterSectionDto"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScreenWarningDto"
+        degradedServices:
+          type: array
+          items:
+            $ref: "#/components/schemas/DegradedServiceDto"
+    GamePreparationResponse:
+      description: Aggregated pre-battle preparation screen response
+      type: object
+      required:
+      - readiness
+      - economy
+      - collection
+      - team
+      - activeEncounter
+      - encounterPreview
+      - warnings
+      - degradedServices
+      properties:
+        readiness:
+          $ref: "#/components/schemas/PreparationReadiness"
+        economy:
+          $ref: "#/components/schemas/PreparationEconomySectionDto"
+        collection:
+          $ref: "#/components/schemas/PreparationCollectionSectionDto"
+        team:
+          $ref: "#/components/schemas/PreparationTeamSectionDto"
+        activeEncounter:
+          $ref: "#/components/schemas/PreparationActiveEncounterSectionDto"
+        encounterPreview:
+          $ref: "#/components/schemas/PreparationEncounterPreviewSectionDto"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScreenWarningDto"
+        degradedServices:
+          type: array
+          items:
+            $ref: "#/components/schemas/DegradedServiceDto"
+    HistoryConsequenceSummaryDto:
+      type: object
+      description: Settled encounter history consequence summary
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: "#/components/schemas/HistoryMonsterHeadlineDto"
+          - type: "null"
+        upgradedMonster:
+          anyOf:
+          - $ref: "#/components/schemas/HistoryMonsterHeadlineDto"
+          - type: "null"
+        duplicateSpeciesId:
+          type:
+          - string
+          - "null"
+        lostMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryMonsterHeadlineDto"
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryMonsterHeadlineDto"
+    HistoryMonsterHeadlineDto:
+      type: object
+      description: Settled encounter history monster headline
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - previousLevel
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+    HistoryOpponentSummaryDto:
+      type: object
+      description: Settled encounter history opponent summary
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - threshold
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+    HistoryRewardSummaryDto:
+      type: object
+      description: Settled encounter history reward summary
+      required:
+      - totalCoins
+      - baseCoins
+      - duplicateBonusCoins
+      - walletTransactionId
+      properties:
+        totalCoins:
+          type: integer
+          format: int64
+        baseCoins:
+          type: integer
+          format: int64
+        duplicateBonusCoins:
+          type: integer
+          format: int64
+        walletTransactionId:
+          type:
+          - string
+          - "null"
+    HistoryTeamMemberSummaryDto:
+      type: object
+      description: Settled encounter history team member summary
+      required:
+      - slotPosition
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - initialHp
+      - remainingHp
+      - maxHp
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        initialHp:
+          type: integer
+          format: int32
+        remainingHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+    ImmediateOutcomeDto:
+      type: object
+      description: Immediate battle outcome when encounter finished
+      required:
+      - outcome
+      - completedAt
+      - totalTurns
+      - threshold
+      - flightPenaltyMonsterId
+      - settlementQueued
+      properties:
+        outcome:
+          type: string
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+        totalTurns:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        flightPenaltyMonsterId:
+          type:
+          - string
+          - "null"
+        settlementQueued:
+          type: boolean
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    LocalDate:
+      type: string
+      format: date
+      examples:
+      - 2022-03-10
+    MonsterAbilityDto:
+      type: object
+      description: Monster ability view
+      required:
+      - id
+      - code
+      - name
+      - type
+      - power
+      - accuracy
+      - description
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        power:
+          type: integer
+          format: int32
+        accuracy:
+          type: integer
+          format: int32
+        description:
+          type: string
+    OnboardingNextStep:
+      type: string
+      enum:
+      - SELECT_STARTER
+      - WAIT_FOR_COMPLETION
+      - RETRY_INITIALIZATION
+      - NONE
+    OpponentBattleDto:
+      type: object
+      description: Active encounter opponent snapshot
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - alive
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        alive:
+          type: boolean
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityDto"
+    OpponentOptionDto:
+      type: object
+      description: Locked opponent preview option
+      required:
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - description
+      - imageUrl
+      - level
+      - threshold
+      - maxHp
+      - attack
+      - speed
+      - abilities
+      properties:
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        threshold:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityDto"
+    OwnedMonsterSummaryDto:
+      type: object
+      description: Owned monster enriched with next upgrade quote
+      required:
+      - id
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      - inTeam
+      - teamSlotPosition
+      - abilities
+      - acquiredAt
+      - updatedAt
+      - nextUpgradeQuote
+      properties:
+        id:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+        inTeam:
+          type: boolean
+        teamSlotPosition:
+          type:
+          - integer
+          - "null"
+          format: int32
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityDto"
+        acquiredAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+        nextUpgradeQuote:
+          anyOf:
+          - $ref: "#/components/schemas/UpgradeQuoteDto"
+          - type: "null"
+    PlayerProfileDto:
+      type: object
+      description: Player profile view
+      required:
+      - playerId
+      - username
+      - displayName
+      - avatar
+      - timezone
+      - initialized
+      - initializationStatus
+      - initializedAt
+      - version
+      - createdAt
+      - updatedAt
+      properties:
+        playerId:
+          type: string
+        username:
+          type:
+          - string
+          - "null"
+        displayName:
+          type:
+          - string
+          - "null"
+        avatar:
+          anyOf:
+          - $ref: "#/components/schemas/AvatarDto"
+          - type: "null"
+        timezone:
+          type: string
+        initialized:
+          type: boolean
+        initializationStatus:
+          type: string
+        initializedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        updatedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    PotionOptionDto:
+      type: object
+      description: Configured healing potion tier option
+      required:
+      - tier
+      - priceCoins
+      - healAmountHp
+      properties:
+        tier:
+          type: string
+        priceCoins:
+          type: integer
+          format: int64
+        healAmountHp:
+          type: integer
+          format: int32
+    PreparationActiveEncounterSectionDto:
+      type: object
+      description: Active encounter check result
+      required:
+      - active
+      - encounter
+      properties:
+        active:
+          type: boolean
+        encounter:
+          anyOf:
+          - $ref: "#/components/schemas/EncounterDto"
+          - type: "null"
+    PreparationCollectionSectionDto:
+      type: object
+      description: "Collection monsters prepared for healing, upgrading, and team\
+        \ selection"
+      required:
+      - upgradeQuotesStatus
+      - totalCount
+      - availableCount
+      - knockedDownCount
+      - monsters
+      properties:
+        upgradeQuotesStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        totalCount:
+          type: integer
+          format: int32
+        availableCount:
+          type: integer
+          format: int32
+        knockedDownCount:
+          type: integer
+          format: int32
+        monsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreparationMonsterDto"
+    PreparationEconomySectionDto:
+      type: object
+      description: Economy coins and potion catalog for preparation
+      required:
+      - coins
+      - potionsStatus
+      - potions
+      properties:
+        coins:
+          type: integer
+          format: int64
+        potionsStatus:
+          $ref: "#/components/schemas/SectionStatus"
+        potions:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/PotionOptionDto"
+    PreparationEncounterPreviewSectionDto:
+      type: object
+      description: Locked opponent preview or explicit blocked/unavailable state
+      required:
+      - status
+      - blockedCode
+      - blockedDetail
+      - data
+      properties:
+        status:
+          $ref: "#/components/schemas/PreviewAvailabilityStatus"
+        blockedCode:
+          type:
+          - string
+          - "null"
+        blockedDetail:
+          type:
+          - string
+          - "null"
+        data:
+          anyOf:
+          - $ref: "#/components/schemas/EncounterOptionsDto"
+          - type: "null"
+    PreparationMonsterDto:
+      type: object
+      description: "Owned monster with preparation heal eligibility, applicable potions,\
+        \ and upgrade quote"
+      required:
+      - monster
+      - healEligible
+      - applicablePotions
+      properties:
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterSummaryDto"
+        healEligible:
+          type: boolean
+        applicablePotions:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/ApplicablePotionDto"
+    PreparationReadiness:
+      type: string
+      enum:
+      - READY_FOR_ENCOUNTER
+      - TEAM_INVALID
+      - ACTIVE_ENCOUNTER_IN_PROGRESS
+      - PREVIEW_UNAVAILABLE
+    PreparationTeamSectionDto:
+      type: object
+      description: Current active team and validity
+      required:
+      - status
+      - data
+      properties:
+        status:
+          $ref: "#/components/schemas/SectionStatus"
+        data:
+          $ref: "#/components/schemas/TeamDto"
+    PreviewAvailabilityStatus:
+      type: string
+      enum:
+      - AVAILABLE
+      - BLOCKED_INVALID_TEAM
+      - BLOCKED_ACTIVE_ENCOUNTER
+      - BLOCKED_CONFLICT
+      - UNAVAILABLE
+    ProblemDetails:
+      description: RFC 9457 Problem Details error response
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        fieldErrors:
+          type:
+          - object
+          - "null"
+          additionalProperties:
+            type: string
+    PublicPlayerSummaryDto:
+      type: object
+      description: Public summary of another player
+      required:
+      - playerId
+      - username
+      - displayName
+      - avatar
+      properties:
+        playerId:
+          type: string
+        username:
+          type:
+          - string
+          - "null"
+        displayName:
+          type:
+          - string
+          - "null"
+        avatar:
+          anyOf:
+          - $ref: "#/components/schemas/AvatarDto"
+          - type: "null"
+    ScreenWarningDto:
+      type: object
+      description: Non-fatal screen warning
+      required:
+      - code
+      - section
+      - message
+      properties:
+        code:
+          type: string
+        section:
+          type: string
+        message:
+          type: string
+    SectionStatus:
+      type: string
+      enum:
+      - AVAILABLE
+      - PARTIAL
+      - UNAVAILABLE
+      - NOT_INITIALIZED
+      - SKIPPED
+    SettlementConsequencesDto:
+      type: object
+      description: Settlement collection consequences
+      required:
+      - acquisitionOutcome
+      - acquiredMonster
+      - upgradedMonster
+      - duplicateSpeciesId
+      - lostMonsterIds
+      - lostMonsters
+      - knockedDownMonsters
+      properties:
+        acquisitionOutcome:
+          type: string
+        acquiredMonster:
+          anyOf:
+          - $ref: "#/components/schemas/SettlementMonsterDto"
+          - type: "null"
+        upgradedMonster:
+          anyOf:
+          - $ref: "#/components/schemas/SettlementMonsterDto"
+          - type: "null"
+        duplicateSpeciesId:
+          type:
+          - string
+          - "null"
+        lostMonsterIds:
+          type: array
+          items:
+            type: string
+        lostMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettlementLostMonsterDto"
+        knockedDownMonsters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettlementMonsterDto"
+    SettlementLostMonsterDto:
+      type: object
+      description: Permanently lost monster summary
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+    SettlementMonsterDto:
+      type: object
+      description: Settlement monster consequence snapshot
+      required:
+      - ownedMonsterId
+      - speciesId
+      - speciesCode
+      - speciesName
+      - elementType
+      - imageUrl
+      - level
+      - previousLevel
+      - currentHp
+      - maxHp
+      - attack
+      - speed
+      - status
+      properties:
+        ownedMonsterId:
+          type: string
+        speciesId:
+          type: string
+        speciesCode:
+          type: string
+        speciesName:
+          type: string
+        elementType:
+          type: string
+        imageUrl:
+          type: string
+        level:
+          type: integer
+          format: int32
+        previousLevel:
+          type:
+          - integer
+          - "null"
+          format: int32
+        currentHp:
+          type: integer
+          format: int32
+        maxHp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+        status:
+          type: string
+    SettlementRewardDto:
+      type: object
+      description: Settlement coin rewards
+      required:
+      - baseCoins
+      - duplicateBonusCoins
+      - totalCoins
+      - walletTransactionId
+      properties:
+        baseCoins:
+          type: integer
+          format: int64
+        duplicateBonusCoins:
+          type: integer
+          format: int64
+        totalCoins:
+          type: integer
+          format: int64
+        walletTransactionId:
+          type:
+          - string
+          - "null"
+    SettlementStatusDto:
+      type: object
+      description: Authoritative encounter settlement status
+      required:
+      - encounterId
+      - settlementId
+      - status
+      - outcome
+      - completedAt
+      - settledAt
+      - rewards
+      - consequences
+      properties:
+        encounterId:
+          type: string
+        settlementId:
+          type: string
+        status:
+          type: string
+        outcome:
+          type: string
+        completedAt:
+          $ref: "#/components/schemas/Instant"
+        settledAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        rewards:
+          anyOf:
+          - $ref: "#/components/schemas/SettlementRewardDto"
+          - type: "null"
+        consequences:
+          anyOf:
+          - $ref: "#/components/schemas/SettlementConsequencesDto"
+          - type: "null"
+    SpeciesStatsDto:
+      type: object
+      description: Species base stats
+      required:
+      - hp
+      - attack
+      - speed
+      properties:
+        hp:
+          type: integer
+          format: int32
+        attack:
+          type: integer
+          format: int32
+        speed:
+          type: integer
+          format: int32
+    StarterSpeciesDto:
+      type: object
+      description: Starter species option from Monster Catalog
+      required:
+      - id
+      - code
+      - name
+      - type
+      - description
+      - imageUrl
+      - asciiArtUrl
+      - baseStats
+      - abilities
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        asciiArtUrl:
+          type: string
+        baseStats:
+          $ref: "#/components/schemas/SpeciesStatsDto"
+        abilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonsterAbilityDto"
+    TeamDto:
+      type: object
+      description: Current active team configuration and validity
+      required:
+      - teamId
+      - playerId
+      - version
+      - valid
+      - validationErrors
+      - slots
+      - updatedAt
+      properties:
+        teamId:
+          type:
+          - string
+          - "null"
+        playerId:
+          type: string
+        version:
+          type: integer
+          format: int64
+        valid:
+          type: boolean
+        validationErrors:
+          type: array
+          items:
+            type: string
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSlotDto"
+        updatedAt:
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+    TeamSlotDto:
+      type: object
+      description: Active team slot
+      required:
+      - slotPosition
+      - monster
+      properties:
+        slotPosition:
+          type: integer
+          format: int32
+        monster:
+          $ref: "#/components/schemas/OwnedMonsterSummaryDto"
+    UpgradeQuoteDto:
+      type: object
+      description: Next paid level-up quote for an owned monster
+      required:
+      - eligible
+      - priceCoins
+      - successfulUpgradeCount
+      - pricingRuleVersion
+      - affordable
+      - ineligibilityReason
+      properties:
+        eligible:
+          type: boolean
+        priceCoins:
+          type:
+          - integer
+          - "null"
+          format: int64
+        successfulUpgradeCount:
+          type:
+          - integer
+          - "null"
+          format: int32
+        pricingRuleVersion:
+          type:
+          - string
+          - "null"
+        affordable:
+          type:
+          - boolean
+          - "null"
+        ineligibilityReason:
+          type:
+          - string
+          - "null"
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: Keycloak-issued RS256 JWT access token with audience monster-tamer-api
+        and scope game:read.
+      scheme: bearer
+      bearerFormat: JWT
+info:
+  description: "Stateless Game BFF providing read-only parallel screen aggregation\
+    \ for game bootstrap and pre-battle preparation, with RFC 9457 Problem Details\
+    \ error responses."
+  title: game-bff API
+  version: 1.0.0-SNAPSHOT
+servers:
+- url: https://localhost:8443
+  description: Traefik HTTPS API Gateway
+tags:
+- name: API Fallback
+  description: Problem Details fallback handler for unmapped /api paths
+- name: Game BFF
+  description: Read-only screen aggregation endpoints for game bootstrap and preparation
+paths:
+  /api/v1/game/bootstrap:
+    get:
+      summary: Get aggregated initial game bootstrap state
+      description: "Read-only parallel aggregation of player profile, friends summary,\
+        \ economy wallet/daily-bonus/potions, collection/team, active encounter, pending\
+        \ settlement status, and recent history (US-03)."
+      tags:
+      - Game BFF
+      parameters:
+      - description: Optional encounter UUID awaiting asynchronous settlement or history
+          projection
+        name: pendingEncounterId
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+          format: uuid
+        in: query
+      responses:
+        "200":
+          description: Aggregated game bootstrap state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameBootstrapResponse"
+        "400":
+          description: Invalid pendingEncounterId UUID (VALIDATION_FAILED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Insufficient scope, disallowed audience, or upstream ownership\
+            \ violation"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "405":
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "502":
+          description: Required upstream service returned an invalid or failed response
+            (UPSTREAM_BAD_GATEWAY)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Required upstream service is temporarily unavailable (UPSTREAM_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "504":
+          description: Required upstream service or screen budget timed out (UPSTREAM_TIMEOUT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/game/preparation:
+    get:
+      summary: Get aggregated pre-battle preparation state
+      description: "Read-only parallel aggregation of collection monsters with upgrade\
+        \ quotes and applicable potions, current active team and validity, active\
+        \ encounter status, locked wild opponent preview, and current coin balance\
+        \ (US-14..US-20)."
+      tags:
+      - Game BFF
+      responses:
+        "200":
+          description: Aggregated pre-battle preparation state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GamePreparationResponse"
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: "Insufficient scope, disallowed audience, or upstream ownership\
+            \ violation"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "405":
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "502":
+          description: Required upstream service returned an invalid or failed response
+            (UPSTREAM_BAD_GATEWAY)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "503":
+          description: Required upstream service is temporarily unavailable (UPSTREAM_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "504":
+          description: Required upstream service or screen budget timed out (UPSTREAM_TIMEOUT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/v1/game/{resource}:
+    get:
+      summary: Unmatched Game BFF route placeholder
+      description: "Authenticated GET requests to unknown sub-paths under /api/v1/game\
+        \ return 404 Problem Details, and non-GET requests return 405 METHOD_NOT_ALLOWED."
+      tags:
+      - Game BFF
+      parameters:
+      - description: Requested sub-path under /api/v1/game
+        required: true
+        name: resource
+        in: path
+        schema:
+          type: string
+          pattern: .*
+      responses:
+        "401":
+          description: "Missing, expired, or invalid JWT"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          description: Insufficient scope or disallowed audience
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: Requested Game BFF route does not exist (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "405":
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+      security:
+      - bearerAuth: []
+  /api/{resource}:
+    get:
+      summary: Fallback handler for unknown API paths
+      description: "Returns RFC 9457 Problem Details (404 RESOURCE_NOT_FOUND for GET,\
+        \ 405 METHOD_NOT_ALLOWED for other HTTP methods)."
+      tags:
+      - API Fallback
+      parameters:
+      - description: Unknown sub-path under /api
+        required: true
+        name: resource
+        in: path
+        schema:
+          type: string
+          pattern: .*
+      responses:
+        "404":
+          description: Requested API resource does not exist (RESOURCE_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "405":
+          description: HTTP method not allowed (METHOD_NOT_ALLOWED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"

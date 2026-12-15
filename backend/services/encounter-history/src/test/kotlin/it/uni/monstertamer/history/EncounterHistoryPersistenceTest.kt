@@ -106,6 +106,29 @@ class EncounterHistoryPersistenceTest {
         }
         assertEquals(2, victoriesOnly.size)
         assertEquals(listOf(upgradedCmd.encounterId, victoryCmd.encounterId), victoriesOnly.map { it.encounterId })
+
+        // Verify BIGINT coin columns support 64-bit rewards exceeding Int.MAX_VALUE
+        val largeRewardCmd = TestHistoryFixtures.victoryDuplicateBonusCommand(
+            playerId = playerA,
+            completedAt = Instant.parse("2026-12-10T14:00:00Z"),
+        ).let { base ->
+            base.copy(
+                rewards = RewardSummary(
+                    totalCoins = 4_500_000_000L,
+                    baseCoins = 3_000_000_000L,
+                    duplicateBonusCoins = 1_500_000_000L,
+                    walletTransactionId = base.rewards.walletTransactionId,
+                ),
+            )
+        }
+        assertEquals(RecordHistoryStatus.RECORDED, recordEncounterHistoryUseCase.execute(largeRewardCmd).status)
+        val reloadedLarge = QuarkusTransaction.requiringNew().call {
+            historyRepository.findByEncounterId(largeRewardCmd.encounterId)
+        }
+        assertNotNull(reloadedLarge)
+        assertEquals(4_500_000_000L, reloadedLarge!!.rewards.totalCoins)
+        assertEquals(3_000_000_000L, reloadedLarge.rewards.baseCoins)
+        assertEquals(1_500_000_000L, reloadedLarge.rewards.duplicateBonusCoins)
     }
 
     @Test
@@ -303,7 +326,7 @@ class EncounterHistoryPersistenceTest {
             historyRepository.findByEncounterId(original.encounterId)
         }
         assertNotNull(persistedEntry)
-        assertEquals(120, persistedEntry!!.rewards.totalCoins)
+        assertEquals(120L, persistedEntry!!.rewards.totalCoins)
         assertNull(
             QuarkusTransaction.requiringNew().call {
                 historyRepository.findByEncounterId(differentEncounter.encounterId)

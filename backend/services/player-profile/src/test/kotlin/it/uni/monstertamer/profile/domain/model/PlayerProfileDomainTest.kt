@@ -26,6 +26,12 @@ class PlayerProfileDomainTest {
 
         assertEquals("Red", DisplayName.parse("Red").value)
         assertEquals("Tamer O'Brien", DisplayName.parse("Tamer O'Brien").value)
+        assertEquals("Nicolò", DisplayName.parse("  Nicolò  ").value)
+        assertEquals("nicolò", DisplayName.parse("Nicolò").normalized)
+        assertEquals("Élodie", DisplayName.parse("Élodie").value)
+        assertEquals("élodie", DisplayName.parse("Élodie").normalized)
+        assertEquals("José", DisplayName.parse("José").value)
+        assertEquals("josé", DisplayName.parse("José").normalized)
         assertEquals("a".repeat(32), DisplayName.parse("a".repeat(32)).value)
 
         assertThrows(DomainValidationException::class.java) { DisplayName.parse(null) }
@@ -34,6 +40,9 @@ class PlayerProfileDomainTest {
         assertThrows(DomainValidationException::class.java) { DisplayName.parse("a".repeat(33)) }
         assertThrows(DomainValidationException::class.java) { DisplayName.parse("Ash  Ketchum") }
         assertThrows(DomainValidationException::class.java) { DisplayName.parse("<script>alert(1)</script>") }
+        assertThrows(DomainValidationException::class.java) { DisplayName.parse("Ash\nKetchum") }
+        assertThrows(DomainValidationException::class.java) { DisplayName.parse("Ash\tKetchum") }
+        assertThrows(DomainValidationException::class.java) { DisplayName.parse("Ash\u0000Ketchum") }
         assertThrows(DomainValidationException::class.java) { DisplayName.parse("_leading") }
         assertThrows(DomainValidationException::class.java) { DisplayName.parse("trailing-") }
         assertThrows(DomainValidationException::class.java) { DisplayName.parse("bad;name") }

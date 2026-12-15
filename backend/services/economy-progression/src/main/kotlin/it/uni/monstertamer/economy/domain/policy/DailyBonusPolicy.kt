@@ -1,12 +1,10 @@
 package it.uni.monstertamer.economy.domain.policy
 
+import it.uni.monstertamer.economy.domain.model.DailyBonusRule
 import it.uni.monstertamer.economy.domain.model.PlayerStreak
 import java.time.LocalDate
 
 object DailyBonusPolicy {
-    const val BASE_REWARD_COINS = 100L
-    const val CONSECUTIVE_DAY_INCREMENT_COINS = 25L
-
     fun streakForClaim(previousStreak: PlayerStreak?, gameDate: LocalDate): Int =
         if (previousStreak?.lastGameDate == gameDate.minusDays(1)) {
             Math.addExact(previousStreak.currentStreak, 1)
@@ -14,12 +12,12 @@ object DailyBonusPolicy {
             1
         }
 
-    fun rewardForStreak(streakDays: Int): Long {
+    fun rewardForStreak(streakDays: Int, rule: DailyBonusRule): Long {
         require(streakDays > 0) { "A streak must contain at least one day" }
         val streakBonus = Math.multiplyExact(
             streakDays - 1L,
-            CONSECUTIVE_DAY_INCREMENT_COINS,
+            rule.consecutiveDayIncrementCoins,
         )
-        return Math.addExact(BASE_REWARD_COINS, streakBonus)
+        return Math.addExact(rule.baseRewardCoins, streakBonus)
     }
 }

@@ -396,7 +396,7 @@ class EncounterHistoryMessagingTest {
             historyRepository.findByEncounterId(original.encounterId)
         }
         assertNotNull(preserved)
-        assertEquals(120, preserved!!.rewards.totalCoins)
+        assertEquals(120L, preserved!!.rewards.totalCoins)
         assertEquals(
             null,
             QuarkusTransaction.requiringNew().call {

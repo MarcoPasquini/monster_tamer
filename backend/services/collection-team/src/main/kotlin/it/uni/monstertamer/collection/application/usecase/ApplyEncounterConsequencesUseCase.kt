@@ -13,6 +13,7 @@ import it.uni.monstertamer.collection.application.port.outbound.OwnedMonsterRepo
 import it.uni.monstertamer.collection.application.port.outbound.TeamRepository
 import it.uni.monstertamer.collection.application.result.EncounterConsequencesResult
 import it.uni.monstertamer.collection.application.result.OwnedMonsterResult
+import it.uni.monstertamer.collection.application.result.UpgradedMonsterResult
 import it.uni.monstertamer.collection.domain.exception.DomainRuleException
 import it.uni.monstertamer.collection.domain.exception.DomainValidationException
 import it.uni.monstertamer.collection.domain.model.AcquisitionOutcome
@@ -37,6 +38,7 @@ private data class EncounterConsequencesFingerprint(
     val encounterId: UUID,
     val outcome: EncounterOutcome,
     val teamMonsters: List<BattleMonsterOutcomeInput>,
+    val knockedOutOrder: List<UUID>,
     val flightPenaltyMonsterId: UUID?,
     val defeatedOpponent: DefeatedOpponentInput?,
 )
@@ -61,6 +63,7 @@ class ApplyEncounterConsequencesUseCase(
             encounterId = command.encounterId,
             outcome = command.outcome,
             teamMonsters = command.teamMonsters,
+            knockedOutOrder = command.knockedOutOrder,
             flightPenaltyMonsterId = command.flightPenaltyMonsterId,
             defeatedOpponent = command.defeatedOpponent,
         )
@@ -208,6 +211,36 @@ class ApplyEncounterConsequencesUseCase(
                 )
             }
         }
+        validateKnockedOutOrder(command)
+    }
+
+    private fun validateKnockedOutOrder(command: ApplyEncounterConsequencesCommand) {
+        if (command.knockedOutOrder.distinct().size != command.knockedOutOrder.size) {
+            throw DomainValidationException(
+                "knockedOutOrder cannot contain duplicate ownedMonsterId values",
+                "knockedOutOrder",
+            )
+        }
+        val outcomesById = command.teamMonsters.associateBy { it.ownedMonsterId }
+        for (monsterId in command.knockedOutOrder) {
+            val entry = outcomesById[monsterId]
+                ?: throw DomainValidationException(
+                    "knockedOutOrder entry '$monsterId' must reference one of the participating teamMonsters",
+                    "knockedOutOrder",
+                )
+            if (entry.remainingHp != 0) {
+                throw DomainValidationException(
+                    "knockedOutOrder entry '$monsterId' must have remainingHp == 0",
+                    "knockedOutOrder",
+                )
+            }
+            if (monsterId == command.flightPenaltyMonsterId) {
+                throw DomainValidationException(
+                    "knockedOutOrder cannot contain flightPenaltyMonsterId '$monsterId'",
+                    "knockedOutOrder",
+                )
+            }
+        }
     }
 
     private fun validateReferencedMonstersOwned(
@@ -255,74 +288,56 @@ class ApplyEncounterConsequencesUseCase(
         speciesById: Map<UUID, SpeciesCatalogEntry>,
         now: Instant,
     ): ConsequenceState {
-        val collection = playerMonsters.associateBy { it.id }.toMutableMap()
-        val modified = mutableMapOf<UUID, OwnedMonster>()
-        val lostIds = mutableListOf<UUID>()
-        val knockedDownIds = mutableListOf<UUID>()
-        var remainingCollectionSize = collection.size
+        val accumulator = ConsequenceAccumulator(
+            collection = playerMonsters.associateBy { it.id }.toMutableMap(),
+        )
+        ensureParticipatingMonstersNotKnockedDown(command, accumulator.collection)
+
+        val flightPenaltyId = if (command.outcome == EncounterOutcome.FLIGHT) {
+            command.flightPenaltyMonsterId
+        } else {
+            null
+        }
 
         for (outcomeEntry in command.teamMonsters) {
-            val monster = collection.getValue(outcomeEntry.ownedMonsterId)
-            if (monster.status == MonsterStatus.KNOCKED_DOWN) {
-                throw DomainRuleException(
-                    code = "MONSTER_KNOCKED_DOWN",
-                    title = "Knocked-down monster cannot participate in encounter consequences",
-                    message = "Monster '${monster.id}' is already knocked down",
-                )
-            }
-            val species = speciesById.getValue(monster.speciesId)
-            if (outcomeEntry.remainingHp > 0) {
+            if (outcomeEntry.remainingHp > 0 && outcomeEntry.ownedMonsterId != flightPenaltyId) {
+                val monster = accumulator.collection.getValue(outcomeEntry.ownedMonsterId)
+                val species = speciesById.getValue(monster.speciesId)
                 val updated = monster.applyBattleRemainingHp(outcomeEntry.remainingHp, species.baseStats, now)
-                collection[updated.id] = updated
-                modified[updated.id] = updated
-            } else {
-                when (DefeatConsequencePolicy.decideOnZeroHp(remainingCollectionSize)) {
-                    DefeatOutcome.PERMANENT_LOSS -> {
-                        collection.remove(monster.id)
-                        modified.remove(monster.id)
-                        lostIds.add(monster.id)
-                        remainingCollectionSize--
-                    }
-                    DefeatOutcome.KNOCKDOWN -> {
-                        val knocked = monster.knockDown(now)
-                        collection[knocked.id] = knocked
-                        modified[knocked.id] = knocked
-                        knockedDownIds.add(knocked.id)
-                    }
-                }
+                accumulator.recordUpdated(updated)
             }
         }
 
-        val flightPenaltyId = command.flightPenaltyMonsterId
-        if (command.outcome == EncounterOutcome.FLIGHT && flightPenaltyId != null) {
-            val penaltyTarget = collection[flightPenaltyId]
+        for (koMonsterId in orderCombatKnockouts(command, flightPenaltyId)) {
+            val monster = accumulator.collection.getValue(koMonsterId)
+            accumulator.applyDefeat(
+                monster = monster,
+                decision = DefeatConsequencePolicy.decideOnZeroHp(accumulator.collection.size),
+                now = now,
+            )
+        }
+
+        if (flightPenaltyId != null) {
+            val penaltyTarget = accumulator.collection[flightPenaltyId]
             if (penaltyTarget != null && penaltyTarget.status != MonsterStatus.KNOCKED_DOWN) {
-                when (DefeatConsequencePolicy.decideOnFlightPenalty(remainingCollectionSize)) {
-                    DefeatOutcome.PERMANENT_LOSS -> {
-                        collection.remove(flightPenaltyId)
-                        modified.remove(flightPenaltyId)
-                        lostIds.add(flightPenaltyId)
-                        remainingCollectionSize--
-                    }
-                    DefeatOutcome.KNOCKDOWN -> {
-                        val knocked = penaltyTarget.knockDown(now)
-                        collection[knocked.id] = knocked
-                        modified[knocked.id] = knocked
-                        knockedDownIds.add(knocked.id)
-                    }
-                }
+                accumulator.applyDefeat(
+                    monster = penaltyTarget,
+                    decision = DefeatConsequencePolicy.decideOnFlightPenalty(accumulator.collection.size),
+                    now = now,
+                )
             }
         }
 
         var acquisitionOutcome = AcquisitionOutcome.NONE
         var acquiredMonster: OwnedMonster? = null
         var upgradedMonsterId: UUID? = null
+        var upgradedPreviousLevel: Int? = null
         var duplicateSpeciesId: UUID? = null
 
         val opponent = command.defeatedOpponent
         if (command.outcome == EncounterOutcome.VICTORY && opponent != null) {
             val opponentSpecies = speciesById.getValue(opponent.speciesId)
-            val existingOfSpecies = collection.values.firstOrNull { it.speciesId == opponent.speciesId }
+            val existingOfSpecies = accumulator.collection.values.firstOrNull { it.speciesId == opponent.speciesId }
             val decision = AcquisitionPolicy.decide(existingOfSpecies, opponent.level)
             acquisitionOutcome = AcquisitionPolicy.toOutcome(decision)
             when (decision) {
@@ -334,18 +349,19 @@ class ApplyEncounterConsequencesUseCase(
                         level = opponent.level,
                         now = now,
                     )
-                    collection[captured.id] = captured
+                    accumulator.collection[captured.id] = captured
                     acquiredMonster = captured
                 }
                 VictoryAcquisitionDecision.UPGRADE_EXISTING -> {
-                    val upgraded = existingOfSpecies!!.upgradeToEncounterLevel(
+                    val previousLevel = existingOfSpecies!!.level
+                    val upgraded = existingOfSpecies.upgradeToEncounterLevel(
                         opponent.level,
                         opponentSpecies.baseStats,
                         now,
                     )
-                    collection[upgraded.id] = upgraded
-                    modified[upgraded.id] = upgraded
+                    accumulator.recordUpdated(upgraded)
                     upgradedMonsterId = upgraded.id
+                    upgradedPreviousLevel = previousLevel
                 }
                 VictoryAcquisitionDecision.DUPLICATE_BONUS_ELIGIBLE -> {
                     duplicateSpeciesId = opponent.speciesId
@@ -354,15 +370,46 @@ class ApplyEncounterConsequencesUseCase(
         }
 
         return ConsequenceState(
-            finalCollection = collection,
-            modifiedMonsters = modified,
+            finalCollection = accumulator.collection,
+            modifiedMonsters = accumulator.modified,
             acquiredMonster = acquiredMonster,
             upgradedMonsterId = upgradedMonsterId,
+            upgradedPreviousLevel = upgradedPreviousLevel,
             duplicateSpeciesId = duplicateSpeciesId,
             acquisitionOutcome = acquisitionOutcome,
-            lostMonsterIds = lostIds,
-            knockedDownIds = knockedDownIds,
+            lostMonsterIds = accumulator.lostIds,
+            knockedDownIds = accumulator.knockedDownIds,
         )
+    }
+
+    private fun ensureParticipatingMonstersNotKnockedDown(
+        command: ApplyEncounterConsequencesCommand,
+        collection: Map<UUID, OwnedMonster>,
+    ) {
+        for (outcomeEntry in command.teamMonsters) {
+            val monster = collection.getValue(outcomeEntry.ownedMonsterId)
+            if (monster.status == MonsterStatus.KNOCKED_DOWN) {
+                throw DomainRuleException(
+                    code = "MONSTER_KNOCKED_DOWN",
+                    title = "Knocked-down monster cannot participate in encounter consequences",
+                    message = "Monster '${monster.id}' is already knocked down",
+                )
+            }
+        }
+    }
+
+    private fun orderCombatKnockouts(
+        command: ApplyEncounterConsequencesCommand,
+        flightPenaltyId: UUID?,
+    ): List<UUID> {
+        val combatKoIds = command.teamMonsters
+            .filter { it.remainingHp == 0 && it.ownedMonsterId != flightPenaltyId }
+            .map { it.ownedMonsterId }
+        val combatKoSet = combatKoIds.toSet()
+        val explicitOrder = command.knockedOutOrder.filter { it in combatKoSet }
+        val explicitSet = explicitOrder.toSet()
+        val fallbackOrder = combatKoIds.filter { it !in explicitSet }
+        return explicitOrder + fallbackOrder
     }
 
     private fun persistChanges(
@@ -414,7 +461,9 @@ class ApplyEncounterConsequencesUseCase(
             outcome = command.outcome,
             acquisitionOutcome = state.acquisitionOutcome,
             acquiredMonster = state.acquiredMonster?.let(::viewFor),
-            upgradedMonster = state.upgradedMonsterId?.let { id -> state.finalCollection[id]?.let(::viewFor) },
+            upgradedMonster = state.upgradedMonsterId?.let { id ->
+                state.finalCollection[id]?.let { UpgradedMonsterResult.from(viewFor(it), state.upgradedPreviousLevel) }
+            },
             duplicateSpeciesId = state.duplicateSpeciesId,
             lostMonsterIds = state.lostMonsterIds,
             knockedDownMonsters = knockedDownViews,
@@ -422,11 +471,39 @@ class ApplyEncounterConsequencesUseCase(
         )
     }
 
+    private class ConsequenceAccumulator(
+        val collection: MutableMap<UUID, OwnedMonster>,
+        val modified: MutableMap<UUID, OwnedMonster> = mutableMapOf(),
+        val lostIds: MutableList<UUID> = mutableListOf(),
+        val knockedDownIds: MutableList<UUID> = mutableListOf(),
+    ) {
+        fun recordUpdated(monster: OwnedMonster) {
+            collection[monster.id] = monster
+            modified[monster.id] = monster
+        }
+
+        fun applyDefeat(monster: OwnedMonster, decision: DefeatOutcome, now: Instant) {
+            when (decision) {
+                DefeatOutcome.PERMANENT_LOSS -> {
+                    collection.remove(monster.id)
+                    modified.remove(monster.id)
+                    lostIds.add(monster.id)
+                }
+                DefeatOutcome.KNOCKDOWN -> {
+                    val knocked = monster.knockDown(now)
+                    recordUpdated(knocked)
+                    knockedDownIds.add(knocked.id)
+                }
+            }
+        }
+    }
+
     private class ConsequenceState(
         val finalCollection: MutableMap<UUID, OwnedMonster>,
         val modifiedMonsters: MutableMap<UUID, OwnedMonster>,
         var acquiredMonster: OwnedMonster?,
         val upgradedMonsterId: UUID?,
+        val upgradedPreviousLevel: Int?,
         val duplicateSpeciesId: UUID?,
         val acquisitionOutcome: AcquisitionOutcome,
         val lostMonsterIds: List<UUID>,

@@ -33,8 +33,36 @@ class RestCollectionSettlementGatewayTest {
         assertEquals("encounter-settlement:${command.encounterId}:consequences", capturedKey)
         assertEquals(command.encounterId.toString(), capturedRequest?.encounterId)
         assertEquals(command.teamMonsters.size, capturedRequest?.teamMonsters?.size)
+        assertEquals(emptyList<String>(), capturedRequest?.knockedOutOrder)
         assertEquals(operationId, result.operationId)
         assertEquals(AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE, result.acquisitionOutcome)
+    }
+
+    @Test
+    fun `forwards chronological knockedOutOrder to collection consequences endpoint`() {
+        val m1 = UUID.randomUUID()
+        val m2 = UUID.randomUUID()
+        val base = SettlementTestFixtures.command(
+            outcome = it.uni.monstertamer.economy.application.port.outbound.EncounterOutcome.DEFEAT,
+        )
+        val command = base.copy(
+            teamMonsters = listOf(
+                it.uni.monstertamer.economy.application.port.outbound.BattleMonsterOutcome(m1, 0),
+                it.uni.monstertamer.economy.application.port.outbound.BattleMonsterOutcome(m2, 0),
+            ),
+            knockedOutOrder = listOf(m2, m1),
+        )
+        var capturedOrder: List<String>? = null
+        val client = StubCollectionSettlementClient { _, _, request ->
+            capturedOrder = request.knockedOutOrder
+            Response.ok(
+                """{"operationId":"${UUID.randomUUID()}","encounterId":"${command.encounterId}","playerId":"${command.playerId}","outcome":"DEFEAT","acquisitionOutcome":"NONE"}""",
+            ).build()
+        }
+
+        RestCollectionSettlementGateway(client, objectMapper).applyConsequences(command)
+
+        assertEquals(listOf(m2.toString(), m1.toString()), capturedOrder)
     }
 
     @Test

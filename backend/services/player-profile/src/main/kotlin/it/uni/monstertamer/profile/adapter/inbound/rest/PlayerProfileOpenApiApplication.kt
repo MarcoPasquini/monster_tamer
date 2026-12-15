@@ -7,8 +7,8 @@ import org.eclipse.microprofile.openapi.annotations.OpenAPIDefinition
 import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType
 import org.eclipse.microprofile.openapi.annotations.info.Info
 import org.eclipse.microprofile.openapi.annotations.media.Schema
-import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
+import org.eclipse.microprofile.openapi.annotations.servers.Server
 
 @OpenAPIDefinition(
     info = Info(
@@ -16,7 +16,9 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme
         version = "1.0.0-SNAPSHOT",
         description = "Authoritative player profile, avatar, durable game-initialization orchestration, and friend management service.",
     ),
-    security = [SecurityRequirement(name = "bearerAuth")],
+    servers = [
+        Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+    ],
     components = Components(
         schemas = [
             Schema(name = "ProblemDetails", implementation = ProblemDetails::class),

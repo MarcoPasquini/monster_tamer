@@ -28,6 +28,7 @@ create_password "$SECRETS_DIR/keycloak-tls-keystore-password"
 create_password "$SECRETS_DIR/collection-team-client-secret"
 create_password "$SECRETS_DIR/economy-service-client-secret"
 create_password "$SECRETS_DIR/player-profile-client-secret"
+create_password "$SECRETS_DIR/encounter-service-client-secret"
 create_password "$SECRETS_DIR/profile-db-password"
 create_password "$SECRETS_DIR/profile-tls-keystore-password"
 create_password "$SECRETS_DIR/profile-truststore-password"
@@ -82,6 +83,22 @@ create_certificate() {
     chmod 644 "$cert"
 }
 
+create_postgres_certificate() {
+    local key="$SECRETS_DIR/postgres-tls-key.pem"
+    local cert="$SECRETS_DIR/postgres-tls-cert.pem"
+
+    if [[ -f "$key" && -f "$cert" ]]; then
+        return
+    fi
+
+    openssl req -x509 -newkey rsa:3072 -nodes -days 3650 \
+        -keyout "$key" -out "$cert" \
+        -subj "/CN=postgres" \
+        -addext "subjectAltName=DNS:postgres,DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1
+    chmod 0444 "$key"
+    chmod 0644 "$cert"
+}
+
 import_cert_if_missing() {
     local keystore="$1"
     local password_file="$2"
@@ -106,6 +123,7 @@ import_cert_if_missing() {
     chmod 0444 "$keystore"
 }
 
+create_postgres_certificate
 create_certificate keycloak keycloak
 create_certificate player-profile profile
 create_certificate monster-catalog catalog
@@ -140,6 +158,9 @@ import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profi
 
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" player-profile "$SECRETS_DIR/profile-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" economy-progression "$SECRETS_DIR/economy-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter "$SECRETS_DIR/encounter-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter-history "$SECRETS_DIR/history-tls-cert.pem"
 

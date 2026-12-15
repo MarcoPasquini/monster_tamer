@@ -165,21 +165,23 @@ GET /api/v1/economy/daily-bonus
 
 This read-only query returns whether today's bonus has been claimed, the current month's claimed dates, and the reward available today and expected tomorrow if the player claims today. It does not create a wallet, claim a bonus, or change the streak.
 
-The authoritative day boundary comes from one configured game timezone (currently UTC). Browser dates and Redis key expiration do not affect correctness. Until Player Profile provides a per-player timezone contract, Economy uses its configured global timezone; Java's built-in `java.time` library and an injected clock are sufficient, so no time service is introduced.
+The authoritative day boundary comes from Economy's configured global game timezone (`ECONOMY_GAME_TIMEZONE`, default `UTC`); Player Profile already persists each player's validated IANA `timezone` preference for future integration. Browser dates and Redis key expiration do not affect correctness; Java's built-in `java.time` library and an injected clock are sufficient, so no time service is introduced.
+
+The daily bonus domain rule uses validated configuration properties (`economy.daily-bonus.base-reward-coins` `> 0`, default `100`, and `economy.daily-bonus.consecutive-day-increment-coins` `>= 0`, default `25`). Each `POST /api/v1/economy/daily-bonus/claim` binds `Idempotency-Key` to the computed `gameDate` via fingerprint `daily-bonus-claim-v1:$gameDate`: reusing the same key on a later `gameDate` is rejected with `409 Conflict` (`IDEMPOTENCY_KEY_REUSED`), whereas sending a new `Idempotency-Key` on the same `gameDate` returns the existing claim with `alreadyClaimed = true` (leaving wallet balance and streak unchanged; the creating claim and its same-day same-key replays return `alreadyClaimed = false`).
 
 ### Transaction
 
 1. Compute the current `gameDate` using the backend game clock.
 2. Load or create the player's streak state using locking/atomic update sufficient to reject concurrent claims.
-3. If `(playerId, gameDate)` already has a claim, return that claim and current result without changing balance or streak.
+3. If `(playerId, gameDate)` already has a claim, return that claim (`alreadyClaimed = true` for a new `Idempotency-Key`, `false` for replay of the creating key) without changing balance or streak.
 4. If the last eligible claim was the preceding game date, increment the streak. If it was earlier or absent, set the streak to one.
-5. Calculate 100 coins on streak day one, adding 25 coins for each additional consecutive day.
+5. Calculate `baseRewardCoins + (streak - 1) * consecutiveDayIncrementCoins` (`100` + `25 * (streak - 1)` by default).
 6. Insert the `DailyBonusClaim`.
 7. Insert the signed wallet transaction.
 8. Update the wallet balance and streak state.
-9. Store the idempotent request result and commit everything in one transaction.
+9. Store the idempotent request result (including `alreadyClaimed`) and commit everything in one transaction.
 
-The unique `(playerId, gameDate)` constraint is the final safeguard against races. A repeated claim on the same day returns the existing result; it is not an error requiring another ledger entry.
+The unique `(playerId, gameDate)` constraint is the final safeguard against races. A repeated claim on the same day returns the existing result with `alreadyClaimed = true`; it is not an error requiring another ledger entry.
 
 ## Team creation and editing
 
@@ -323,8 +325,8 @@ No browser-side action replay is allowed to reconstruct authoritative HP or outc
 
 - Encounter ID, player ID and completion timestamp.
 - Outcome.
-- Opponent and team snapshots required by History.
-- Final battle state and monster consequences/instructions required by Collection.
+- Opponent and team snapshots required by History (including `remainingHp = 0` for any monster struck by a `FLIGHT` penalty).
+- Final battle state (`teamMonsters`, chronological `knockedOutOrder` for combat KOs per `US-25` *Gestire la perdita o il knockdown dei mostri sconfitti*, and optional `flightPenaltyMonsterId` per `US-26` *Abbandonare un incontro*) and monster consequences/instructions required by Collection.
 - Species, level and acquisition information required to determine duplicate handling.
 - Reward inputs and rule/snapshot version required by Economy.
 
@@ -372,10 +374,10 @@ The implemented victory formula is `ceil(opponentMaxHp × coinsPerOpponentMaxHp 
 1. **Consume completion.** `EncounterCompletedConsumer` validates `EncounterCompletedV1`.
 2. **Create/load settlement.** In one Economy transaction, insert the processed-event/settlement record using unique event/encounter identifiers, or load the existing settlement. Commit this durable intake before making a remote call, then acknowledge the broker delivery. If acknowledgment fails after commit, redelivery simply finds the existing settlement.
 3. **Claim workflow execution.** A durable workflow runner atomically claims the next settlement step using a version, row lock or short lease. Only one runner may advance a settlement. Scheduled recovery resumes operations whose worker crashed or lease expired.
-4. **Apply Collection consequences.** The runner invokes Collection using operation reference `encounter-settlement:{encounterId}:consequences`.
-5. **Collection commits atomically.** Collection applies all required acquisition, level, HP, deletion and knockdown changes and stores the idempotent operation plus a detailed result. Actual results identify acquired versus duplicate monsters and all upgraded/lost/knocked-down monsters.
+4. **Apply Collection consequences.** The runner invokes Collection (`POST /internal/v1/collection/encounters/consequences`) using operation reference `encounter-settlement:{encounterId}:consequences`, forwarding `knockedOutOrder` so multi-KO battles are evaluated in exact chronological battle order before any flight penalty or victory acquisition/upgrade (with deterministic `teamMonsters` fallback if omitted by legacy v1 events).
+5. **Collection commits atomically.** Collection applies all required acquisition, level (including `upgradedMonster.previousLevel`), HP, deletion and knockdown changes (never penalizing a monster already at `0 HP` twice when `flightPenaltyMonsterId` matches) and stores the idempotent operation plus a detailed result. Actual results identify acquired versus duplicate monsters and all upgraded/lost/knocked-down monsters.
 6. **Record consequences.** Economy stores Collection's exact summary, computes and stores the final reward (including any duplicate bonus), and marks `COLLECTION_APPLIED`.
-7. **Credit and publish final fact.** In one Economy transaction, lock/load settlement and wallet, insert any required reward ledger entries, update balance, mark settlement `COMPLETED`, store the result and insert `EncounterSettlementCompletedV1` into Economy's outbox. Unique encounter/reward references prevent duplicate ledger entries. If no coins are due, completion and outbox insertion still occur.
+7. **Credit and publish final fact.** In one Economy transaction, lock/load settlement and wallet, insert any required reward ledger entries (persisting `walletTransactionId`), update balance, mark settlement `COMPLETED`, store the result and insert `EncounterSettlementCompletedV1` into Economy's outbox. Unique encounter/reward references prevent duplicate ledger entries. If no coins are due (`totalCoins == 0`), `walletTransactionId` remains `null` while completion and outbox insertion still occur.
 8. **Recover independently.** The workflow runner exits after the committed final step. Economy's outbox relay publishes the final event independently; a worker crash or broker-publication failure does not undo completed settlement state.
 
 ### Final settlement event
@@ -384,8 +386,8 @@ The implemented victory formula is `ceil(opponentMaxHp × coinsPerOpponentMaxHp 
 
 - Settlement ID, encounter ID, player ID and completion timestamp.
 - Encounter outcome and immutable opponent/team snapshots.
-- Final coin rewards, including duplicate bonus where applicable.
-- Actual Collection consequence summary returned by the idempotent operation.
+- Final coin rewards (64-bit `Long`, including `walletTransactionId` when `totalCoins > 0` or `null` when `0`) and duplicate bonus where applicable.
+- Actual Collection consequence summary returned by the idempotent operation (including `upgradedMonster.previousLevel` when `UPGRADED`).
 - Correlation/causation metadata and contract version.
 
 History consumes this event rather than the initial completion event. It therefore never has to guess whether rewards/consequences are finished or update an allegedly immutable entry later.
@@ -406,6 +408,14 @@ History consumes this event rather than the initial completion event. It therefo
 | History consumer fails temporarily | Nack/retry according to policy; final event remains durable |
 
 The encounter itself remains terminal even if settlement is pending. APIs/UI must not reinterpret a pending settlement as a new battle outcome. Operational monitoring exposes old non-completed settlements and outbox backlog.
+
+### Two-phase US-23 result visibility and settlement status query
+
+`US-23` (*Visualizzare i dettagli del risultato di un incontro*) spans two phases so clients never rely on blind `404` polling against Encounter History while asynchronous settlement is in flight:
+
+1. **Immediate battle outcome (`Encounter`):** the terminal action response and `GET /api/v1/encounters/{encounterId}` immediately return the authoritative battle outcome (`VICTORY`, `DEFEAT` or `FLIGHT`), total turns, opponent threshold, final battle HP and `settlementQueued: true`.
+2. **Asynchronous settlement status (`Economy & Progression`):** clients query `GET /api/v1/economy/settlements/{encounterId}` (`@RequireGameAccess("game:read")`) to observe `status` (`PENDING`, `COLLECTION_APPLIED`, `COMPLETED`, `FAILED`), `outcome`, `completedAt`, `settledAt` (null until `COMPLETED`), `rewards` (`baseCoins`, `duplicateBonusCoins`, `totalCoins`, `walletTransactionId`, null until computed/credited) and actual Collection `consequences` (`acquisitionOutcome`, acquired/upgraded monster with `previousLevel`, `duplicateSpeciesId`, `lostMonsterIds`/details, `knockedDownMonsters`, null while `PENDING`). Invalid UUIDs return `400 VALIDATION_FAILED`, missing/in-transit settlements return `404 SETTLEMENT_NOT_FOUND`, and another player's settlement returns `403 OWNERSHIP_VIOLATION`.
+3. **Immutable consolidated result (`Encounter History`):** once `EncounterSettlementCompletedV1` is consumed, `GET /api/v1/history/encounters/{encounterId}` exposes the permanent, immutable encounter summary and full snapshots.
 
 ## Encounter History recording
 

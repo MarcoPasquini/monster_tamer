@@ -10,6 +10,7 @@ import java.util.UUID
 
 data class PlayerProfileResult(
     val playerId: UUID,
+    val username: String?,
     val displayName: String?,
     val avatar: AvatarOption?,
     val timezone: String,

@@ -18,6 +18,7 @@ import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.core.MediaType
 import org.eclipse.microprofile.jwt.JsonWebToken
 import org.eclipse.microprofile.openapi.annotations.Operation
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
 import org.eclipse.microprofile.openapi.annotations.media.Content
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter
@@ -83,11 +84,23 @@ class EncounterHistoryResource(
         ),
     )
     fun list(
-        @Parameter(description = "Maximum number of entries to return (1..100, default 20)", required = false)
+        @Parameter(
+            description = "Maximum number of entries to return (1..100, default 20)",
+            required = false,
+            schema = Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "100", defaultValue = "20"),
+        )
         @QueryParam("limit") limit: String? = null,
-        @Parameter(description = "Zero-based offset for pagination (>= 0, default 0)", required = false)
+        @Parameter(
+            description = "Zero-based offset for pagination (>= 0, default 0)",
+            required = false,
+            schema = Schema(type = SchemaType.INTEGER, minimum = "0", defaultValue = "0"),
+        )
         @QueryParam("offset") offset: String? = null,
-        @Parameter(description = "Optional encounter outcome filter (VICTORY, DEFEAT, FLIGHT)", required = false)
+        @Parameter(
+            description = "Optional encounter outcome filter (VICTORY, DEFEAT, FLIGHT)",
+            required = false,
+            schema = Schema(enumeration = ["VICTORY", "DEFEAT", "FLIGHT"]),
+        )
         @QueryParam("outcome") outcome: String? = null,
     ): EncounterHistoryListResponse {
         val playerId = EncounterHistoryRestMapper.authenticatedPlayerId(jsonWebToken)
@@ -159,7 +172,11 @@ class EncounterHistoryResource(
         ),
     )
     fun getByEncounterId(
-        @Parameter(description = "UUID of the settled encounter", required = true)
+        @Parameter(
+            description = "UUID of the settled encounter",
+            required = true,
+            schema = Schema(format = "uuid"),
+        )
         @PathParam("encounterId") encounterId: String,
     ): EncounterHistoryDetailResponse {
         val playerId = EncounterHistoryRestMapper.authenticatedPlayerId(jsonWebToken)

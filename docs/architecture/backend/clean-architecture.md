@@ -59,7 +59,7 @@ The root and backend parent POMs use `pom` packaging. Each service and the BFF i
 
 ### Module granularity
 
-Start with one Maven module per deployable, not separate Maven modules for domain, application and every adapter. Separate modules for every layer would create excessive build and navigation overhead across eight deployables.
+Start with one Maven module per deployable, not separate Maven modules for domain, application and every adapter. Separate modules for every layer would create excessive build and navigation overhead across seven Quarkus deployables (six domain services plus Game BFF, alongside Keycloak).
 
 Dependency direction is enforced through package design and architecture tests described in `../verification/verification.md`. A layer may be extracted into its own Maven module later only when compiler-enforced isolation provides a concrete benefit.
 
@@ -153,14 +153,14 @@ These signatures are illustrative; the persisted action log and transaction coor
 
 The application layer implements one use case per meaningful intention. Examples include:
 
-- `RegisterAccountUseCase`.
+- `UpdateMyProfileUseCase`.
 - `InitializeGameUseCase`.
 - `SaveTeamUseCase`.
 - `StartEncounterUseCase`.
 - `ExecuteEncounterActionUseCase`.
 - `ClaimDailyBonusUseCase`.
-- `PurchaseHealingUseCase`.
-- `SettleEncounterUseCase`.
+- `HealOwnedMonsterUseCase`.
+- `AdvanceEncounterSettlementUseCase`.
 
 Application responsibilities are:
 

@@ -42,6 +42,7 @@ class RestCollectionPurchaseGateway(
                 eligible = it.eligible,
                 currentHp = it.currentHp,
                 maxHp = it.maxHp,
+                rejectionCode = it.code?.takeIf(String::isNotBlank),
             )
         }
     }
@@ -101,7 +102,7 @@ class RestCollectionPurchaseGateway(
         return CollectionUpgradePrevalidation(
             eligible = result.eligible,
             currentLevel = result.currentLevel,
-            rejectionCode = result.code,
+            rejectionCode = result.code?.takeIf(String::isNotBlank),
         )
     }
 

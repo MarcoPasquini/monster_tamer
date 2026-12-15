@@ -12,6 +12,13 @@ http:
         - /run/secrets/bff_public_cert
 
   routers:
+    blocked-internal-paths:
+      rule: "PathPrefix(`/internal`) || PathPrefix(`/q`) || PathPrefix(`/admin`) || PathPrefix(`/realms/master`)"
+      entryPoints: [websecure]
+      priority: 110
+      middlewares: [api-rate-limit, api-limits, security-headers, strip-auth-header, block-internal-path]
+      service: game-bff
+      tls: {}
     keycloak-realm:
       rule: "PathPrefix(`/realms/monster-tamer`)"
       entryPoints: [websecure]
@@ -195,6 +202,13 @@ http:
         stsSeconds: 63072000
         stsIncludeSubdomains: true
         permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+    strip-auth-header:
+      headers:
+        customRequestHeaders:
+          Authorization: ""
+    block-internal-path:
+      replacePath:
+        path: "/blocked"
 
 tls:
   stores:

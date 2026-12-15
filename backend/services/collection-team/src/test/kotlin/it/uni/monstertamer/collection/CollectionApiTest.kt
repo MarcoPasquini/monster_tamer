@@ -653,8 +653,31 @@ class CollectionApiTest {
             .statusCode(200)
             .body("acquisitionOutcome", equalTo("UPGRADED"))
             .body("upgradedMonster.level", equalTo(6))
+            .body("upgradedMonster.previousLevel", equalTo(1))
             .body("upgradedMonster.maxHp", equalTo(aquafinLvl6.maxHp))
             .body("upgradedMonster.currentHp", equalTo(155))
+
+        // Idempotent replay of the UPGRADED consequences request preserves upgradedMonster.previousLevel
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"$encounter4",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":80}],
+                  "defeatedOpponent":{"speciesId":"$aquafinId","level":6}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("acquisitionOutcome", equalTo("UPGRADED"))
+            .body("upgradedMonster.level", equalTo(6))
+            .body("upgradedMonster.previousLevel", equalTo(1))
 
         // Verify m4 still exists in roster
         given()
@@ -1096,8 +1119,174 @@ class CollectionApiTest {
             .body("acquisitionOutcome", equalTo("UPGRADED"))
             .body("upgradedMonster.id", equalTo(pyroId))
             .body("upgradedMonster.level", equalTo(5))
+            .body("upgradedMonster.previousLevel", equalTo(2))
             .body("upgradedMonster.status", equalTo("KNOCKED_DOWN"))
             .body("upgradedMonster.currentHp", equalTo(0))
+    }
+
+    @Test
+    fun `encounter consequences endpoint honors chronological knockedOutOrder and avoids double flight penalty`() {
+        val playerId = UUID.randomUUID().toString()
+        val userToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
+
+        val m1 = given()
+            .header("Authorization", "Bearer $profileToken")
+            .header("Idempotency-Key", "ko-order-init-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"]}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then().statusCode(201).extract().jsonPath().getString("monsters[0].id")
+
+        val m2 = given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],"defeatedOpponent":{"speciesId":"$aquafinId","level":1}}""")
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
+
+        val m3 = given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],"defeatedOpponent":{"speciesId":"$sproutlingId","level":1}}""")
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
+
+        // Acquire 4th species so roster has 4 monsters
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":95}],"defeatedOpponent":{"speciesId":"$voltclawId","level":1}}""")
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200)
+
+        // Slot 2 (m2) KO'd before slot 1 (m1) -> m2 permanently lost (4->3), m1 knocked down
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"DEFEAT",
+                  "teamMonsters":[
+                    {"ownedMonsterId":"$m1","remainingHp":0},
+                    {"ownedMonsterId":"$m2","remainingHp":0},
+                    {"ownedMonsterId":"$m3","remainingHp":0}
+                  ],
+                  "knockedOutOrder":["$m2","$m1","$m3"]
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("lostMonsterIds", hasSize<Any>(1))
+            .body("lostMonsterIds[0]", equalTo(m2))
+            .body("knockedDownMonsters", hasSize<Any>(2))
+            .body("knockedDownMonsters[0].id", equalTo(m1))
+            .body("knockedDownMonsters[1].id", equalTo(m3))
+
+        // Roster now has 3 monsters; m1 and m3 remain as KNOCKED_DOWN while m2 was permanently removed
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(200)
+            .body("totalCount", equalTo(3))
+            .body("knockedDownCount", equalTo(2))
+
+        // Flight penalty with remainingHp=0 on a 4th monster removes it once without duplicate entries
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .header("Idempotency-Key", "heal-m1-ko-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m1","healAmount":50}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then().statusCode(200)
+
+        val m4 = given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":50}],"defeatedOpponent":{"speciesId":"$puffpawId","level":1}}""")
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then().statusCode(200).extract().jsonPath().getString("acquiredMonster.id")
+
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"FLIGHT",
+                  "teamMonsters":[{"ownedMonsterId":"$m4","remainingHp":0}],
+                  "flightPenaltyMonsterId":"$m4"
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("lostMonsterIds", hasSize<Any>(1))
+            .body("lostMonsterIds[0]", equalTo(m4))
+            .body("knockedDownMonsters", hasSize<Any>(0))
+
+        // Invalid knockedOutOrder payloads return 400 VALIDATION_FAILED
+        val invalidKoPayloads = listOf(
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["$m1","$m1"]}""",
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"VICTORY","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":40}],"knockedOutOrder":["$m1"],"defeatedOpponent":{"speciesId":"$puffpawId","level":1}}""",
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"DEFEAT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["${UUID.randomUUID()}"]}""",
+            """{"playerId":"$playerId","encounterId":"${UUID.randomUUID()}","outcome":"FLIGHT","teamMonsters":[{"ownedMonsterId":"$m1","remainingHp":0}],"knockedOutOrder":["$m1"],"flightPenaltyMonsterId":"$m1"}""",
+        )
+        for (invalidPayload in invalidKoPayloads) {
+            given()
+                .header("Authorization", "Bearer $economyToken")
+                .contentType(ContentType.JSON)
+                .body(invalidPayload)
+                .`when`().post("/internal/v1/collection/encounters/consequences")
+                .then()
+                .statusCode(400)
+                .contentType("application/problem+json")
+                .body("code", equalTo("VALIDATION_FAILED"))
+        }
+
+        // Heal m3 so both m3 and m1 are AVAILABLE before testing the omitted knockedOutOrder fallback
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .header("Idempotency-Key", "heal-m3-ko-$playerId")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"$m3","healAmount":50}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then().statusCode(200)
+
+        // Omitting knockedOutOrder falls back deterministically to teamMonsters order ([m3, m1], 3 monsters -> both knocked down)
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"${UUID.randomUUID()}",
+                  "outcome":"DEFEAT",
+                  "teamMonsters":[
+                    {"ownedMonsterId":"$m3","remainingHp":0},
+                    {"ownedMonsterId":"$m1","remainingHp":0}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+            .body("lostMonsterIds", hasSize<Any>(0))
+            .body("knockedDownMonsters", hasSize<Any>(2))
+            .body("knockedDownMonsters[0].id", equalTo(m3))
+            .body("knockedDownMonsters[1].id", equalTo(m1))
     }
 
     @Test
@@ -1403,6 +1592,65 @@ class CollectionApiTest {
             setStubCatalogMode("NORMAL")
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `rejects unknown JSON fields with 400 MALFORMED_REQUEST and sets Cache-Control no-store on protected routes`() {
+        val playerId = UUID.randomUUID().toString()
+        val userToken = TestJwtTokens.sign(subject = playerId, scope = "game:read game:write")
+        val profileToken = TestJwtTokens.signService(clientId = "player-profile", scope = "collection:write")
+        val economyToken = TestJwtTokens.signService(clientId = "economy-progression", scope = "collection:read collection:write")
+
+        // Cache-Control: no-store on /api/v1/roster and /api/v1/teams
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/roster/monsters")
+            .then()
+            .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
+
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .`when`().get("/api/v1/teams/current")
+            .then()
+            .statusCode(200)
+            .header("Cache-Control", equalTo("no-store"))
+
+        // Unknown/tampered fields rejected with 400 MALFORMED_REQUEST on public & internal routes
+        given()
+            .header("Authorization", "Bearer $userToken")
+            .contentType(ContentType.JSON)
+            .body("""{"monsterIds":[],"level":99}""")
+            .`when`().put("/api/v1/teams/current")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
+        given()
+            .header("Authorization", "Bearer $profileToken")
+            .header("Idempotency-Key", "unknown-field-starter")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","speciesIds":["$pyrokitId"],"level":99}""")
+            .`when`().post("/internal/v1/collection/starters")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
+
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .header("Idempotency-Key", "unknown-field-heal")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","ownedMonsterId":"${UUID.randomUUID()}","healAmount":25,"priceCoins":0}""")
+            .`when`().post("/internal/v1/collection/purchases/heal")
+            .then()
+            .statusCode(400)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("MALFORMED_REQUEST"))
     }
 
     private fun waitForHeldCatalogRequests(count: Int) {

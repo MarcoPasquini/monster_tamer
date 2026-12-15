@@ -75,7 +75,11 @@ class RosterResource(
         ],
     )
     fun listMonsters(
-        @Parameter(description = "Optional status filter (AVAILABLE or KNOCKED_DOWN)", required = false)
+        @Parameter(
+            description = "Optional status filter (AVAILABLE or KNOCKED_DOWN)",
+            required = false,
+            schema = Schema(enumeration = ["AVAILABLE", "KNOCKED_DOWN"]),
+        )
         @QueryParam("status") status: String? = null,
         @Parameter(description = "Optional filter for team membership", required = false)
         @QueryParam("inTeam") inTeam: Boolean? = null,

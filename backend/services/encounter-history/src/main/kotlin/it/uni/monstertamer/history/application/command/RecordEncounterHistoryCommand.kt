@@ -105,9 +105,9 @@ private object CanonicalPayloadHasher {
     }
 
     private fun writeRewards(writer: DigestWriter, rewards: RewardSummary) {
-        writer.writeInt(rewards.totalCoins)
-        writer.writeInt(rewards.baseCoins)
-        writer.writeInt(rewards.duplicateBonusCoins)
+        writer.writeLong(rewards.totalCoins)
+        writer.writeLong(rewards.baseCoins)
+        writer.writeLong(rewards.duplicateBonusCoins)
         writer.writeNullableUuid(rewards.walletTransactionId)
     }
 

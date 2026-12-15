@@ -59,7 +59,7 @@ data class EncounterHistoryEntry(
 
     private fun validateOutcomeConsistency() {
         if (outcome != EncounterOutcome.VICTORY) {
-            if (rewards.totalCoins != 0 || rewards.baseCoins != 0 || rewards.duplicateBonusCoins != 0) {
+            if (rewards.totalCoins != 0L || rewards.baseCoins != 0L || rewards.duplicateBonusCoins != 0L) {
                 throw DomainValidationException(
                     "Non-victory outcome $outcome must not include coin rewards",
                     "rewards",
@@ -72,7 +72,7 @@ data class EncounterHistoryEntry(
                 )
             }
         } else if (consequences.acquisitionOutcome != AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE &&
-            rewards.duplicateBonusCoins != 0
+            rewards.duplicateBonusCoins != 0L
         ) {
             throw DomainValidationException(
                 "duplicateBonusCoins must be 0 when acquisitionOutcome is ${consequences.acquisitionOutcome}",

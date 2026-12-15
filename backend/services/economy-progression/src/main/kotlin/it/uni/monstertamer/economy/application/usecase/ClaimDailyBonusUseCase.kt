@@ -1,10 +1,12 @@
 package it.uni.monstertamer.economy.application.usecase
 
 import it.uni.monstertamer.economy.application.exception.IdempotencyKeyReusedException
+import it.uni.monstertamer.economy.application.port.outbound.DailyBonusRules
 import it.uni.monstertamer.economy.application.port.outbound.EconomyRepository
 import it.uni.monstertamer.economy.application.port.outbound.GameTimeProvider
 import it.uni.monstertamer.economy.application.result.ClaimDailyBonusResult
 import it.uni.monstertamer.economy.domain.model.DailyBonusClaim
+import it.uni.monstertamer.economy.domain.model.DailyBonusRule
 import it.uni.monstertamer.economy.domain.policy.DailyBonusPolicy
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.transaction.Transactional
@@ -14,20 +16,28 @@ import java.util.UUID
 class ClaimDailyBonusUseCase(
     private val economyRepository: EconomyRepository,
     private val gameTimeProvider: GameTimeProvider,
+    private val dailyBonusRules: DailyBonusRules,
 ) {
     @Transactional
     fun execute(playerId: UUID, idempotencyKey: String?): ClaimDailyBonusResult {
         val key = PurchaseRequestSupport.parseIdempotencyKey(idempotencyKey)
         val now = gameTimeProvider.now()
         val gameDate = gameTimeProvider.gameDateAt(now)
+        val requestFingerprint = "$REQUEST_FINGERPRINT_PREFIX:$gameDate"
+        val rule = dailyBonusRules.rule()
         economyRepository.createAndLockWallet(playerId, now)
 
         val previousRequest = economyRepository.findClaimByIdempotencyKey(playerId, key)
         if (previousRequest != null) {
-            if (previousRequest.requestFingerprint != REQUEST_FINGERPRINT) {
+            if (previousRequest.requestFingerprint != requestFingerprint) {
                 throw IdempotencyKeyReusedException()
             }
-            return result(previousRequest.claim, previousRequest.responseBalanceCoins)
+            return result(
+                claim = previousRequest.claim,
+                balanceCoins = previousRequest.responseBalanceCoins,
+                alreadyClaimed = previousRequest.alreadyClaimed,
+                rule = rule,
+            )
         }
 
         val existingClaim = economyRepository.findClaimForDate(playerId, gameDate)
@@ -37,11 +47,17 @@ class ClaimDailyBonusUseCase(
                 playerId = playerId,
                 claim = existingClaim,
                 idempotencyKey = key,
-                requestFingerprint = REQUEST_FINGERPRINT,
+                requestFingerprint = requestFingerprint,
                 responseBalanceCoins = currentBalance,
+                alreadyClaimed = true,
                 now = now,
             )
-            return result(existingClaim, currentBalance)
+            return result(
+                claim = existingClaim,
+                balanceCoins = currentBalance,
+                alreadyClaimed = true,
+                rule = rule,
+            )
         }
 
         val streakDays = DailyBonusPolicy.streakForClaim(
@@ -52,29 +68,39 @@ class ClaimDailyBonusUseCase(
             id = UUID.randomUUID(),
             gameDate = gameDate,
             streakDays = streakDays,
-            amountCoins = DailyBonusPolicy.rewardForStreak(streakDays),
+            amountCoins = DailyBonusPolicy.rewardForStreak(streakDays, rule),
         )
         val updatedBalance = economyRepository.recordDailyBonusClaim(
             playerId = playerId,
             claim = claim,
             idempotencyKey = key,
-            requestFingerprint = REQUEST_FINGERPRINT,
+            requestFingerprint = requestFingerprint,
             now = now,
         )
-        return result(claim, updatedBalance)
+        return result(
+            claim = claim,
+            balanceCoins = updatedBalance,
+            alreadyClaimed = false,
+            rule = rule,
+        )
     }
 
-    private fun result(claim: DailyBonusClaim, balanceCoins: Long): ClaimDailyBonusResult =
-        ClaimDailyBonusResult(
-            gameDate = claim.gameDate,
-            streakDays = claim.streakDays,
-            coinsGranted = claim.amountCoins,
-            walletBalanceCoins = balanceCoins,
-            nextGameDate = claim.gameDate.plusDays(1),
-            nextDayRewardCoins = DailyBonusPolicy.rewardForStreak(Math.addExact(claim.streakDays, 1)),
-        )
+    private fun result(
+        claim: DailyBonusClaim,
+        balanceCoins: Long,
+        alreadyClaimed: Boolean,
+        rule: DailyBonusRule,
+    ): ClaimDailyBonusResult = ClaimDailyBonusResult(
+        gameDate = claim.gameDate,
+        streakDays = claim.streakDays,
+        coinsGranted = claim.amountCoins,
+        walletBalanceCoins = balanceCoins,
+        nextGameDate = claim.gameDate.plusDays(1),
+        nextDayRewardCoins = DailyBonusPolicy.rewardForStreak(Math.addExact(claim.streakDays, 1), rule),
+        alreadyClaimed = alreadyClaimed,
+    )
 
     companion object {
-        private const val REQUEST_FINGERPRINT = "daily-bonus-claim-v1"
+        private const val REQUEST_FINGERPRINT_PREFIX = "daily-bonus-claim-v1"
     }
 }
