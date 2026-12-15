@@ -11,6 +11,7 @@ import {
 import { OwnedMonsterCard } from "@/features/collection/adapter/inbound/react/components/owned-monster-card";
 import type { CurrentTeam } from "@/features/collection/domain/model/owned-monster";
 import { getTeamValidationMessage } from "@/features/collection/domain/model/team-draft";
+import { DailyBonusPanel } from "@/features/economy/adapter/inbound/react/components/daily-bonus-panel";
 import { walletQueryOptions } from "@/features/economy/adapter/inbound/react/economy-queries";
 import { playerProfileQueryOptions } from "@/features/player/adapter/inbound/react/player-queries";
 
@@ -151,6 +152,8 @@ export function BaseCampPage() {
 					/>
 				</div>
 			)}
+
+			<DailyBonusPanel />
 
 			<div className="grid border-x border-b lg:grid-cols-[1.45fr_1fr]">
 				<section
