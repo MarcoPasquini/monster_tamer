@@ -1,0 +1,2 @@
+# Keycloak 26.8.2 bundles Guava 33.6.0; no patched Keycloak image is available yet.
+CVE-2026-102554 exp:2027-01-15

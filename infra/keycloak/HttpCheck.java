@@ -20,7 +20,7 @@ public class HttpCheck {
             store.setCertificateEntry("local-keycloak", certificate);
             var trustManagerFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             trustManagerFactory.init(store);
-            var sslContext = SSLContext.getInstance("TLS");
+            var sslContext = SSLContext.getInstance("TLSv1.3");
             sslContext.init(null, trustManagerFactory.getTrustManagers(), null);
             clientBuilder.sslContext(sslContext);
         }
