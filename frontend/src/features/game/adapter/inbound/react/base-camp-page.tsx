@@ -1,18 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, RotateCcw, ShieldCheck } from "lucide-react";
 import { SectionError } from "@/components/feedback/section-error";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/adapter/inbound/react/auth-provider";
-import { speciesStyle } from "@/features/catalog/adapter/inbound/react/components/species-theme";
 import {
 	currentTeamQueryOptions,
 	rosterQueryOptions,
 } from "@/features/collection/adapter/inbound/react/collection-queries";
-import type {
-	CurrentTeam,
-	OwnedMonster,
-} from "@/features/collection/domain/model/owned-monster";
+import { OwnedMonsterCard } from "@/features/collection/adapter/inbound/react/components/owned-monster-card";
+import type { CurrentTeam } from "@/features/collection/domain/model/owned-monster";
 import { walletQueryOptions } from "@/features/economy/adapter/inbound/react/economy-queries";
 import { playerProfileQueryOptions } from "@/features/player/adapter/inbound/react/player-queries";
 
@@ -27,6 +24,7 @@ const teamValidationMessages: Record<string, string> = {
 
 export function BaseCampPage() {
 	const { useCases } = useAuth();
+	const navigate = useNavigate();
 	const profileQuery = useQuery(playerProfileQueryOptions(useCases));
 	const initialized = profileQuery.data?.initialized ?? false;
 	const rosterQuery = useQuery(rosterQueryOptions(useCases, initialized));
@@ -205,7 +203,16 @@ export function BaseCampPage() {
 						) : (
 							<ol className="grid gap-px border bg-border sm:grid-cols-2 xl:grid-cols-3">
 								{rosterQuery.data.monsters.map((monster) => (
-									<OwnedMonsterCard key={monster.id} monster={monster} />
+									<OwnedMonsterCard
+										key={monster.id}
+										monster={monster}
+										onSelect={(selected) =>
+											void navigate({
+												to: "/collection",
+												search: { monsterId: selected.id },
+											})
+										}
+									/>
 								))}
 							</ol>
 						)}
@@ -250,58 +257,6 @@ export function BaseCampPage() {
 				<span>Prepare → Encounter → Result → Progress</span>
 			</footer>
 		</main>
-	);
-}
-
-function OwnedMonsterCard({ monster }: { monster: OwnedMonster }) {
-	const healthPercent = Math.round((monster.currentHp / monster.maxHp) * 100);
-	return (
-		<li
-			className="min-w-0 bg-background p-5"
-			style={speciesStyle(monster.elementType)}
-		>
-			<div className="flex items-center justify-between gap-2 text-[0.5rem] tracking-[0.1em] text-muted-foreground uppercase">
-				<span>{monster.elementType}</span>
-				<span>Level {monster.level}</span>
-			</div>
-			<div className="mx-auto flex aspect-square max-w-44 items-center justify-center">
-				<img
-					src={monster.imageUrl}
-					alt={monster.speciesName}
-					className="size-full object-contain"
-					loading="lazy"
-					decoding="async"
-				/>
-			</div>
-			<h3 className="text-lg font-medium tracking-[-0.04em] uppercase">
-				{monster.speciesName}
-			</h3>
-			<p className="mt-1 text-[0.5625rem] tracking-[0.1em] text-muted-foreground uppercase">
-				{monster.status === "KNOCKED_DOWN" ? "Knocked down" : "Available"}
-				{monster.inTeam ? ` / Team slot ${monster.teamSlotPosition}` : ""}
-			</p>
-			<div className="mt-5">
-				<div className="flex justify-between text-[0.5625rem] uppercase">
-					<span className="text-muted-foreground">Health</span>
-					<span>
-						{monster.currentHp} / {monster.maxHp} HP
-					</span>
-				</div>
-				<div
-					className="mt-2 h-1 bg-muted"
-					role="progressbar"
-					aria-label={`${monster.speciesName} health`}
-					aria-valuemin={0}
-					aria-valuemax={monster.maxHp}
-					aria-valuenow={monster.currentHp}
-				>
-					<div
-						className="h-full bg-foreground"
-						style={{ width: `${healthPercent}%` }}
-					/>
-				</div>
-			</div>
-		</li>
 	);
 }
 

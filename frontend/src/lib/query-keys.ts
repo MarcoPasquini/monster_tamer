@@ -3,6 +3,8 @@ export const gameQueryKeys = {
 	playerProfile: ["player", "profile"] as const,
 	playerInitialization: ["player", "initialization"] as const,
 	roster: ["collection", "roster"] as const,
+	ownedMonster: (ownedMonsterId: string) =>
+		["collection", "roster", "monster", ownedMonsterId] as const,
 	currentTeam: ["collection", "team", "current"] as const,
 	wallet: ["economy", "wallet"] as const,
 };

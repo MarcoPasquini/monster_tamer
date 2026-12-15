@@ -12,6 +12,21 @@ export function rosterQueryOptions(auth: AuthUseCases, enabled = true) {
 	});
 }
 
+export function ownedMonsterQueryOptions(
+	auth: AuthUseCases,
+	ownedMonsterId: string,
+	enabled = true,
+) {
+	return queryOptions({
+		queryKey: gameQueryKeys.ownedMonster(ownedMonsterId),
+		queryFn: () =>
+			requireAccessToken(auth).then((accessToken) =>
+				collectionGateway.getOwnedMonster(accessToken, ownedMonsterId),
+			),
+		enabled,
+	});
+}
+
 export function currentTeamQueryOptions(auth: AuthUseCases, enabled = true) {
 	return queryOptions({
 		queryKey: gameQueryKeys.currentTeam,
