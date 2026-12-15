@@ -40,7 +40,7 @@ Domain services
    `-- Internal REST only where a workflow needs an immediate result
 ```
 
-Only Traefik is publicly exposed. Domain-service, BFF, Keycloak, PostgreSQL, RabbitMQ, Mailpit and NGINX ports are internal to the deployment network except for explicitly documented local-development ports.
+Only Traefik is publicly exposed. Domain-service, BFF, Keycloak, PostgreSQL, RabbitMQ, Mailpit and NGINX ports are internal to their respective deployment networks except for explicitly documented local-development ports. The backend and frontend use separate Compose files and networks. Traefik joins both networks; NGINX joins only the frontend network, while browser API calls enter the backend exclusively through Traefik HTTPS routes. The backend Compose stack has no dependency on the frontend container.
 
 ## Traefik responsibilities
 
@@ -330,10 +330,12 @@ The BFF supplies initial/query data for these screens. After a mutation, TanStac
 
 In production-like Docker Compose:
 
-1. Browser requests Traefik.
-2. Traefik routes frontend traffic to NGINX and API traffic to backend containers.
-3. The BFF calls internal domain-service URLs.
-4. Domain services use their own PostgreSQL schemas and RabbitMQ credentials.
+1. Start `compose.yaml` to create the backend and frontend networks and run the backend and Traefik.
+2. Start `compose.frontend.yaml` to attach NGINX to the frontend network only.
+3. Browser requests Traefik over HTTPS.
+4. Traefik routes frontend traffic to NGINX and API traffic to backend containers.
+5. The BFF calls internal domain-service URLs.
+6. Domain services use their own PostgreSQL schemas and RabbitMQ credentials.
 
 During frontend development, Vite may run separately and proxy `/api` to Traefik. Integration and end-to-end tests must use production-like Traefik routing so path and header assumptions are tested.
 

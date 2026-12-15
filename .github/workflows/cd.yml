@@ -101,7 +101,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
       - name: Upload Compose and infrastructure configuration
         run: |
-          tar -czf "$RUNNER_TEMP/monster-tamer-deploy.tar.gz" compose.yaml infra
+          tar -czf "$RUNNER_TEMP/monster-tamer-deploy.tar.gz" compose.yaml compose.frontend.yaml infra
           ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" upload < "$RUNNER_TEMP/monster-tamer-deploy.tar.gz"
       - name: Pull images and restart changed containers
         run: printf '%s\n' "$REGISTRY_PASSWORD" | ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "deploy $REVISION $GITHUB_ACTOR"

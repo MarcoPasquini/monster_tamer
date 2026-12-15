@@ -48,16 +48,16 @@ sudo chmod 700 /home/deploy/.ssh
 sudo chmod 600 /home/deploy/.ssh/authorized_keys
 ```
 
-The upload command accepts a gzip tar archive containing only `compose.yaml` and `infra`. It also atomically refreshes `/home/deploy/bin/monster-tamer-deploy`, so subsequent deployments use the forced command from the uploaded commit. The deploy command accepts a 40-character commit SHA and the GHCR username. Registry credentials are read from standard input and are not command arguments.
+The upload command accepts a gzip tar archive containing only `compose.yaml`, `compose.frontend.yaml`, and `infra`. It also atomically refreshes `/home/deploy/bin/monster-tamer-deploy`, so subsequent deployments use the forced command from the uploaded commit. The deploy command accepts a 40-character commit SHA and the GHCR username. Registry credentials are read from standard input and are not command arguments.
 
-When upgrading a server whose forced command predates upload-managed updates, repeat the installation command above once with the current `infra/scripts/deploy-command.sh`. This one-time step replaces older commands that may still reference removed services such as `iam`; later CD uploads keep the command synchronized automatically.
+When upgrading a server whose forced command predates upload-managed updates or does not accept `compose.frontend.yaml`, repeat the installation command above once with the current `infra/scripts/deploy-command.sh` before the first split-stack deployment. This one-time step replaces older commands that may still reference removed services such as `iam` or reject the frontend Compose file; later CD uploads keep the command synchronized automatically.
 
 ## Application secrets and public URL
 
 Upload the initial Compose bundle as the deploy user:
 
 ```bash
-COPYFILE_DISABLE=1 tar --no-xattrs -czf deploy.tar.gz compose.yaml infra
+COPYFILE_DISABLE=1 tar --no-xattrs -czf deploy.tar.gz compose.yaml compose.frontend.yaml infra
 ssh monster-tamer-deploy upload < deploy.tar.gz
 rm deploy.tar.gz
 ```
@@ -129,14 +129,16 @@ GHCR authentication uses the workflow's `GITHUB_TOKEN`; no long-lived registry P
 
 ## Deployment and recovery
 
-A normal deployment requires no server command: merge or push the tested commit to `master`. CD uploads the exact Compose and `infra` files from that commit, pulls images tagged with its full SHA, and waits for container health checks. On every startup, including upgrades with an existing `postgres-data` volume, PostgreSQL runs the idempotent role/schema provisioning scripts before reporting healthy; dependent services wait for that health check.
+A normal deployment requires no server command: merge or push the tested commit to `master`. CD uploads the exact backend Compose, frontend Compose, and `infra` files from that commit, pulls images tagged with its full SHA, starts the backend before the frontend, and waits for container health checks. On every startup, including upgrades with an existing `postgres-data` volume, PostgreSQL runs the idempotent role/schema provisioning scripts before reporting healthy; dependent services wait for that health check.
 
 To roll back, set the image variables to the GHCR image names and `IMAGE_TAG` to a previously published commit SHA, then run:
 
 ```bash
 cd /srv/public-apps/monster-tamer
-docker compose pull keycloak player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff frontend
-docker compose up --detach --wait --remove-orphans
+docker compose -f compose.yaml pull keycloak player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff
+docker compose -f compose.frontend.yaml pull frontend
+docker compose -f compose.yaml up --detach --wait --remove-orphans
+docker compose -f compose.frontend.yaml up --detach --wait
 ```
 
 Do not use `docker compose down -v`: the `postgres-data` volume contains Keycloak accounts and gameplay state.

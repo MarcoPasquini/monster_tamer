@@ -148,7 +148,7 @@ mailpit_query="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(
 mailpit_message_id=""
 for _ in {1..15}; do
     if docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
-        exec -T frontend wget -q -O - "http://mailpit:8025/api/v1/search?query=$mailpit_query" > "$TEMP_DIR/mailpit-search.json" 2>/dev/null; then
+        exec -T player-profile curl -fsS "http://mailpit:8025/api/v1/search?query=$mailpit_query" > "$TEMP_DIR/mailpit-search.json" 2>/dev/null; then
         mailpit_message_id="$(python3 - "$TEMP_DIR/mailpit-search.json" "$EMAIL" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as source:
@@ -171,7 +171,7 @@ done
 [[ -n "$mailpit_message_id" ]] || { echo "Password-reset email for $EMAIL was not delivered to Mailpit" >&2; exit 1; }
 
 docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
-    exec -T frontend wget -q -O - "http://mailpit:8025/api/v1/message/$mailpit_message_id" > "$TEMP_DIR/mailpit-message.json"
+    exec -T player-profile curl -fsS "http://mailpit:8025/api/v1/message/$mailpit_message_id" > "$TEMP_DIR/mailpit-message.json"
 python3 - "$TEMP_DIR/mailpit-message.json" "$BASE_URL" "$EMAIL" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as source:
