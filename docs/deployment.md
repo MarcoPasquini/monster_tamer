@@ -147,6 +147,6 @@ Do not use `docker compose down -v`: the `postgres-data` volume contains Keycloa
 
 Keycloak reads its bootstrap admin, database, service-client and optional provider credentials from `.local/secrets`. `KEYCLOAK_ADMIN_USERNAME` defaults to `admin`; the admin console and master realm are not publicly routed.
 
-Local Compose sends email to the private Mailpit service, which captures messages for development and does not deliver them to real inboxes. Production requires an external transactional email provider with SMTP support. Set `KEYCLOAK_SMTP_HOST`, `KEYCLOAK_SMTP_PORT`, `KEYCLOAK_SMTP_FROM`, TLS options and, when required, `KEYCLOAK_SMTP_AUTH=true`, `KEYCLOAK_SMTP_USERNAME` and `.local/secrets/keycloak-smtp-password`. Until those settings are supplied, password recovery remains a local-only capability.
+Email delivery requires an external transactional email provider with SMTP support. Set `KEYCLOAK_SMTP_HOST`, `KEYCLOAK_SMTP_PORT`, `KEYCLOAK_SMTP_FROM`, TLS options and, when required, `KEYCLOAK_SMTP_AUTH=true`, `KEYCLOAK_SMTP_USERNAME` and `.local/secrets/keycloak-smtp-password`. Password recovery is unavailable until those settings are supplied.
 
 Google/Facebook sign-in is enabled only when `KEYCLOAK_GOOGLE_CLIENT_ID` or `KEYCLOAK_FACEBOOK_CLIENT_ID` and the matching `.local/secrets/google-client-secret` or `facebook-client-secret` are present. Register each provider's exact Keycloak broker callback in the provider console. Keep provider credentials out of Git, frontend configuration and logs.

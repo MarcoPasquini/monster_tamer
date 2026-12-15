@@ -33,15 +33,6 @@
 	"clientSessionMaxLifespan": 28800,
 	"revokeRefreshToken": true,
 	"refreshTokenMaxReuse": 0,
-	"smtpServer": {
-		"host": "mailpit",
-		"port": "1025",
-		"from": "noreply@monster-tamer.local",
-		"fromDisplayName": "Monster Tamers",
-		"starttls": "false",
-		"ssl": "false",
-		"auth": "false"
-	},
 	"requiredActions": [
 		{
 			"alias": "CONFIGURE_TOTP",
