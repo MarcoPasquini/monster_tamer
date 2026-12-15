@@ -6,11 +6,9 @@ import type {
 	Species,
 	SpeciesAsciiArt,
 } from "@/features/catalog/domain/model/species";
-
-type Fetcher = (
-	input: RequestInfo | URL,
-	init?: RequestInit,
-) => Promise<Response>;
+import { resolveCatalogAssetUrl } from "@/lib/http/catalog-assets";
+import type { Fetcher } from "@/lib/http/game-request";
+import { gameRequest } from "@/lib/http/game-request";
 
 interface ListCatalogSpeciesConfig {
 	accessToken: string;
@@ -25,24 +23,14 @@ export async function listCatalogSpecies({
 	proxyCatalogAssets = import.meta.env.DEV,
 	fetcher = fetch,
 }: ListCatalogSpeciesConfig): Promise<Species[]> {
-	const normalizedBaseUrl = baseUrl.replace(/\/$/, "");
-	const response = await fetcher(
-		`${normalizedBaseUrl}/api/v1/catalog/species`,
-		{
-			cache: "no-store",
-			headers: {
-				Accept: "application/json",
-				Authorization: `Bearer ${accessToken}`,
-			},
-		},
-	);
-
-	if (!response.ok) {
-		throw new Error(`Catalog request failed with status ${response.status}.`);
-	}
-
-	const body: unknown = await response.json();
-	return speciesCatalogResponseSchema.parse(body).species.map((species) => ({
+	const body = await gameRequest({
+		accessToken,
+		baseUrl,
+		fetcher,
+		path: "/api/v1/catalog/species",
+		schema: speciesCatalogResponseSchema,
+	});
+	return body.species.map((species) => ({
 		...species,
 		imageUrl: resolveCatalogAssetUrl(species.imageUrl, proxyCatalogAssets),
 		asciiArtUrl: resolveCatalogAssetUrl(
@@ -50,17 +38,6 @@ export async function listCatalogSpecies({
 			proxyCatalogAssets,
 		),
 	}));
-}
-
-function resolveCatalogAssetUrl(assetUrl: string, proxy: boolean): string {
-	if (!proxy) {
-		return assetUrl;
-	}
-	const url = new URL(assetUrl);
-	if (!url.pathname.startsWith("/api/v1/catalog/assets/")) {
-		return assetUrl;
-	}
-	return `${url.pathname}${url.search}`;
 }
 
 interface GetSpeciesAsciiArtConfig {

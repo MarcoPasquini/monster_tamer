@@ -1,58 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, RotateCcw } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/adapter/inbound/react/auth-provider";
+import { catalogSpeciesQueryOptions } from "@/features/catalog/adapter/inbound/react/catalog-queries";
 import { SpeciesCard } from "@/features/catalog/adapter/inbound/react/components/species-card";
 import { SpeciesDetails } from "@/features/catalog/adapter/inbound/react/components/species-details";
-import { listCatalogSpecies } from "@/features/catalog/adapter/outbound/http/catalog-http-gateway";
 import type { Species } from "@/features/catalog/domain/model/species";
 
-export const Route = createFileRoute("/catalog")({
-	beforeLoad: async ({ context }) => {
-		const session = await context.auth.getValidSession().catch(() => null);
-		if (session) {
-			return;
-		}
-
-		await context.auth.beginAuthorization(
-			"/catalog",
-			context.auth.hasLocalSession(),
-		);
-	},
+export const Route = createFileRoute("/_authenticated/catalog")({
 	component: CatalogPage,
 });
-
-const logoCells = [
-	{ id: "north-west", filled: true },
-	{ id: "north", filled: false },
-	{ id: "north-east", filled: true },
-	{ id: "west", filled: true },
-	{ id: "center", filled: true },
-	{ id: "east", filled: true },
-	{ id: "south-west", filled: false },
-	{ id: "south", filled: true },
-	{ id: "south-east", filled: false },
-];
 
 const skeletonCells = Array.from({ length: 12 }, (_, index) => index);
 
 function CatalogPage() {
-	const { session, useCases } = useAuth();
+	const { useCases } = useAuth();
 	const [selectedSpecies, setSelectedSpecies] = useState<Species | null>(null);
 	const [detailsOpen, setDetailsOpen] = useState(false);
-	const catalogQuery = useQuery({
-		queryKey: ["catalog", "species"],
-		queryFn: async () => {
-			const validSession = await useCases.getValidSession();
-			if (!validSession) {
-				throw new Error("Your field session is no longer available.");
-			}
-			return listCatalogSpecies({ accessToken: validSession.accessToken });
-		},
-		staleTime: 5 * 60 * 1000,
-	});
+	const catalogQuery = useQuery(catalogSpeciesQueryOptions(useCases));
 
 	const openSpecies = (species: Species) => {
 		setSelectedSpecies(species);
@@ -60,47 +27,7 @@ function CatalogPage() {
 	};
 
 	return (
-		<div className="min-h-svh bg-background text-foreground">
-			<header className="flex h-20 items-center justify-between border-b px-4 sm:px-8 lg:px-12">
-				<Link
-					to="/"
-					className="flex items-center gap-3"
-					aria-label="Monster Tamer home"
-				>
-					<span
-						className="grid size-7 grid-cols-3 gap-[2px]"
-						aria-hidden="true"
-					>
-						{logoCells.map((cell) => (
-							<span
-								key={cell.id}
-								className={
-									cell.filled ? "bg-foreground" : "border border-foreground/30"
-								}
-							/>
-						))}
-					</span>
-					<span className="text-xs leading-[1.15] font-semibold tracking-[-0.03em] uppercase">
-						Monster
-						<br />
-						Tamer
-					</span>
-				</Link>
-				<div className="flex items-center gap-4 sm:gap-7">
-					<span className="hidden items-center gap-2 text-[0.5625rem] tracking-[0.13em] text-muted-foreground uppercase md:flex">
-						<span
-							className={`size-1.5 ${session ? "bg-success signal-dot" : "bg-muted-foreground"}`}
-							aria-hidden="true"
-						/>
-						{session ? "Field link stable" : "Restoring field link"}
-					</span>
-					<Button variant="outline" size="sm" render={<Link to="/" />}>
-						<ArrowLeft aria-hidden="true" />
-						Base camp
-					</Button>
-				</div>
-			</header>
-
+		<div>
 			<main className="mx-auto w-full max-w-[1800px] px-4 pb-14 sm:px-8 lg:px-12">
 				<section className="grid border-x border-b lg:grid-cols-[1fr_18rem]">
 					<div className="px-5 py-10 sm:px-8 sm:py-12 lg:px-10 lg:py-14">
