@@ -76,6 +76,50 @@ describe("HTTP economy gateway", () => {
 		}
 	});
 
+	it("loads configured potion options", async () => {
+		const gateway = createEconomyHttpGateway({
+			fetcher: async () =>
+				Response.json([{ tier: "BASE", priceCoins: 100, healAmountHp: 25 }]),
+		});
+		await expect(gateway.getPotionOptions("access-token")).resolves.toEqual([
+			{ tier: "BASE", priceCoins: 100, healAmountHp: 25 },
+		]);
+	});
+
+	it("retries healing with the same key, monster and potion", async () => {
+		const requests: RequestInit[] = [];
+		const gateway = createEconomyHttpGateway({
+			fetcher: async (_input, init) => {
+				requests.push(init ?? {});
+				return Response.json({
+					operationId: "operation-1",
+					ownedMonsterId: "monster-1",
+					potionTier: "PRO",
+					coinsSpent: 200,
+					healedAmountHp: 50,
+					currentHp: 50,
+					maxHp: 100,
+					walletBalanceCoins: 300,
+				});
+			},
+		});
+		const purchase = {
+			idempotencyKey: "heal-1",
+			ownedMonsterId: "monster-1",
+			potionTier: "PRO" as const,
+		};
+		await gateway.healOwnedMonster({ accessToken: "access-token", purchase });
+		await gateway.healOwnedMonster({ accessToken: "access-token", purchase });
+
+		expect(requests).toHaveLength(2);
+		for (const request of requests) {
+			expect(request.headers).toMatchObject({ "Idempotency-Key": "heal-1" });
+			expect(request.body).toBe(
+				'{"ownedMonsterId":"monster-1","potionTier":"PRO"}',
+			);
+		}
+	});
+
 	it("rejects a negative balance", async () => {
 		const gateway = createEconomyHttpGateway({
 			fetcher: async () => Response.json({ balanceCoins: -1 }),

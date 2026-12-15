@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { potionTiers } from "@/features/economy/domain/model/healing";
 
 const gameDateSchema = z.iso.date();
 
@@ -15,6 +16,25 @@ export const dailyBonusStatusResponseSchema = z.object({
 	nextGameDate: gameDateSchema,
 	nextDayRewardCoins: z.number().int().nonnegative(),
 	claimedDatesThisMonth: z.array(gameDateSchema),
+});
+
+export const potionOptionsResponseSchema = z.array(
+	z.object({
+		tier: z.enum(potionTiers),
+		priceCoins: z.number().int().nonnegative(),
+		healAmountHp: z.number().int().positive(),
+	}),
+);
+
+export const healPurchaseResponseSchema = z.object({
+	operationId: z.string(),
+	ownedMonsterId: z.string(),
+	potionTier: z.enum(potionTiers),
+	coinsSpent: z.number().int().nonnegative(),
+	healedAmountHp: z.number().int().nonnegative(),
+	currentHp: z.number().int().nonnegative(),
+	maxHp: z.number().int().positive(),
+	walletBalanceCoins: z.number().int().nonnegative(),
 });
 
 export const claimDailyBonusResponseSchema = z.object({
