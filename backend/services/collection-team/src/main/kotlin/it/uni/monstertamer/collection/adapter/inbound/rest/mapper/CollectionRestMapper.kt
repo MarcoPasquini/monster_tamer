@@ -165,6 +165,9 @@ object CollectionRestMapper {
         ValidateTeamForEncounterCommand(
             playerId = parseUuid(request.playerId, "playerId"),
             expectedVersion = request.expectedVersion,
+            lastCompletedEncounterId = request.lastCompletedEncounterId
+                ?.takeIf { it.isNotBlank() }
+                ?.let { parseUuid(it, "lastCompletedEncounterId") },
         )
 
     private fun parsePurchaseKind(raw: String?): PurchaseKind {

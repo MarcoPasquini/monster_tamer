@@ -11,6 +11,8 @@ export const gameQueryKeys = {
 	potions: ["economy", "potions"] as const,
 	upgradeQuote: (ownedMonsterId: string) =>
 		["economy", "upgrades", "quote", ownedMonsterId] as const,
+	encounterSettlement: (encounterId: string) =>
+		["economy", "settlements", encounterId] as const,
 	activeEncounter: ["encounter", "active"] as const,
 	encounter: (encounterId: string) =>
 		["encounter", "detail", encounterId] as const,

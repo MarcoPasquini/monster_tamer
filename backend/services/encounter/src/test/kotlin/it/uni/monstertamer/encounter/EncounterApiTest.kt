@@ -381,6 +381,17 @@ class EncounterApiTest {
             .statusCode(422)
             .body("code", equalTo("TEAM_EMPTY"))
 
+        // Pending settlement from Collection & Team -> 409 ENCOUNTER_SETTLEMENT_PENDING
+        controlUpstream("RESET")
+        controlUpstream("PENDING_SETTLEMENT:$player")
+        given()
+            .header("Authorization", "Bearer $token")
+            .`when`().post("/api/v1/encounters/options")
+            .then()
+            .statusCode(409)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("ENCOUNTER_SETTLEMENT_PENDING"))
+
         // Transient single upstream failure recovers automatically via bounded retry
         controlUpstream("RESET")
         controlUpstream("CATALOG_TRANSIENT:1")

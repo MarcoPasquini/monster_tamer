@@ -50,14 +50,25 @@ interface EncounterReference {
 	teamMonsters: Array<Pick<BattleMonster, "ownedMonsterId">>;
 }
 
-export function settlementAppliedQueryKeys(encounter: EncounterReference) {
+export function settlementAppliedQueryKeys(
+	encounter: EncounterReference,
+	extraMonsterIds: string[] = [],
+) {
+	const monsterIds = Array.from(
+		new Set([
+			...encounter.teamMonsters.map((monster) => monster.ownedMonsterId),
+			...extraMonsterIds,
+		]),
+	);
 	return [
 		gameQueryKeys.activeEncounter,
 		gameQueryKeys.roster,
 		gameQueryKeys.currentTeam,
 		gameQueryKeys.wallet,
-		...encounter.teamMonsters.map((monster) =>
-			gameQueryKeys.ownedMonster(monster.ownedMonsterId),
+		gameQueryKeys.encounterHistory,
+		gameQueryKeys.settledEncounter(encounter.encounterId),
+		...monsterIds.map((ownedMonsterId) =>
+			gameQueryKeys.ownedMonster(ownedMonsterId),
 		),
 	] as const;
 }
@@ -74,6 +85,7 @@ export function encounterCompletionAffectedQueryKeys(
 		gameQueryKeys.wallet,
 		gameQueryKeys.encounterHistory,
 		gameQueryKeys.settledEncounter(encounter.encounterId),
+		gameQueryKeys.encounterSettlement(encounter.encounterId),
 		...encounter.teamMonsters.map((monster) =>
 			gameQueryKeys.ownedMonster(monster.ownedMonsterId),
 		),

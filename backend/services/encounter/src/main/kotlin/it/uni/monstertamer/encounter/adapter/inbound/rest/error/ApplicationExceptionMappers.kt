@@ -9,6 +9,7 @@ import it.uni.monstertamer.encounter.application.exception.ActiveEncounterExists
 import it.uni.monstertamer.encounter.application.exception.CatalogUnavailableException
 import it.uni.monstertamer.encounter.application.exception.CommandIdReusedException
 import it.uni.monstertamer.encounter.application.exception.EncounterNotFoundException
+import it.uni.monstertamer.encounter.application.exception.EncounterSettlementPendingException
 import it.uni.monstertamer.encounter.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.encounter.application.exception.MissingIdempotencyKeyException
 import it.uni.monstertamer.encounter.application.exception.OptionSetNotFoundException
@@ -210,6 +211,20 @@ class ActiveEncounterExistsExceptionMapper : ExceptionMapper<ActiveEncounterExis
         Response.Status.CONFLICT,
         "ACTIVE_ENCOUNTER_EXISTS",
         "An active encounter is already in progress",
+        exception.message.orEmpty(),
+        uriInfo.path,
+    )
+}
+
+@Provider
+class EncounterSettlementPendingExceptionMapper : ExceptionMapper<EncounterSettlementPendingException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: EncounterSettlementPendingException): Response = ProblemResponses.response(
+        Response.Status.CONFLICT,
+        "ENCOUNTER_SETTLEMENT_PENDING",
+        "Previous encounter settlement is still in progress",
         exception.message.orEmpty(),
         uriInfo.path,
     )

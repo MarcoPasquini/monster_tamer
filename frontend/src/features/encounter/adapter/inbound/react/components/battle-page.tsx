@@ -14,6 +14,7 @@ import {
 	encounterCompletionAffectedQueryKeys,
 	encounterQueryOptions,
 } from "@/features/encounter/adapter/inbound/react/encounter-queries";
+import { usePendingSettlementStore } from "@/features/encounter/adapter/inbound/react/pending-settlement-store";
 import { encounterGateway } from "@/features/encounter/config/encounter";
 import {
 	formatTurnEvent,
@@ -64,6 +65,12 @@ export function BattlePage({ encounterId }: BattlePageProps) {
 				queryKey: gameQueryKeys.encounterActions(encounter.encounterId),
 			});
 			if (isEncounterTerminal(encounter)) {
+				usePendingSettlementStore.getState().track({
+					encounterId: encounter.encounterId,
+					teamMonsterIds: encounter.teamMonsters.map(
+						(monster) => monster.ownedMonsterId,
+					),
+				});
 				await Promise.all(
 					encounterCompletionAffectedQueryKeys(encounter).map((queryKey) =>
 						queryClient.invalidateQueries({ queryKey }),

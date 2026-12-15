@@ -90,7 +90,7 @@ class EncounterResource(
             ),
             APIResponse(
                 responseCode = "409",
-                description = "Active encounter already exists, preview species unavailable, or Idempotency-Key reused",
+                description = "Active encounter already exists, preview species unavailable, previous encounter settlement still pending (ENCOUNTER_SETTLEMENT_PENDING), or Idempotency-Key reused",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(
@@ -162,7 +162,7 @@ class EncounterResource(
             ),
             APIResponse(
                 responseCode = "409",
-                description = "Active encounter exists, team changed since preview, option set already used, preview species unavailable, or Idempotency-Key reused",
+                description = "Active encounter exists, team changed since preview, option set already used, preview species unavailable, previous encounter settlement still pending (ENCOUNTER_SETTLEMENT_PENDING), or Idempotency-Key reused",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(

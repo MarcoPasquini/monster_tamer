@@ -207,4 +207,96 @@ describe("HTTP economy gateway", () => {
 		});
 		await expect(gateway.getWallet("access-token")).rejects.toThrow();
 	});
+
+	it("loads encounter settlement status across PENDING, COMPLETED, and FAILED", async () => {
+		const pendingGateway = createEconomyHttpGateway({
+			fetcher: async (input) => {
+				expect(String(input)).toBe("/api/v1/economy/settlements/enc-1");
+				return Response.json({
+					encounterId: "enc-1",
+					settlementId: "set-1",
+					status: "PENDING",
+					outcome: "VICTORY",
+					completedAt: "2026-12-15T20:00:00Z",
+					settledAt: null,
+					rewards: null,
+					consequences: null,
+				});
+			},
+		});
+		await expect(
+			pendingGateway.getEncounterSettlementStatus("access-token", "enc-1"),
+		).resolves.toMatchObject({ status: "PENDING", settledAt: null });
+
+		const completedGateway = createEconomyHttpGateway({
+			fetcher: async () =>
+				Response.json({
+					encounterId: "enc-1",
+					settlementId: "set-1",
+					status: "COMPLETED",
+					outcome: "VICTORY",
+					completedAt: "2026-12-15T20:00:00Z",
+					settledAt: "2026-12-15T20:00:01Z",
+					rewards: {
+						baseCoins: 100,
+						duplicateBonusCoins: 0,
+						totalCoins: 100,
+						walletTransactionId: "tx-1",
+					},
+					consequences: {
+						acquisitionOutcome: "ACQUIRED",
+						acquiredMonster: { ownedMonsterId: "mon-2" },
+						upgradedMonster: null,
+						duplicateSpeciesId: null,
+						lostMonsterIds: [],
+						knockedDownMonsters: [],
+					},
+				}),
+		});
+		await expect(
+			completedGateway.getEncounterSettlementStatus("access-token", "enc-1"),
+		).resolves.toMatchObject({
+			status: "COMPLETED",
+			consequences: {
+				acquisitionOutcome: "ACQUIRED",
+				acquiredMonster: { ownedMonsterId: "mon-2" },
+			},
+		});
+
+		const failedGateway = createEconomyHttpGateway({
+			fetcher: async () =>
+				Response.json({
+					encounterId: "enc-1",
+					settlementId: "set-1",
+					status: "FAILED",
+					outcome: "DEFEAT",
+					completedAt: "2026-12-15T20:00:00Z",
+					settledAt: null,
+					rewards: null,
+					consequences: null,
+				}),
+		});
+		await expect(
+			failedGateway.getEncounterSettlementStatus("access-token", "enc-1"),
+		).resolves.toMatchObject({ status: "FAILED" });
+	});
+
+	it("rejects malformed encounter settlement status", async () => {
+		const gateway = createEconomyHttpGateway({
+			fetcher: async () =>
+				Response.json({
+					encounterId: "enc-1",
+					settlementId: "set-1",
+					status: "UNKNOWN",
+					outcome: "VICTORY",
+					completedAt: "2026-12-15T20:00:00Z",
+					settledAt: null,
+					rewards: null,
+					consequences: null,
+				}),
+		});
+		await expect(
+			gateway.getEncounterSettlementStatus("access-token", "enc-1"),
+		).rejects.toThrow();
+	});
 });

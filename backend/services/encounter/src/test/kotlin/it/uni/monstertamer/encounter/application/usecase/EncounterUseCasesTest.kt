@@ -5,6 +5,7 @@ import it.uni.monstertamer.encounter.application.command.GenerateEncounterOption
 import it.uni.monstertamer.encounter.application.command.StartEncounterCommand
 import it.uni.monstertamer.encounter.application.exception.ActiveEncounterExistsException
 import it.uni.monstertamer.encounter.application.exception.CommandIdReusedException
+import it.uni.monstertamer.encounter.application.exception.EncounterSettlementPendingException
 import it.uni.monstertamer.encounter.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.encounter.application.exception.MissingIdempotencyKeyException
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException
@@ -111,6 +112,13 @@ class EncounterUseCasesTest {
         override fun findActiveByPlayerId(playerId: UUID): Encounter? =
             encounterMap.values.firstOrNull { it.playerId == playerId && it.status == EncounterStatus.ACTIVE }
 
+        override fun findLatestCompletedIdByPlayerId(playerId: UUID): UUID? =
+            encounterMap.values
+                .filter { it.playerId == playerId && it.status != EncounterStatus.ACTIVE }
+                .sortedWith(compareByDescending<Encounter> { it.completedAt }.thenByDescending { it.id })
+                .firstOrNull()
+                ?.id
+
         override fun findById(encounterId: UUID): Encounter? = encounterMap[encounterId]
         override fun findByIdForUpdate(encounterId: UUID): Encounter? = encounterMap[encounterId]
         override fun save(encounter: Encounter): Encounter {
@@ -192,13 +200,18 @@ class EncounterUseCasesTest {
         override fun loadTypeEffectiveness(): TypeEffectivenessLookup = TestCombatFixtures.fullTypeEffectiveness()
     }
 
+    private var capturedLastCompletedEncounterId: UUID? = null
+
     private val teamGateway = object : TeamGateway {
-        override fun fetchAndValidateActiveTeam(playerId: UUID): ValidatedTeamSnapshot = ValidatedTeamSnapshot(
-            teamId = UUID.randomUUID(),
-            playerId = playerId,
-            version = currentTeamVersion,
-            members = currentTeamMembers,
-        )
+        override fun fetchAndValidateActiveTeam(playerId: UUID, lastCompletedEncounterId: UUID?): ValidatedTeamSnapshot {
+            capturedLastCompletedEncounterId = lastCompletedEncounterId
+            return ValidatedTeamSnapshot(
+                teamId = UUID.randomUUID(),
+                playerId = playerId,
+                version = currentTeamVersion,
+                members = currentTeamMembers,
+            )
+        }
     }
 
     private fun buildTeamMember(slot: Int, level: Int, hp: Int): TeamMemberSnapshot = TeamMemberSnapshot(
@@ -567,5 +580,79 @@ class EncounterUseCasesTest {
         assertEquals(emptyList<UUID>(), completed.knockedOutOrder)
         assertEquals(0, completed.teamMonsters.first { it.ownedMonsterId == m2.ownedMonsterId }.remainingHp)
         assertEquals(90, completed.teamMonsters.first { it.ownedMonsterId == m1.ownedMonsterId }.remainingHp)
+    }
+
+    @Test
+    fun `generateOptions and startEncounter forward latest completed encounterId and propagate settlement pending`() {
+        val random = FakeRandomSource(mutableListOf(0, 0, 0, 0))
+        val gatingTeamGateway = object : TeamGateway {
+            var blockPending = false
+            var lastSeenEncounterId: UUID? = null
+
+            override fun fetchAndValidateActiveTeam(playerId: UUID, lastCompletedEncounterId: UUID?): ValidatedTeamSnapshot {
+                lastSeenEncounterId = lastCompletedEncounterId
+                if (blockPending && lastCompletedEncounterId != null) {
+                    throw EncounterSettlementPendingException(lastCompletedEncounterId)
+                }
+                return ValidatedTeamSnapshot(
+                    teamId = UUID.randomUUID(),
+                    playerId = playerId,
+                    version = currentTeamVersion,
+                    members = currentTeamMembers,
+                )
+            }
+        }
+        val generateOptions = GenerateEncounterOptionsUseCase(
+            optionRepo,
+            encounterRepo,
+            gatingTeamGateway,
+            catalogGateway,
+            GenerateOptionsTransactionCoordinator(optionRepo, encounterRepo, settings, random, clock),
+        )
+        val startEncounter = StartEncounterUseCase(
+            optionRepo,
+            encounterRepo,
+            gatingTeamGateway,
+            catalogGateway,
+            StartEncounterTransactionCoordinator(optionRepo, encounterRepo, clock),
+        )
+        val executeAction = ExecuteEncounterActionUseCase(
+            encounterRepo,
+            actionRepo,
+            outboxRepo,
+            settings,
+            random,
+            clock,
+            correlation,
+        )
+
+        val preview1 = generateOptions.execute(GenerateEncounterOptionsCommand(playerA, null))
+        val started1 = startEncounter.execute(StartEncounterCommand(playerA, "start-1", preview1.optionGenerationId, null))
+        executeAction.execute(
+            ExecuteEncounterActionCommand(
+                playerId = playerA,
+                encounterId = started1.encounterId,
+                idempotencyKey = "flight-1",
+                commandId = UUID.randomUUID(),
+                expectedVersion = 1L,
+                action = PlayerAction.Flight,
+            ),
+        )
+
+        gatingTeamGateway.blockPending = true
+        val thrown = assertThrows(EncounterSettlementPendingException::class.java) {
+            generateOptions.execute(GenerateEncounterOptionsCommand(playerA, null))
+        }
+        assertEquals(started1.encounterId, thrown.encounterId)
+        assertEquals(started1.encounterId, gatingTeamGateway.lastSeenEncounterId)
+
+        gatingTeamGateway.blockPending = false
+        val preview2 = generateOptions.execute(GenerateEncounterOptionsCommand(playerA, null))
+        assertEquals(started1.encounterId, gatingTeamGateway.lastSeenEncounterId)
+
+        gatingTeamGateway.blockPending = true
+        assertThrows(EncounterSettlementPendingException::class.java) {
+            startEncounter.execute(StartEncounterCommand(playerA, "start-2", preview2.optionGenerationId, null))
+        }
     }
 }

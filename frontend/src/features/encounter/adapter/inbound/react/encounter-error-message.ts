@@ -21,6 +21,12 @@ export function shouldRefreshPreview(error: unknown): boolean {
 	);
 }
 
+export function isSettlementInProgressConflict(error: unknown): boolean {
+	return (
+		error instanceof ApiError && error.code === "ENCOUNTER_SETTLEMENT_PENDING"
+	);
+}
+
 export function getEncounterErrorMessage(error: unknown): string {
 	if (!(error instanceof ApiError)) {
 		return "The encounter request could not be completed. Review the saved state and retry.";
@@ -36,6 +42,8 @@ export function getEncounterErrorMessage(error: unknown): string {
 			return "Your team levels changed. Refresh the locked opponent before starting.";
 		case "ACTIVE_ENCOUNTER_EXISTS":
 			return "You already have a battle in progress. Recover that battle first.";
+		case "ENCOUNTER_SETTLEMENT_PENDING":
+			return "Your previous encounter is still finalizing HP and rewards. Waiting for your updated team…";
 		case "ENCOUNTER_VERSION_CONFLICT":
 			return "The battle changed elsewhere. Review the refreshed state before choosing again.";
 		case "ENCOUNTER_NOT_ACTIVE":
