@@ -1,6 +1,6 @@
 package it.uni.monstertamer.encounter.adapter.outbound.client
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.encounter.StubUpstreamServicesResource
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException

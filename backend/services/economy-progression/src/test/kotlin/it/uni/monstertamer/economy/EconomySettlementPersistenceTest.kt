@@ -1,6 +1,6 @@
 package it.uni.monstertamer.economy
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import it.uni.monstertamer.economy.application.exception.SettlementConflictException

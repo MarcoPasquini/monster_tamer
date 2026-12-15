@@ -1,7 +1,7 @@
 package it.uni.monstertamer.bff.adapter.outbound.rest
 
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.ObjectMapper
 import io.smallrye.mutiny.Uni
 import it.uni.monstertamer.bff.adapter.outbound.rest.dto.DownstreamActiveEncounterDto
 import it.uni.monstertamer.bff.adapter.outbound.rest.dto.DownstreamDailyBonusStatusDto

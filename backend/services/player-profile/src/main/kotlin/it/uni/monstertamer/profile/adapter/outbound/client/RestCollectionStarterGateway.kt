@@ -1,7 +1,7 @@
 package it.uni.monstertamer.profile.adapter.outbound.client
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.profile.application.exception.UpstreamPermanentRejectionException
 import it.uni.monstertamer.profile.application.exception.UpstreamServiceUnavailableException
@@ -137,7 +137,7 @@ class RestCollectionStarterGateway(
                 message = "Collection & Team returned empty starter monsters list",
             )
         }
-        val starters = monstersNode.map { monster ->
+        val starters = monstersNode.iterator().asSequence().map { monster ->
             GrantedStarterSnapshot(
                 ownedMonsterId = UUID.fromString(requiredText(monster, "id")),
                 speciesId = UUID.fromString(requiredText(monster, "speciesId")),
@@ -148,7 +148,7 @@ class RestCollectionStarterGateway(
                 currentHp = requiredInt(monster, "currentHp"),
                 maxHp = requiredInt(monster, "maxHp"),
             )
-        }
+        }.toList()
         StarterGrantReceipt(operationId = starterOpId, starters = starters)
     } catch (exception: UpstreamServiceUnavailableException) {
         throw exception

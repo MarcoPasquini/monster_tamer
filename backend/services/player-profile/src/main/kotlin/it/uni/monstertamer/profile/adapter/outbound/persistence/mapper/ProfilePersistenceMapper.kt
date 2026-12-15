@@ -1,8 +1,8 @@
 package it.uni.monstertamer.profile.adapter.outbound.persistence.mapper
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.ObjectMapper
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.AvatarJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.FriendshipJpaEntity
 import it.uni.monstertamer.profile.adapter.outbound.persistence.entity.GameInitializationJpaEntity

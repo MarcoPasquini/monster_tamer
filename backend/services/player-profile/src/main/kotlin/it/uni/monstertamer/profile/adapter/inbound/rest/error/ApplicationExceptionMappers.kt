@@ -1,8 +1,8 @@
 package it.uni.monstertamer.profile.adapter.inbound.rest.error
 
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.exc.MismatchedInputException
-import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.exc.MismatchedInputException
+import tools.jackson.databind.exc.UnrecognizedPropertyException
 import it.uni.monstertamer.profile.application.exception.FriendshipNotFoundException
 import it.uni.monstertamer.profile.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.profile.application.exception.OwnershipViolationException
@@ -129,11 +129,11 @@ class MismatchedInputExceptionMapper : ExceptionMapper<MismatchedInputException>
 
 @Provider
 @Priority(Priorities.USER - 100)
-class JsonProcessingExceptionMapper : ExceptionMapper<JsonProcessingException> {
+class JacksonExceptionMapper : ExceptionMapper<JacksonException> {
     @Context
     lateinit var uriInfo: UriInfo
 
-    override fun toResponse(exception: JsonProcessingException): Response = ProblemResponses.response(
+    override fun toResponse(exception: JacksonException): Response = ProblemResponses.response(
         Response.Status.BAD_REQUEST,
         "MALFORMED_REQUEST",
         "Malformed request",

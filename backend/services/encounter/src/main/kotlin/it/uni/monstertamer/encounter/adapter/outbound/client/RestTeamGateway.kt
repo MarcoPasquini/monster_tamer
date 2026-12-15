@@ -1,7 +1,7 @@
 package it.uni.monstertamer.encounter.adapter.outbound.client
 
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
 import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException
 import it.uni.monstertamer.encounter.application.exception.TeamServiceUnavailableException
@@ -147,14 +147,14 @@ class RestTeamGateway(
 
     private fun parseTeamBody(rawBody: String): CurrentTeamClientDto = try {
         objectMapper.readValue(rawBody, CurrentTeamClientDto::class.java)
-    } catch (exception: JsonProcessingException) {
+    } catch (exception: JacksonException) {
         throw TeamServiceUnavailableException("Collection & Team returned malformed team JSON", exception)
     }
 
     private fun toDomainRuleException(rawBody: String): DomainRuleException {
         val problem = try {
             objectMapper.readValue(rawBody, TeamProblemClientDto::class.java)
-        } catch (_: JsonProcessingException) {
+        } catch (_: JacksonException) {
             TeamProblemClientDto()
         }
         val code = problem.code?.takeIf(String::isNotBlank) ?: ERR_TEAM_EMPTY

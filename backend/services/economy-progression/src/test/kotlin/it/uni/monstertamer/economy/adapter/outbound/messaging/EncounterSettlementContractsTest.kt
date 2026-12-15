@@ -1,7 +1,7 @@
 package it.uni.monstertamer.economy.adapter.outbound.messaging
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.SerializationFeature
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import it.uni.monstertamer.economy.SettlementTestFixtures
 import it.uni.monstertamer.economy.application.exception.InvalidSettlementEventException
@@ -70,7 +70,7 @@ class EncounterSettlementContractsTest {
     @Test
     fun `decodeEnvelope accepts legacy v1 event omitting knockedOutOrder`() {
         val command = SettlementTestFixtures.command(outcome = EncounterOutcome.VICTORY)
-        val payloadTree = objectMapper.readTree(mapper.encodeCommand(command)) as com.fasterxml.jackson.databind.node.ObjectNode
+        val payloadTree = objectMapper.readTree(mapper.encodeCommand(command)) as tools.jackson.databind.node.ObjectNode
         payloadTree.remove("knockedOutOrder")
         val envelopeJson = wrapInEnvelope(command, payloadTree)
 
@@ -206,7 +206,7 @@ class EncounterSettlementContractsTest {
 
     private fun wrapInEnvelope(
         command: EncounterCompletedCommand,
-        payloadNode: com.fasterxml.jackson.databind.JsonNode = objectMapper.readTree(mapper.encodeCommand(command)),
+        payloadNode: tools.jackson.databind.JsonNode = objectMapper.readTree(mapper.encodeCommand(command)),
     ): String {
         val envelope = objectMapper.createObjectNode().apply {
             put("eventId", command.eventId.toString())
@@ -216,7 +216,7 @@ class EncounterSettlementContractsTest {
             put("aggregateId", command.encounterId.toString())
             put("correlationId", command.correlationId)
             put("causationId", command.causationId)
-            set<com.fasterxml.jackson.databind.JsonNode>("payload", payloadNode)
+            set<tools.jackson.databind.JsonNode>("payload", payloadNode)
         }
         return objectMapper.writeValueAsString(envelope)
     }
