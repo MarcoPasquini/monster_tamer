@@ -108,7 +108,7 @@ class TeamResource(
             ),
             APIResponse(
                 responseCode = "422",
-                description = "Team composition violates domain rules (TEAM_EMPTY, TEAM_TOO_LARGE, TEAM_DUPLICATE_MONSTER, TEAM_MONSTER_MISSING, TEAM_MONSTER_INELIGIBLE)",
+                description = "Team composition violates domain rules (TEAM_EMPTY, TEAM_TOO_LARGE, TEAM_DUPLICATE_MONSTER, TEAM_MONSTER_NOT_FOUND, TEAM_MONSTER_INELIGIBLE)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(

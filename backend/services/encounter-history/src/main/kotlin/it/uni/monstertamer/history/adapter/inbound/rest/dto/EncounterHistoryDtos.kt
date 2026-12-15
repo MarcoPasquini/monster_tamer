@@ -69,9 +69,9 @@ data class TeamMemberDetailResponse(
 )
 
 data class RewardSummaryResponse(
-    val totalCoins: Int,
-    val baseCoins: Int,
-    val duplicateBonusCoins: Int,
+    val totalCoins: Long,
+    val baseCoins: Long,
+    val duplicateBonusCoins: Long,
     val walletTransactionId: String?,
 )
 

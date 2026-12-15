@@ -109,6 +109,7 @@ data class AvatarOptionResponse(
     val code: String,
     val name: String,
     val imageKey: String,
+    val imageUrl: String,
 )
 
 data class AvatarsListResponse(
@@ -117,6 +118,7 @@ data class AvatarsListResponse(
 
 data class PlayerProfileResponse(
     val playerId: String,
+    val username: String?,
     val displayName: String?,
     val avatar: AvatarOptionResponse?,
     val timezone: String,

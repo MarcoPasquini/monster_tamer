@@ -64,6 +64,7 @@ data class TypeEffectivenessPairJsonDto(
 data class BattleStateJsonDto(
     val opponentCurrentHp: Int = 0,
     val teamStates: List<BattleMonsterStateJsonDto> = emptyList(),
+    val knockedOutMonsterIds: List<String> = emptyList(),
     val typeEffectiveness: List<TypeEffectivenessPairJsonDto> = emptyList(),
 )
 

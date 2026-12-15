@@ -77,6 +77,7 @@ data class EncounterCompletedPayloadV1(
     val totalTurns: Int,
     val threshold: Int,
     val teamMonsters: List<CompletedMonsterOutcomeV1>,
+    val knockedOutOrder: List<String> = emptyList(),
     val flightPenaltyMonsterId: String?,
     val defeatedOpponent: CompletedDefeatedOpponentV1?,
     val teamSnapshot: List<CompletedTeamMemberSnapshotV1>,
@@ -107,6 +108,7 @@ class EncounterCompletedV1Serializer(
                     remainingHp = it.remainingHp,
                 )
             },
+            knockedOutOrder = completed.knockedOutOrder.map { it.toString() },
             flightPenaltyMonsterId = completed.flightPenaltyMonsterId?.toString(),
             defeatedOpponent = completed.defeatedOpponent?.let {
                 CompletedDefeatedOpponentV1(

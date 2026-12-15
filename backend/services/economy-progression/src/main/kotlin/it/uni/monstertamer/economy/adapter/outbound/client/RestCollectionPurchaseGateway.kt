@@ -42,6 +42,7 @@ class RestCollectionPurchaseGateway(
                 eligible = it.eligible,
                 currentHp = it.currentHp,
                 maxHp = it.maxHp,
+                rejectionCode = it.code,
             )
         }
     }

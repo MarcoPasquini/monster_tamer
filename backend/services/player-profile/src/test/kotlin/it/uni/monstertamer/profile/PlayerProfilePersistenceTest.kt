@@ -71,6 +71,7 @@ class PlayerProfilePersistenceTest {
         val avatars = avatarRepository.findAllActive()
         assertEquals(6, avatars.size)
         assertEquals("tamer-ember", avatars.first().code)
+        assertTrue(avatars.all { it.imageKey.startsWith("avatars/") && it.imageKey.endsWith(".png") })
 
         val factionsTableExists = entityManager.createNativeQuery(
             """
@@ -162,6 +163,20 @@ class PlayerProfilePersistenceTest {
         }
 
         assertNull(playerProfileRepository.findByPlayerId(playerId))
+
+        // Unicode accented display names satisfy PostgreSQL display_name/normalized_display_name constraints
+        for (accentedName in listOf("Nicolò", "Élodie", "José")) {
+            val accentedPlayerId = UUID.randomUUID()
+            val saved = updateMyProfileUseCase.execute(
+                UpdateMyProfileCommand(
+                    playerId = accentedPlayerId,
+                    username = "user_${accentedPlayerId.toString().take(6)}",
+                    displayName = PatchValue.Present(accentedName),
+                ),
+            )
+            assertEquals(accentedName, saved.displayName)
+            assertEquals(accentedName, playerProfileRepository.findByPlayerId(accentedPlayerId)?.displayName?.value)
+        }
     }
 
     @Test

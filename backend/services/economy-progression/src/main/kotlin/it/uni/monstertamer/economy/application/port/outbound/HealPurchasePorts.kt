@@ -15,6 +15,7 @@ data class CollectionHealPrevalidation(
     val eligible: Boolean,
     val currentHp: Int,
     val maxHp: Int,
+    val rejectionCode: String? = null,
 )
 
 data class CollectionHealResult(

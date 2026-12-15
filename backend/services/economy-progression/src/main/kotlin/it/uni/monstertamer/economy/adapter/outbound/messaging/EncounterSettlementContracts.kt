@@ -89,6 +89,7 @@ data class EncounterCompletedPayloadV1(
     val totalTurns: Int,
     val threshold: Int,
     val teamMonsters: List<CompletedMonsterOutcomeV1>,
+    val knockedOutOrder: List<String> = emptyList(),
     val flightPenaltyMonsterId: String? = null,
     val defeatedOpponent: CompletedDefeatedOpponentV1? = null,
     val teamSnapshot: List<CompletedTeamMemberSnapshotV1>,
@@ -165,6 +166,12 @@ class EncounterSettlementContractMapper(
                     put("duplicateBonusCoins", duplicateReward)
                     put("totalCoins", Math.addExact(baseReward, duplicateReward))
                     put("ruleVersion", settlement.rewardRule.version)
+                    val transactionId = settlement.walletTransactionId
+                    if (transactionId != null) {
+                        put("walletTransactionId", transactionId.toString())
+                    } else {
+                        putNull("walletTransactionId")
+                    }
                 })
                 set<ObjectNode>("teamSnapshot", objectMapper.valueToTree(toPayload(command).teamSnapshot))
                 set<ObjectNode>("opponentSnapshot", objectMapper.valueToTree(toPayload(command).opponentSnapshot))
@@ -206,6 +213,23 @@ class EncounterSettlementContractMapper(
         if (command.outcome != EncounterOutcome.FLIGHT) {
             require(command.flightPenaltyMonsterId == null) { "flightPenaltyMonsterId is only valid for flight" }
         }
+        validateKnockedOutOrder(command)
+    }
+
+    private fun validateKnockedOutOrder(command: EncounterCompletedCommand) {
+        require(command.knockedOutOrder.distinct().size == command.knockedOutOrder.size) {
+            "knockedOutOrder cannot contain duplicates"
+        }
+        val outcomesById = command.teamMonsters.associateBy { it.ownedMonsterId }
+        for (monsterId in command.knockedOutOrder) {
+            val outcome = requireNotNull(outcomesById[monsterId]) {
+                "knockedOutOrder entry must belong to teamMonsters"
+            }
+            require(outcome.remainingHp == 0) { "knockedOutOrder entry must have remainingHp == 0" }
+            require(monsterId != command.flightPenaltyMonsterId) {
+                "knockedOutOrder cannot contain flightPenaltyMonsterId"
+            }
+        }
     }
 
     private fun toCommand(
@@ -222,6 +246,7 @@ class EncounterSettlementContractMapper(
         totalTurns = payload.totalTurns,
         threshold = payload.threshold,
         teamMonsters = payload.teamMonsters.map { BattleMonsterOutcome(UUID.fromString(it.ownedMonsterId), it.remainingHp) },
+        knockedOutOrder = payload.knockedOutOrder.map(UUID::fromString),
         flightPenaltyMonsterId = payload.flightPenaltyMonsterId?.let(UUID::fromString),
         defeatedOpponent = payload.defeatedOpponent?.let { DefeatedOpponent(UUID.fromString(it.speciesId), it.level) },
         teamSnapshot = payload.teamSnapshot.map(::toTeamMember),
@@ -238,6 +263,7 @@ class EncounterSettlementContractMapper(
         totalTurns = command.totalTurns,
         threshold = command.threshold,
         teamMonsters = command.teamMonsters.map { CompletedMonsterOutcomeV1(it.ownedMonsterId.toString(), it.remainingHp) },
+        knockedOutOrder = command.knockedOutOrder.map { it.toString() },
         flightPenaltyMonsterId = command.flightPenaltyMonsterId?.toString(),
         defeatedOpponent = command.defeatedOpponent?.let { CompletedDefeatedOpponentV1(it.speciesId.toString(), it.level) },
         teamSnapshot = command.teamSnapshot.map(::toTeamMemberV1),

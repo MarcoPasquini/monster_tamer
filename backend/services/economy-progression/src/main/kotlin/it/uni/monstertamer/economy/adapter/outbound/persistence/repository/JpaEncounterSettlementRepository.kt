@@ -103,6 +103,7 @@ class JpaEncounterSettlementRepository(
                 baseCoins = baseCoins,
                 duplicateBonusCoins = duplicateBonusCoins,
                 totalCoins = Math.addExact(baseCoins, duplicateBonusCoins),
+                walletTransactionId = entity.walletTransactionId,
             )
         } else {
             null
@@ -353,6 +354,7 @@ class JpaEncounterSettlementRepository(
             status = entity.status,
             baseRewardCoins = entity.baseRewardCoins,
             duplicateBonusCoins = entity.duplicateBonusCoins,
+            walletTransactionId = entity.walletTransactionId,
             consequenceResult = consequence,
             recoveryAttempts = entity.recoveryAttempts,
         )
@@ -442,6 +444,7 @@ class JpaEncounterSettlementRepository(
             elementType = node.get("elementType").asText(),
             imageUrl = node.get("imageUrl").asText(),
             level = node.get("level").asInt(),
+            previousLevel = node.get("previousLevel")?.takeIf { it.isIntegralNumber }?.asInt(),
             currentHp = node.get("currentHp").asInt(),
             maxHp = node.get("maxHp").asInt(),
             attack = node.get("attack").asInt(),

@@ -5,10 +5,13 @@ import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import it.uni.monstertamer.economy.application.port.outbound.AcquisitionOutcome
 import it.uni.monstertamer.economy.application.port.outbound.CollectionConsequenceResult
+import it.uni.monstertamer.economy.application.port.outbound.EconomyRepository
 import it.uni.monstertamer.economy.application.port.outbound.EncounterSettlementRepository
 import it.uni.monstertamer.economy.application.usecase.IntakeEncounterSettlementUseCase
+import it.uni.monstertamer.economy.domain.model.DailyBonusClaim
 import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import jakarta.inject.Inject
+import jakarta.transaction.Transactional
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.CoreMatchers.nullValue
 import org.hamcrest.Matchers.emptyOrNullString
@@ -16,11 +19,15 @@ import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 @QuarkusTest
 @TestProfile(EconomyTestProfile::class)
 class EconomyApiTest {
+    @Inject
+    lateinit var economyRepository: EconomyRepository
+
     @Inject
     lateinit var intakeSettlement: IntakeEncounterSettlementUseCase
 
@@ -59,10 +66,11 @@ class EconomyApiTest {
     }
 
     @Test
-    fun `daily bonus credits once per game date and returns the original result for an idempotent retry`() {
+    fun `daily bonus credits once per game date and returns alreadyClaimed accurately across replays and duplicate keys`() {
         val playerId = UUID.randomUUID()
         val token = token(subject = playerId)
         val idempotencyKey = UUID.randomUUID().toString()
+        val secondKey = UUID.randomUUID().toString()
 
         given()
             .header("Authorization", "Bearer $token")
@@ -73,6 +81,7 @@ class EconomyApiTest {
             .body("coinsGranted", equalTo(100))
             .body("walletBalanceCoins", equalTo(100))
             .body("nextDayRewardCoins", equalTo(125))
+            .body("alreadyClaimed", equalTo(false))
 
         given()
             .header("Authorization", "Bearer $token")
@@ -82,15 +91,27 @@ class EconomyApiTest {
             .statusCode(200)
             .body("coinsGranted", equalTo(100))
             .body("walletBalanceCoins", equalTo(100))
+            .body("alreadyClaimed", equalTo(false))
 
         given()
             .header("Authorization", "Bearer $token")
-            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .header("Idempotency-Key", secondKey)
             .`when`().post("/api/v1/economy/daily-bonus/claim")
             .then()
             .statusCode(200)
             .body("coinsGranted", equalTo(100))
             .body("walletBalanceCoins", equalTo(100))
+            .body("alreadyClaimed", equalTo(true))
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", secondKey)
+            .`when`().post("/api/v1/economy/daily-bonus/claim")
+            .then()
+            .statusCode(200)
+            .body("coinsGranted", equalTo(100))
+            .body("walletBalanceCoins", equalTo(100))
+            .body("alreadyClaimed", equalTo(true))
 
         given()
             .header("Authorization", "Bearer $token")
@@ -106,6 +127,38 @@ class EconomyApiTest {
             .statusCode(200)
             .body("claimedToday", equalTo(true))
             .body("claimedDatesThisMonth", hasSize<Any>(1))
+    }
+
+    @Test
+    fun `reusing an idempotency key from a previous game date returns 409 IDEMPOTENCY_KEY_REUSED`() {
+        val playerId = UUID.randomUUID()
+        val token = token(subject = playerId)
+        val previousDate = LocalDate.of(2025, 1, 1)
+        val previousKey = "previous-day-${UUID.randomUUID()}"
+        seedPreviousDayClaim(playerId, previousDate, previousKey)
+
+        given()
+            .header("Authorization", "Bearer $token")
+            .header("Idempotency-Key", previousKey)
+            .`when`().post("/api/v1/economy/daily-bonus/claim")
+            .then()
+            .statusCode(409)
+            .contentType("application/problem+json")
+            .header("Cache-Control", equalTo("no-store"))
+            .body("code", equalTo("IDEMPOTENCY_KEY_REUSED"))
+    }
+
+    @Transactional
+    fun seedPreviousDayClaim(playerId: UUID, gameDate: LocalDate, idempotencyKey: String) {
+        val now = Instant.parse("2025-01-01T10:00:00Z")
+        economyRepository.createAndLockWallet(playerId, now)
+        economyRepository.recordDailyBonusClaim(
+            playerId = playerId,
+            claim = DailyBonusClaim(UUID.randomUUID(), gameDate, 1, 100L),
+            idempotencyKey = idempotencyKey,
+            requestFingerprint = "daily-bonus-claim-v1:$gameDate",
+            now = now,
+        )
     }
 
     @Test
@@ -428,6 +481,7 @@ class EconomyApiTest {
             .body("rewards.baseCoins", equalTo(125))
             .body("rewards.duplicateBonusCoins", equalTo(0))
             .body("rewards.totalCoins", equalTo(125))
+            .body("rewards.walletTransactionId", not(emptyOrNullString()))
             .body("consequences.acquisitionOutcome", equalTo("ACQUIRED"))
             .body("consequences.acquiredMonster.ownedMonsterId", equalTo(acquiredId.toString()))
             .body("consequences.acquiredMonster.speciesCode", equalTo("pyrokit"))
@@ -438,6 +492,70 @@ class EconomyApiTest {
             .body("consequences.lostMonsters", hasSize<Any>(1))
             .body("consequences.lostMonsters[0].speciesCode", equalTo("aquafin"))
             .body("consequences.knockedDownMonsters", hasSize<Any>(0))
+
+        // Upgraded monster settlement exposes upgradedMonster.previousLevel and walletTransactionId
+        val upgradedEncounterId = UUID.randomUUID()
+        val upgradeCmd = SettlementTestFixtures.command(
+            encounterId = upgradedEncounterId,
+            playerId = playerId,
+            opponentMaxHp = 100,
+            threshold = 1,
+            opponentLevel = 6,
+        )
+        intakeSettlement.execute(upgradeCmd, "upgrade-status-fp", now)
+        val upgradeSettlement = settlementRepository.claimNext(now, now.plusSeconds(60))!!
+        val upgradedId = UUID.randomUUID()
+        val upgradeConsequence = CollectionConsequenceResult(
+            operationId = UUID.randomUUID(),
+            acquisitionOutcome = AcquisitionOutcome.UPGRADED,
+            rawPayloadJson = """
+                {
+                  "operationId": "${UUID.randomUUID()}",
+                  "encounterId": "$upgradedEncounterId",
+                  "playerId": "$playerId",
+                  "outcome": "VICTORY",
+                  "acquisitionOutcome": "UPGRADED",
+                  "acquiredMonster": null,
+                  "upgradedMonster": {
+                    "id": "$upgradedId",
+                    "speciesId": "${upgradeCmd.opponentSnapshot.speciesId}",
+                    "speciesCode": "pyrokit",
+                    "speciesName": "Pyrokit",
+                    "elementType": "FIRE",
+                    "imageUrl": "/pyrokit.svg",
+                    "level": 6,
+                    "previousLevel": 3,
+                    "currentHp": 120,
+                    "maxHp": 150,
+                    "attack": 40,
+                    "speed": 36,
+                    "status": "AVAILABLE"
+                  },
+                  "duplicateSpeciesId": null,
+                  "lostMonsterIds": [],
+                  "knockedDownMonsters": []
+                }
+            """.trimIndent(),
+        )
+        val upgradeApplied = settlementRepository.recordCollectionApplied(
+            settlementId = upgradeSettlement.id,
+            consequence = upgradeConsequence,
+            baseRewardCoins = 125L,
+            duplicateBonusCoins = 0L,
+            now = settledTime,
+        )
+        settlementRepository.complete(upgradeApplied, settledTime)
+
+        given()
+            .header("Authorization", "Bearer $ownerToken")
+            .`when`().get("/api/v1/economy/settlements/$upgradedEncounterId")
+            .then()
+            .statusCode(200)
+            .body("rewards.walletTransactionId", not(emptyOrNullString()))
+            .body("consequences.acquisitionOutcome", equalTo("UPGRADED"))
+            .body("consequences.upgradedMonster.ownedMonsterId", equalTo(upgradedId.toString()))
+            .body("consequences.upgradedMonster.level", equalTo(6))
+            .body("consequences.upgradedMonster.previousLevel", equalTo(3))
     }
 
     private fun token(

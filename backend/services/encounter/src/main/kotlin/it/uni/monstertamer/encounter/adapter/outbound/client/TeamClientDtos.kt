@@ -38,6 +38,18 @@ data class TeamSlotClientDto(
     val monster: TeamOwnedMonsterClientDto = TeamOwnedMonsterClientDto(),
 )
 
+data class ValidateTeamClientRequest(
+    val playerId: String,
+    val expectedVersion: Long? = null,
+)
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class TeamProblemClientDto(
+    val code: String? = null,
+    val title: String? = null,
+    val detail: String? = null,
+)
+
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class CurrentTeamClientDto(
     val teamId: String? = null,

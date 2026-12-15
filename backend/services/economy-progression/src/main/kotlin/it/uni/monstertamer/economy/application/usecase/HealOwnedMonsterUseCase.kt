@@ -109,7 +109,10 @@ class HealOwnedMonsterUseCase(
                 healAmountHp = operation.healAmountHp,
             )
             if (!prevalidation.eligible) {
-                throw CollectionPurchaseRejectedException(422, "MONSTER_NOT_ELIGIBLE")
+                throw CollectionPurchaseRejectedException(
+                    422,
+                    prevalidation.rejectionCode ?: "MONSTER_NOT_ELIGIBLE",
+                )
             }
         } catch (exception: CollectionPurchaseRejectedException) {
             if (PurchaseRequestSupport.isServiceAuthRejection(exception)) {

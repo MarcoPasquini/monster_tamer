@@ -31,4 +31,5 @@ data class ClaimDailyBonusResult(
     val walletBalanceCoins: Long,
     val nextGameDate: LocalDate,
     val nextDayRewardCoins: Long,
+    val alreadyClaimed: Boolean,
 )

@@ -32,6 +32,7 @@ class RestCollectionSettlementGateway(
                     teamMonsters = command.teamMonsters.map {
                         BattleMonsterOutcomeRequest(it.ownedMonsterId.toString(), it.remainingHp)
                     },
+                    knockedOutOrder = command.knockedOutOrder.map { it.toString() },
                     flightPenaltyMonsterId = command.flightPenaltyMonsterId?.toString(),
                     defeatedOpponent = command.defeatedOpponent?.let {
                         DefeatedOpponentRequest(it.speciesId.toString(), it.level)

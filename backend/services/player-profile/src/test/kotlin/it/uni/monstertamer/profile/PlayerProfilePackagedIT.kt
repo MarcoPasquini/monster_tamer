@@ -45,6 +45,7 @@ class PlayerProfilePackagedIT {
             .then()
             .statusCode(200)
             .body("playerId", equalTo(playerA.toString()))
+            .body("username", equalTo("pkg_a_$suffix"))
 
         val avatarId = given()
             .header("Authorization", "Bearer $tokenA")
@@ -52,7 +53,16 @@ class PlayerProfilePackagedIT {
             .then()
             .statusCode(200)
             .body("avatars", hasSize<Any>(6))
+            .body("avatars[0].imageKey", equalTo("avatars/tamer-ember.png"))
+            .body("avatars[0].imageUrl", containsString("/api/v1/players/assets/avatars/tamer-ember.png"))
             .extract().jsonPath().getString("avatars[0].id")
+
+        given()
+            .`when`().get("/api/v1/players/assets/avatars/tamer-ember.png")
+            .then()
+            .statusCode(200)
+            .contentType(containsString("image/png"))
+            .header("Cache-Control", equalTo("public, max-age=31536000, immutable"))
 
         given()
             .header("Authorization", "Bearer $tokenA")
@@ -127,6 +137,15 @@ class PlayerProfilePackagedIT {
             .then()
             .statusCode(404)
             .body("code", equalTo("PLAYER_NOT_FOUND"))
+
+        given()
+            .header("Authorization", "Bearer $tokenB")
+            .contentType(ContentType.JSON)
+            .body("""{"targetPlayerId":"$playerA"}""")
+            .`when`().post("/api/v1/friends/requests")
+            .then()
+            .statusCode(422)
+            .body("code", equalTo("PLAYER_NOT_INITIALIZED"))
 
         // Completing initialization makes playerB searchable by projected username and invitable
         given()

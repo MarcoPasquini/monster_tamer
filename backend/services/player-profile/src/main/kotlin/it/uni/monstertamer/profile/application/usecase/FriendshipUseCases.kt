@@ -18,6 +18,7 @@ import it.uni.monstertamer.profile.application.result.FriendsOverviewResult
 import it.uni.monstertamer.profile.application.result.FriendshipItemResult
 import it.uni.monstertamer.profile.domain.exception.DomainConflictException
 import it.uni.monstertamer.profile.domain.exception.DomainOwnershipException
+import it.uni.monstertamer.profile.domain.exception.DomainRuleException
 import it.uni.monstertamer.profile.domain.model.CanonicalPlayerPair
 import it.uni.monstertamer.profile.domain.model.Friendship
 import it.uni.monstertamer.profile.domain.model.FriendshipStatus
@@ -123,20 +124,21 @@ class SendFriendRequestUseCase(
             playerLockPort.acquirePairLock(pair)
 
             val now = clockPort.now()
+            val existingRequester = playerProfileRepository.findByPlayerIdForUpdate(command.requesterId)
+            if (existingRequester == null || !existingRequester.initialized) {
+                throw DomainRuleException(
+                    code = "PLAYER_NOT_INITIALIZED",
+                    message = "Complete game initialization before sending friend requests",
+                )
+            }
+
             val targetProfile = playerProfileRepository.findByPlayerIdForUpdate(command.targetPlayerId)
                 ?.takeIf(PlayerProfile::initialized)
                 ?: throw PlayerProfileNotFoundException(command.targetPlayerId)
 
-            val existingRequester = playerProfileRepository.findByPlayerIdForUpdate(command.requesterId)
-            if (existingRequester == null) {
-                playerProfileRepository.save(
-                    PlayerProfile.createNew(command.requesterId, now, command.requesterUsername),
-                )
-            } else {
-                val syncedRequester = existingRequester.projectUsername(command.requesterUsername, now)
-                if (syncedRequester !== existingRequester) {
-                    playerProfileRepository.save(syncedRequester)
-                }
+            val syncedRequester = existingRequester.projectUsername(command.requesterUsername, now)
+            if (syncedRequester !== existingRequester) {
+                playerProfileRepository.save(syncedRequester)
             }
 
             val existing = friendshipRepository.findByPair(pair)

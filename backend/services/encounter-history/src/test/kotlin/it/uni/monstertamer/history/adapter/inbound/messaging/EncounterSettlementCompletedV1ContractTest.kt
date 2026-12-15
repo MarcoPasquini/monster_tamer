@@ -62,6 +62,7 @@ class EncounterSettlementCompletedV1ContractTest {
         val playerId = UUID.randomUUID()
         val teamMonsterId = UUID.randomUUID()
         val acquiredMonsterId = UUID.randomUUID()
+        val walletTransactionId = UUID.randomUUID()
         val operationId = UUID.randomUUID()
         val economyPayload = """
             {
@@ -81,10 +82,11 @@ class EncounterSettlementCompletedV1ContractTest {
                 "totalTurns": 3,
                 "threshold": 1,
                 "reward": {
-                  "baseCoins": 125,
+                  "baseCoins": 3000000125,
                   "duplicateBonusCoins": 0,
-                  "totalCoins": 125,
-                  "ruleVersion": 1
+                  "totalCoins": 3000000125,
+                  "ruleVersion": 1,
+                  "walletTransactionId": "$walletTransactionId"
                 },
                 "teamSnapshot": [
                   {
@@ -180,7 +182,8 @@ class EncounterSettlementCompletedV1ContractTest {
         assertEquals(encounterId, parsed.encounterId)
         assertEquals(playerId, parsed.playerId)
         assertEquals("2026-12-12T10:00:05Z", parsed.settledAt.toString())
-        assertEquals(125, parsed.rewards.totalCoins)
+        assertEquals(3_000_000_125L, parsed.rewards.totalCoins)
+        assertEquals(walletTransactionId, parsed.rewards.walletTransactionId)
         assertEquals(acquiredMonsterId, parsed.consequences.acquiredMonster?.ownedMonsterId)
     }
 

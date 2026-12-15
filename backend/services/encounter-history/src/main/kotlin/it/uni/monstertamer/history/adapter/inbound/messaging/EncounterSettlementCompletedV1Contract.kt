@@ -97,9 +97,9 @@ data class SettledTeamMemberSnapshotV1(
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class SettledRewardsV1(
-    val totalCoins: Int? = null,
-    val baseCoins: Int? = null,
-    val duplicateBonusCoins: Int? = null,
+    val totalCoins: Long? = null,
+    val baseCoins: Long? = null,
+    val duplicateBonusCoins: Long? = null,
     val walletTransactionId: String? = null,
 )
 
@@ -288,9 +288,13 @@ class EncounterSettlementCompletedV1Parser(
     )
 
     private fun mapRewards(dto: SettledRewardsV1): RewardSummary {
-        val baseCoins = dto.baseCoins ?: 0
-        val duplicateBonusCoins = dto.duplicateBonusCoins ?: 0
-        val totalCoins = dto.totalCoins ?: (baseCoins + duplicateBonusCoins)
+        val baseCoins = dto.baseCoins ?: 0L
+        val duplicateBonusCoins = dto.duplicateBonusCoins ?: 0L
+        val totalCoins = dto.totalCoins ?: try {
+            Math.addExact(baseCoins, duplicateBonusCoins)
+        } catch (exception: ArithmeticException) {
+            throw InvalidIntegrationEventException("rewards coin total overflows 64-bit integer", exception)
+        }
         val walletTransactionId = dto.walletTransactionId?.trim()?.takeIf { it.isNotEmpty() }?.let {
             requireUuid(it, "rewards.walletTransactionId")
         }

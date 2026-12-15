@@ -79,6 +79,7 @@ configure_keycloak() {
     sync_service_client_secret collection-team /run/secrets/collection_team_client_secret
     sync_service_client_secret economy-progression /run/secrets/economy_service_client_secret
     sync_service_client_secret player-profile /run/secrets/player_profile_client_secret
+    sync_service_client_secret encounter /run/secrets/encounter_service_client_secret
 
     local legacy_group_id legacy_role web_client_id mappers_compact legacy_mapper legacy_mapper_id
     legacy_group_id="$(kcadm get groups -r "$realm" -q exact=true -q search=clans --fields id | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"

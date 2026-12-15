@@ -179,6 +179,8 @@ class EncounterMessagingTest {
                     assertEquals("VICTORY", payload.get("outcome").asText())
                     assertNotNull(payload.get("defeatedOpponent").get("speciesId"))
                     assertEquals(2, payload.get("teamMonsters").size())
+                    assertNotNull(payload.get("knockedOutOrder"))
+                    assertEquals(0, payload.get("knockedOutOrder").size())
                 }
             }
         } finally {
@@ -257,8 +259,17 @@ class EncounterMessagingTest {
                     val delivery = ch.basicGet(queueName, true)
                     assertNotNull(delivery, "Expected EncounterCompletedV1 message after binding")
                     val root = objectMapper.readTree(String(delivery!!.body, StandardCharsets.UTF_8))
+                    val payload = root.get("payload")
                     assertEquals(encounterId, root.get("aggregateId").asText())
-                    assertEquals("FLIGHT", root.get("payload").get("outcome").asText())
+                    assertEquals("FLIGHT", payload.get("outcome").asText())
+                    assertNotNull(payload.get("knockedOutOrder"))
+                    val penalizedId = payload.get("flightPenaltyMonsterId")?.takeIf { !it.isNull }?.asText()
+                    if (penalizedId != null) {
+                        val penalizedTeam = payload.get("teamMonsters").first { it.get("ownedMonsterId").asText() == penalizedId }
+                        val penalizedSnapshot = payload.get("teamSnapshot").first { it.get("ownedMonsterId").asText() == penalizedId }
+                        assertEquals(0, penalizedTeam.get("remainingHp").asInt())
+                        assertEquals(0, penalizedSnapshot.get("remainingHp").asInt())
+                    }
                 }
             }
         } finally {

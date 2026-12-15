@@ -1,15 +1,21 @@
 package it.uni.monstertamer.economy.application.port.outbound
 
 import it.uni.monstertamer.economy.domain.model.DailyBonusClaim
+import it.uni.monstertamer.economy.domain.model.DailyBonusRule
 import it.uni.monstertamer.economy.domain.model.PlayerStreak
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
+interface DailyBonusRules {
+    fun rule(): DailyBonusRule
+}
+
 data class StoredDailyBonusClaim(
     val claim: DailyBonusClaim,
     val requestFingerprint: String,
     val responseBalanceCoins: Long,
+    val alreadyClaimed: Boolean,
 )
 
 data class DailyBonusReadSnapshot(
@@ -51,6 +57,7 @@ interface EconomyRepository {
         idempotencyKey: String,
         requestFingerprint: String,
         responseBalanceCoins: Long,
+        alreadyClaimed: Boolean,
         now: Instant,
     )
 }

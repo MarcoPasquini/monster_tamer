@@ -5,6 +5,7 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import it.uni.monstertamer.profile.adapter.inbound.rest.mapper.ProfileRestMapper
 import it.uni.monstertamer.profile.application.port.outbound.PlayerProfileRepository
 import it.uni.monstertamer.profile.application.usecase.RecoverGameInitializationsUseCase
 import it.uni.monstertamer.profile.application.usecase.TransactionRunner
@@ -191,15 +192,66 @@ class PlayerProfileApiTest {
     fun `profile endpoints enforce read-only GET ownership PATCH absence vs null and US-04 rules`() {
         val playerA = UUID.randomUUID()
         val playerB = UUID.randomUUID()
-        val tokenA = TestJwtTokens.sign(subject = playerA.toString())
+        val tokenA = TestJwtTokens.sign(subject = playerA.toString(), preferredUsername = "ash_ketchum")
 
-        val avatarId = given()
+        val avatarsJson = given()
             .header("Authorization", "Bearer $tokenA")
             .`when`().get("/api/v1/players/avatars")
             .then()
             .statusCode(200)
             .body("avatars", hasSize<Any>(6))
-            .extract().jsonPath().getString("avatars[0].id")
+            .extract().jsonPath()
+
+        val avatarId = avatarsJson.getString("avatars[0].id")
+        val avatarImageKeys = avatarsJson.getList<String>("avatars.imageKey")
+        val avatarImageUrls = avatarsJson.getList<String>("avatars.imageUrl")
+        assertTrue(avatarImageKeys.all { it.startsWith("avatars/") && it.endsWith(".png") })
+        assertTrue(avatarImageUrls.all { it.contains("/api/v1/players/assets/avatars/") && it.endsWith(".png") })
+        assertEquals(
+            "https://cdn.monsters.example.com/avatars/tamer-ember.png",
+            ProfileRestMapper.resolveAssetUrl("https://cdn.monsters.example.com/", "avatars/tamer-ember.png"),
+        )
+
+        // Every active avatar imageUrl is served publicly with 200 image/png and immutable Cache-Control
+        for (imageKey in avatarImageKeys) {
+            val fileName = imageKey.removePrefix("avatars/")
+            val pngBytes = given()
+                .`when`().get("/api/v1/players/assets/avatars/$fileName")
+                .then()
+                .statusCode(200)
+                .contentType(containsString("image/png"))
+                .header("Cache-Control", equalTo("public, max-age=31536000, immutable"))
+                .extract().asByteArray()
+            assertTrue(pngBytes.size > 8, "PNG asset $fileName should contain image bytes")
+            assertEquals(0x89.toByte(), pngBytes[0])
+            assertEquals('P'.code.toByte(), pngBytes[1])
+            assertEquals('N'.code.toByte(), pngBytes[2])
+            assertEquals('G'.code.toByte(), pngBytes[3])
+        }
+
+        // Invalid asset filenames and traversal attempts return 400 VALIDATION_FAILED; missing valid name returns 404
+        given()
+            .`when`().get("/api/v1/players/assets/avatars/invalid.txt")
+            .then()
+            .statusCode(400)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("VALIDATION_FAILED"))
+            .body("fieldErrors.fileName", notNullValue())
+
+        given()
+            .urlEncodingEnabled(false)
+            .`when`().get("/api/v1/players/assets/avatars/..%2Fsecret.png")
+            .then()
+            .statusCode(400)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("VALIDATION_FAILED"))
+
+        given()
+            .`when`().get("/api/v1/players/assets/avatars/does-not-exist.png")
+            .then()
+            .statusCode(404)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("RESOURCE_NOT_FOUND"))
 
         given()
             .header("Authorization", "Bearer $tokenA")
@@ -213,6 +265,7 @@ class PlayerProfileApiTest {
             .then()
             .statusCode(200)
             .body("playerId", equalTo(playerA.toString()))
+            .body("username", equalTo("ash_ketchum"))
             .body("displayName", nullValue())
             .body("timezone", equalTo("UTC"))
             .body("initialized", equalTo(false))
@@ -249,13 +302,15 @@ class PlayerProfileApiTest {
             .header("Authorization", "Bearer $tokenA")
             .contentType(ContentType.JSON)
             .body(
-                """{"displayName":"Ash Ketchum","avatarId":"$avatarId","timezone":"Europe/Rome","expectedVersion":0}""",
+                """{"displayName":"Nicolò Élodie José","avatarId":"$avatarId","timezone":"Europe/Rome","expectedVersion":0}""",
             )
             .`when`().patch("/api/v1/players/me")
             .then()
             .statusCode(200)
-            .body("displayName", equalTo("Ash Ketchum"))
+            .body("username", equalTo("ash_ketchum"))
+            .body("displayName", equalTo("Nicolò Élodie José"))
             .body("avatar.id", equalTo(avatarId))
+            .body("avatar.imageUrl", containsString("/api/v1/players/assets/avatars/"))
             .body("timezone", equalTo("Europe/Rome"))
             .body("version", equalTo(1))
 
@@ -285,7 +340,8 @@ class PlayerProfileApiTest {
             .`when`().patch("/api/v1/players/me")
             .then()
             .statusCode(200)
-            .body("displayName", equalTo("Ash Ketchum"))
+            .body("username", equalTo("ash_ketchum"))
+            .body("displayName", equalTo("Nicolò Élodie José"))
             .body("avatar", nullValue())
             .body("timezone", equalTo("Europe/Rome"))
             .body("version", equalTo(2))
@@ -685,6 +741,26 @@ class PlayerProfileApiTest {
             .statusCode(201)
             .body("status", equalTo("PENDING"))
             .body("otherPlayer.username", equalTo("initonly_$suffix"))
+
+        // Case 3 (US-33): Uninitialized senders are rejected with 422 PLAYER_NOT_INITIALIZED without creating profile rows
+        given()
+            .header("Authorization", "Bearer $tokenNeverTouched")
+            .contentType(ContentType.JSON)
+            .body("""{"targetPlayerId":"$alice"}""")
+            .`when`().post("/api/v1/friends/requests")
+            .then()
+            .statusCode(422)
+            .body("code", equalTo("PLAYER_NOT_INITIALIZED"))
+        assertNull(playerProfileRepository.findByPlayerId(neverTouched))
+
+        given()
+            .header("Authorization", "Bearer $tokenPatchedOnly")
+            .contentType(ContentType.JSON)
+            .body("""{"targetPlayerId":"$alice"}""")
+            .`when`().post("/api/v1/friends/requests")
+            .then()
+            .statusCode(422)
+            .body("code", equalTo("PLAYER_NOT_INITIALIZED"))
 
         // Case 7: Self-friend -> 422 CANNOT_FRIEND_SELF; uninitialized/unknown target -> 404 PLAYER_NOT_FOUND
         given()

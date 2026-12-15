@@ -37,7 +37,7 @@ class GetMyProfileUseCase(
     fun execute(query: GetMyProfileQuery): PlayerProfileResult {
         val profile = playerProfileRepository.findByPlayerId(query.playerId)
         val latestInit = gameInitializationRepository.findLatestByPlayerId(query.playerId)
-        return assembler.toProfileResult(query.playerId, profile, latestInit)
+        return assembler.toProfileResult(query.playerId, profile, latestInit, query.username)
     }
 }
 

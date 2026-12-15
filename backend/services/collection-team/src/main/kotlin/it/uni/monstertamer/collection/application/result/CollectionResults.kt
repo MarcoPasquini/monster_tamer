@@ -132,6 +132,52 @@ data class PurchaseLevelUpgradeResult(
     val monster: OwnedMonsterResult,
 )
 
+data class UpgradedMonsterResult(
+    val id: UUID,
+    val playerId: UUID,
+    val speciesId: UUID,
+    val speciesCode: String,
+    val speciesName: String,
+    val elementType: ElementType,
+    val imageUrl: String,
+    val level: Int,
+    val previousLevel: Int? = null,
+    val currentHp: Int,
+    val maxHp: Int,
+    val attack: Int,
+    val speed: Int,
+    val status: MonsterStatus,
+    val inTeam: Boolean,
+    val teamSlotPosition: Int?,
+    val abilities: List<MonsterAbilityResult>,
+    val acquiredAt: Instant,
+    val updatedAt: Instant,
+) {
+    companion object {
+        fun from(monster: OwnedMonsterResult, previousLevel: Int?) = UpgradedMonsterResult(
+            id = monster.id,
+            playerId = monster.playerId,
+            speciesId = monster.speciesId,
+            speciesCode = monster.speciesCode,
+            speciesName = monster.speciesName,
+            elementType = monster.elementType,
+            imageUrl = monster.imageUrl,
+            level = monster.level,
+            previousLevel = previousLevel,
+            currentHp = monster.currentHp,
+            maxHp = monster.maxHp,
+            attack = monster.attack,
+            speed = monster.speed,
+            status = monster.status,
+            inTeam = monster.inTeam,
+            teamSlotPosition = monster.teamSlotPosition,
+            abilities = monster.abilities,
+            acquiredAt = monster.acquiredAt,
+            updatedAt = monster.updatedAt,
+        )
+    }
+}
+
 data class EncounterConsequencesResult(
     val operationId: UUID,
     val encounterId: UUID,
@@ -139,7 +185,7 @@ data class EncounterConsequencesResult(
     val outcome: EncounterOutcome,
     val acquisitionOutcome: AcquisitionOutcome,
     val acquiredMonster: OwnedMonsterResult?,
-    val upgradedMonster: OwnedMonsterResult?,
+    val upgradedMonster: UpgradedMonsterResult?,
     val duplicateSpeciesId: UUID?,
     val lostMonsterIds: List<UUID>,
     val knockedDownMonsters: List<OwnedMonsterResult>,

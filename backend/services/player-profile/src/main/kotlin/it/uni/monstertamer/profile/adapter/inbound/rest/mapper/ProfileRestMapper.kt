@@ -94,20 +94,28 @@ object ProfileRestMapper {
         }
     }
 
-    fun toAvatarsResponse(avatars: List<AvatarOption>): AvatarsListResponse =
-        AvatarsListResponse(avatars.map(::toResponse))
+    fun resolveAssetUrl(assetsBaseUrl: String, assetKey: String): String {
+        val normalizedBase = assetsBaseUrl.trim().trimEnd('/')
+        val normalizedKey = assetKey.trim().trimStart('/')
+        return "$normalizedBase/$normalizedKey"
+    }
 
-    fun toResponse(avatar: AvatarOption): AvatarOptionResponse = AvatarOptionResponse(
+    fun toAvatarsResponse(avatars: List<AvatarOption>, assetsBaseUrl: String): AvatarsListResponse =
+        AvatarsListResponse(avatars.map { toResponse(it, assetsBaseUrl) })
+
+    fun toResponse(avatar: AvatarOption, assetsBaseUrl: String): AvatarOptionResponse = AvatarOptionResponse(
         id = avatar.id.toString(),
         code = avatar.code,
         name = avatar.name,
         imageKey = avatar.imageKey,
+        imageUrl = resolveAssetUrl(assetsBaseUrl, avatar.imageKey),
     )
 
-    fun toResponse(result: PlayerProfileResult): PlayerProfileResponse = PlayerProfileResponse(
+    fun toResponse(result: PlayerProfileResult, assetsBaseUrl: String): PlayerProfileResponse = PlayerProfileResponse(
         playerId = result.playerId.toString(),
+        username = result.username,
         displayName = result.displayName,
-        avatar = result.avatar?.let(::toResponse),
+        avatar = result.avatar?.let { toResponse(it, assetsBaseUrl) },
         timezone = result.timezone,
         initialized = result.initialized,
         initializationStatus = result.initializationStatus,
@@ -117,18 +125,19 @@ object ProfileRestMapper {
         updatedAt = result.updatedAt,
     )
 
-    fun toResponse(summary: PublicPlayerSummary): PublicPlayerSummaryResponse = PublicPlayerSummaryResponse(
-        playerId = summary.playerId.toString(),
-        username = summary.username,
-        displayName = summary.displayName,
-        avatar = summary.avatar?.let(::toResponse),
-    )
+    fun toResponse(summary: PublicPlayerSummary, assetsBaseUrl: String): PublicPlayerSummaryResponse =
+        PublicPlayerSummaryResponse(
+            playerId = summary.playerId.toString(),
+            username = summary.username,
+            displayName = summary.displayName,
+            avatar = summary.avatar?.let { toResponse(it, assetsBaseUrl) },
+        )
 
-    fun toResponse(result: PlayerSearchResult): PlayerSearchResponse = PlayerSearchResponse(
+    fun toResponse(result: PlayerSearchResult, assetsBaseUrl: String): PlayerSearchResponse = PlayerSearchResponse(
         query = result.query,
         players = result.players.map { item ->
             PlayerSearchItemResponse(
-                player = toResponse(item.player),
+                player = toResponse(item.player, assetsBaseUrl),
                 relationshipStatus = item.relationshipStatus.name,
                 friendshipId = item.friendshipId?.toString(),
             )
@@ -165,32 +174,35 @@ object ProfileRestMapper {
         completedAt = result.completedAt,
     )
 
-    fun toResponse(result: InitializeGameResult): InitializeGameResponse = InitializeGameResponse(
-        operationId = result.operationId.toString(),
-        status = result.status.name,
-        replayed = result.replayed,
-        profile = toResponse(result.profile),
-        starterOperationId = result.starterOperationId.toString(),
-        grantedStarters = result.grantedStarters.map(::toResponse),
-        walletOperationId = result.walletOperationId?.toString(),
-        walletBalanceCoins = result.walletBalanceCoins,
-        completedAt = result.completedAt,
-    )
+    fun toResponse(result: InitializeGameResult, assetsBaseUrl: String): InitializeGameResponse =
+        InitializeGameResponse(
+            operationId = result.operationId.toString(),
+            status = result.status.name,
+            replayed = result.replayed,
+            profile = toResponse(result.profile, assetsBaseUrl),
+            starterOperationId = result.starterOperationId.toString(),
+            grantedStarters = result.grantedStarters.map(::toResponse),
+            walletOperationId = result.walletOperationId?.toString(),
+            walletBalanceCoins = result.walletBalanceCoins,
+            completedAt = result.completedAt,
+        )
 
-    fun toResponse(result: FriendshipItemResult): FriendshipItemResponse = FriendshipItemResponse(
-        friendshipId = result.friendshipId.toString(),
-        status = result.status.name,
-        requesterId = result.requesterId.toString(),
-        addresseeId = result.addresseeId.toString(),
-        otherPlayer = toResponse(result.otherPlayer),
-        createdAt = result.createdAt,
-        updatedAt = result.updatedAt,
-        acceptedAt = result.acceptedAt,
-    )
+    fun toResponse(result: FriendshipItemResult, assetsBaseUrl: String): FriendshipItemResponse =
+        FriendshipItemResponse(
+            friendshipId = result.friendshipId.toString(),
+            status = result.status.name,
+            requesterId = result.requesterId.toString(),
+            addresseeId = result.addresseeId.toString(),
+            otherPlayer = toResponse(result.otherPlayer, assetsBaseUrl),
+            createdAt = result.createdAt,
+            updatedAt = result.updatedAt,
+            acceptedAt = result.acceptedAt,
+        )
 
-    fun toResponse(result: FriendsOverviewResult): FriendsOverviewResponse = FriendsOverviewResponse(
-        friends = result.friends.map(::toResponse),
-        receivedRequests = result.receivedRequests.map(::toResponse),
-        sentRequests = result.sentRequests.map(::toResponse),
-    )
+    fun toResponse(result: FriendsOverviewResult, assetsBaseUrl: String): FriendsOverviewResponse =
+        FriendsOverviewResponse(
+            friends = result.friends.map { toResponse(it, assetsBaseUrl) },
+            receivedRequests = result.receivedRequests.map { toResponse(it, assetsBaseUrl) },
+            sentRequests = result.sentRequests.map { toResponse(it, assetsBaseUrl) },
+        )
 }

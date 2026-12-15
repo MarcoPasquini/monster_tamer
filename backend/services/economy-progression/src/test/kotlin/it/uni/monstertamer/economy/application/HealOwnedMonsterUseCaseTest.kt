@@ -86,7 +86,7 @@ class HealOwnedMonsterUseCaseTest {
             useCase.execute(playerId, monsterId.toString(), "ULTRA", "purchase-3")
         }
 
-        assertEquals("MONSTER_KNOCKED_DOWN", first.code)
+        assertEquals("MONSTER_ALREADY_FULL_HP", first.code)
         assertEquals(first.code, repeated.code)
         assertEquals(375, repository.balance)
         assertEquals(1, repository.debitCount)
@@ -135,6 +135,29 @@ class HealOwnedMonsterUseCaseTest {
         assertEquals(1, repository.debitCount)
         assertEquals(1, repository.reversalCount)
         assertEquals(1, collection.applyCalls)
+    }
+
+    @Test
+    fun `prevalidation returning eligible false preserves rejection code from Collection`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val repository = FakeHealPurchaseRepository(initialBalance = 200)
+        val collection = FakeCollectionGateway().apply {
+            prevalidateResult = CollectionHealPrevalidation(
+                eligible = false,
+                currentHp = 100,
+                maxHp = 100,
+                rejectionCode = "MONSTER_ALREADY_FULL_HP",
+            )
+        }
+
+        val exception = assertThrows(HealPurchaseRejectedException::class.java) {
+            useCase(repository, collection).execute(playerId, monsterId.toString(), "BASE", "purchase-full-hp")
+        }
+
+        assertEquals("MONSTER_ALREADY_FULL_HP", exception.code)
+        assertEquals(0, repository.debitCount)
+        assertEquals(0, collection.applyCalls)
     }
 
     @Test
@@ -187,7 +210,8 @@ class HealOwnedMonsterUseCaseTest {
         var failApplyOnce = false
         var rejectApply = false
         var rejectionStatus = 422
-        var rejectionCode = "MONSTER_KNOCKED_DOWN"
+        var rejectionCode = "MONSTER_ALREADY_FULL_HP"
+        var prevalidateResult = CollectionHealPrevalidation(true, currentHp = 50, maxHp = 100)
         var appliedResult = CollectionHealResult(UUID.randomUUID(), 25, 50, 100)
         val idempotencyKeys = mutableListOf<String>()
 
@@ -197,7 +221,7 @@ class HealOwnedMonsterUseCaseTest {
             healAmountHp: Int,
         ): CollectionHealPrevalidation {
             prevalidateCalls += 1
-            return CollectionHealPrevalidation(true, currentHp = 50, maxHp = 100)
+            return prevalidateResult
         }
 
         override fun applyHeal(

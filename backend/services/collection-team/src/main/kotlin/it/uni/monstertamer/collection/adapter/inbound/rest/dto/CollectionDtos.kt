@@ -92,6 +92,8 @@ class ApplyEncounterConsequencesRequest {
     @Valid
     var teamMonsters: List<BattleMonsterOutcomeDto>? = null
 
+    var knockedOutOrder: List<String>? = null
+
     var flightPenaltyMonsterId: String? = null
 
     @Valid
@@ -187,6 +189,28 @@ data class PurchaseLevelUpgradeResponse(
     val monster: OwnedMonsterResponse,
 )
 
+data class UpgradedMonsterResponse(
+    val id: String,
+    val playerId: String,
+    val speciesId: String,
+    val speciesCode: String,
+    val speciesName: String,
+    val elementType: String,
+    val imageUrl: String,
+    val level: Int,
+    val previousLevel: Int?,
+    val currentHp: Int,
+    val maxHp: Int,
+    val attack: Int,
+    val speed: Int,
+    val status: String,
+    val inTeam: Boolean,
+    val teamSlotPosition: Int?,
+    val abilities: List<MonsterAbilityResponse>,
+    val acquiredAt: Instant,
+    val updatedAt: Instant,
+)
+
 data class EncounterConsequencesResponse(
     val operationId: String,
     val encounterId: String,
@@ -194,7 +218,7 @@ data class EncounterConsequencesResponse(
     val outcome: String,
     val acquisitionOutcome: String,
     val acquiredMonster: OwnedMonsterResponse?,
-    val upgradedMonster: OwnedMonsterResponse?,
+    val upgradedMonster: UpgradedMonsterResponse?,
     val duplicateSpeciesId: String?,
     val lostMonsterIds: List<String>,
     val knockedDownMonsters: List<OwnedMonsterResponse>,

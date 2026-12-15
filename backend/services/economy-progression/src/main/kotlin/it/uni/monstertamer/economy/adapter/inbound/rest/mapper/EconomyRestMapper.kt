@@ -54,6 +54,7 @@ object EconomyRestMapper {
         walletBalanceCoins = result.walletBalanceCoins,
         nextGameDate = result.nextGameDate,
         nextDayRewardCoins = result.nextDayRewardCoins,
+        alreadyClaimed = result.alreadyClaimed,
     )
 
     fun toResponse(result: List<PotionOptionResult>): List<PotionOptionResponse> = result.map { option ->
@@ -105,6 +106,7 @@ object EconomyRestMapper {
                     baseCoins = reward.baseCoins,
                     duplicateBonusCoins = reward.duplicateBonusCoins,
                     totalCoins = reward.totalCoins,
+                    walletTransactionId = reward.walletTransactionId,
                 )
             },
             consequences = result.consequences?.let { consequences ->
@@ -129,6 +131,7 @@ object EconomyRestMapper {
             elementType = monster.elementType,
             imageUrl = monster.imageUrl,
             level = monster.level,
+            previousLevel = monster.previousLevel,
             currentHp = monster.currentHp,
             maxHp = monster.maxHp,
             attack = monster.attack,

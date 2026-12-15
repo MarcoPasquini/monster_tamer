@@ -38,6 +38,7 @@ data class Encounter(
     val teamSnapshot: List<TeamMemberSnapshot>,
     val opponentSnapshot: OpponentSnapshot,
     val teamMonsters: List<BattleMonster>,
+    val knockedOutMonsterIds: List<UUID> = emptyList(),
     val opponent: OpponentBattleState,
     val typeEffectiveness: TypeEffectivenessLookup,
     val lastTurnSummary: TurnSummary?,
@@ -79,6 +80,7 @@ data class Encounter(
         if (status.terminal && completedAt == null) {
             throw DomainValidationException("Terminal encounter must define completedAt", "completedAt")
         }
+        validateKnockedOutOrder()
     }
 
     val activeMonster: BattleMonster
@@ -344,12 +346,24 @@ data class Encounter(
             resultingStatus = EncounterStatus.FLIGHT,
             resultingPhase = EncounterPhase.COMPLETED,
         )
+        val updatedTeamMonsters = if (resolution.flightPenaltyMonsterId != null) {
+            teamMonsters.map { member ->
+                if (member.ownedMonsterId == resolution.flightPenaltyMonsterId) {
+                    member.takeDamage(member.currentHp)
+                } else {
+                    member
+                }
+            }
+        } else {
+            teamMonsters
+        }
         val updated = copy(
             status = EncounterStatus.FLIGHT,
             phase = EncounterPhase.COMPLETED,
             version = version + 1L,
             nextActionSequence = nextActionSequence + 1,
             flightPenaltyMonsterId = resolution.flightPenaltyMonsterId,
+            teamMonsters = updatedTeamMonsters,
             lastTurnSummary = summary,
             updatedAt = now,
             completedAt = now,
@@ -474,6 +488,11 @@ data class Encounter(
             resultingStatus = newStatus,
             resultingPhase = newPhase,
         )
+        val newlyKnockedOut = workingTeam
+            .filter { after -> !after.alive && teamMonsters.first { it.ownedMonsterId == after.ownedMonsterId }.alive }
+            .map { it.ownedMonsterId }
+            .filter { it !in knockedOutMonsterIds }
+        val updatedKnockedOutMonsterIds = knockedOutMonsterIds + newlyKnockedOut
         val terminal = newStatus.terminal
         val updated = copy(
             status = newStatus,
@@ -483,6 +502,7 @@ data class Encounter(
             nextActionSequence = nextActionSequence + 1,
             activeMonsterId = newActiveMonsterId,
             teamMonsters = workingTeam,
+            knockedOutMonsterIds = updatedKnockedOutMonsterIds,
             opponent = workingOpponent,
             lastTurnSummary = summary,
             updatedAt = now,
@@ -571,6 +591,7 @@ data class Encounter(
         teamMonsters = teamMonsters
             .sortedBy { it.slotPosition }
             .map { TeamMonsterFinalHp(ownedMonsterId = it.ownedMonsterId, remainingHp = it.currentHp) },
+        knockedOutOrder = knockedOutMonsterIds,
         flightPenaltyMonsterId = flightPenaltyMonsterId,
         defeatedOpponent = if (status == EncounterStatus.VICTORY) {
             DefeatedOpponentFact(
@@ -583,6 +604,29 @@ data class Encounter(
         teamSnapshot = teamSnapshot.sortedBy { it.slotPosition },
         opponentSnapshot = opponentSnapshot,
     )
+
+    private fun validateKnockedOutOrder() {
+        if (knockedOutMonsterIds.distinct().size != knockedOutMonsterIds.size) {
+            throw DomainValidationException(
+                "knockedOutMonsterIds must not contain duplicate ownedMonsterIds",
+                "knockedOutMonsterIds",
+            )
+        }
+        val teamById = teamMonsters.associateBy { it.ownedMonsterId }
+        for (monsterId in knockedOutMonsterIds) {
+            val member = teamById[monsterId]
+                ?: throw DomainValidationException(
+                    "knockedOutMonsterIds must only reference monsters in teamMonsters",
+                    "knockedOutMonsterIds",
+                )
+            if (member.alive) {
+                throw DomainValidationException(
+                    "knockedOutMonsterIds cannot reference living monster '$monsterId'",
+                    "knockedOutMonsterIds",
+                )
+            }
+        }
+    }
 
     companion object {
         const val INITIAL_VERSION = 1L

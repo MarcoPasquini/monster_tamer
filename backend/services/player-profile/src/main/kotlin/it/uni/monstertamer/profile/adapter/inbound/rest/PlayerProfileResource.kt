@@ -19,6 +19,7 @@ import it.uni.monstertamer.profile.application.usecase.InitializeGameUseCase
 import it.uni.monstertamer.profile.application.usecase.ListAvatarsUseCase
 import it.uni.monstertamer.profile.application.usecase.SearchPlayersUseCase
 import it.uni.monstertamer.profile.application.usecase.UpdateMyProfileUseCase
+import it.uni.monstertamer.profile.config.ProfileAssetsConfiguration
 import it.uni.monstertamer.serviceauth.AuthenticatedPlayerResolver
 import it.uni.monstertamer.serviceauth.RequireGameAccess
 import jakarta.ws.rs.Consumes
@@ -55,6 +56,7 @@ class PlayerProfileResource(
     private val getInitializationStatus: GetInitializationStatusUseCase,
     private val initializeGame: InitializeGameUseCase,
     private val searchPlayers: SearchPlayersUseCase,
+    private val assetsConfig: ProfileAssetsConfiguration,
 ) {
     @GET
     @Path("/avatars")
@@ -83,7 +85,7 @@ class PlayerProfileResource(
     )
     fun getAvatars(): AvatarsListResponse {
         playerResolver.requirePlayerId()
-        return ProfileRestMapper.toAvatarsResponse(listAvatars.execute())
+        return ProfileRestMapper.toAvatarsResponse(listAvatars.execute(), assetsConfig.baseUrl())
     }
 
     @GET
@@ -111,9 +113,13 @@ class PlayerProfileResource(
             ),
         ],
     )
-    fun getMyProfile(): PlayerProfileResponse = ProfileRestMapper.toResponse(
-        getMyProfile.execute(GetMyProfileQuery(playerResolver.requirePlayerId())),
-    )
+    fun getMyProfile(): PlayerProfileResponse {
+        val player = playerResolver.requirePlayer()
+        return ProfileRestMapper.toResponse(
+            getMyProfile.execute(GetMyProfileQuery(player.playerId, player.username)),
+            assetsConfig.baseUrl(),
+        )
+    }
 
     @PATCH
     @Path("/me")
@@ -160,6 +166,7 @@ class PlayerProfileResource(
         val player = playerResolver.requirePlayer()
         return ProfileRestMapper.toResponse(
             updateMyProfile.execute(ProfileRestMapper.toUpdateCommand(player.playerId, player.username, request)),
+            assetsConfig.baseUrl(),
         )
     }
 
@@ -253,7 +260,10 @@ class PlayerProfileResource(
         val result = initializeGame.execute(
             ProfileRestMapper.toInitializeCommand(player.playerId, player.username, idempotencyKey, request),
         )
-        return RestResponse.status(RestResponse.Status.CREATED, ProfileRestMapper.toResponse(result))
+        return RestResponse.status(
+            RestResponse.Status.CREATED,
+            ProfileRestMapper.toResponse(result, assetsConfig.baseUrl()),
+        )
     }
 
     @GET
@@ -297,5 +307,6 @@ class PlayerProfileResource(
                 limit = limit,
             ),
         ),
+        assetsConfig.baseUrl(),
     )
 }

@@ -21,6 +21,33 @@ class RestCollectionPurchaseGatewayTest {
     }
 
     @Test
+    fun `prevalidateHeal preserves rejection code on 200 response with eligible false`() {
+        val playerId = UUID.randomUUID()
+        val monsterId = UUID.randomUUID()
+        val client = StubCollectionTeamClient(
+            onPrevalidate = { _, _ ->
+                Response.ok(
+                    CollectionPrevalidationResponse(
+                        eligible = false,
+                        ownedMonsterId = monsterId.toString(),
+                        currentLevel = 4,
+                        currentHp = 100,
+                        maxHp = 100,
+                        code = "MONSTER_ALREADY_FULL_HP",
+                    ),
+                ).build()
+            },
+        )
+
+        val result = RestCollectionPurchaseGateway(client).prevalidateHeal(playerId, monsterId, 25)
+
+        assertEquals(false, result.eligible)
+        assertEquals(100, result.currentHp)
+        assertEquals(100, result.maxHp)
+        assertEquals("MONSTER_ALREADY_FULL_HP", result.rejectionCode)
+    }
+
+    @Test
     fun `prevalidateUpgrade sends LEVEL_UPGRADE and forwards X-Correlation-ID`() {
         val playerId = UUID.randomUUID()
         val monsterId = UUID.randomUUID()

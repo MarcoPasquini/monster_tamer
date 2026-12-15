@@ -119,22 +119,30 @@ data class TeamMemberSnapshot(
 }
 
 data class RewardSummary(
-    val totalCoins: Int,
-    val baseCoins: Int,
-    val duplicateBonusCoins: Int,
+    val totalCoins: Long,
+    val baseCoins: Long,
+    val duplicateBonusCoins: Long,
     val walletTransactionId: UUID? = null,
 ) {
     init {
-        if (totalCoins < 0) {
+        if (totalCoins < 0L) {
             throw DomainValidationException("totalCoins must be >= 0", "rewards.totalCoins")
         }
-        if (baseCoins < 0) {
+        if (baseCoins < 0L) {
             throw DomainValidationException("baseCoins must be >= 0", "rewards.baseCoins")
         }
-        if (duplicateBonusCoins < 0) {
+        if (duplicateBonusCoins < 0L) {
             throw DomainValidationException("duplicateBonusCoins must be >= 0", "rewards.duplicateBonusCoins")
         }
-        if (totalCoins != baseCoins + duplicateBonusCoins) {
+        val expectedTotal = try {
+            Math.addExact(baseCoins, duplicateBonusCoins)
+        } catch (exception: ArithmeticException) {
+            throw DomainValidationException(
+                "baseCoins ($baseCoins) + duplicateBonusCoins ($duplicateBonusCoins) overflows 64-bit integer",
+                "rewards.totalCoins",
+            )
+        }
+        if (totalCoins != expectedTotal) {
             throw DomainValidationException(
                 "totalCoins ($totalCoins) must equal baseCoins ($baseCoins) + duplicateBonusCoins ($duplicateBonusCoins)",
                 "rewards.totalCoins",

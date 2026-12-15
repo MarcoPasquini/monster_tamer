@@ -92,6 +92,7 @@ class EncounterPersistenceMapper(
                         currentHp = it.currentHp,
                     )
                 },
+                knockedOutMonsterIds = domain.knockedOutMonsterIds.map { it.toString() },
                 typeEffectiveness = domain.typeEffectiveness.toSnapshotMap().map { (pair, bp) ->
                     TypeEffectivenessPairJsonDto(
                         attackingType = pair.first.name,
@@ -146,6 +147,7 @@ class EncounterPersistenceMapper(
             teamSnapshot = teamSnapshot,
             opponentSnapshot = opponentSnapshot,
             teamMonsters = teamMonsters,
+            knockedOutMonsterIds = battleState.knockedOutMonsterIds.map(UUID::fromString),
             opponent = OpponentBattleState(snapshot = opponentSnapshot, currentHp = battleState.opponentCurrentHp),
             typeEffectiveness = TypeEffectivenessLookup(effectivenessMap),
             lastTurnSummary = lastSummary,

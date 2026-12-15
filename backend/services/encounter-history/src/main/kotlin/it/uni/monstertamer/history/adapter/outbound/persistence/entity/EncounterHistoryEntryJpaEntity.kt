@@ -51,13 +51,13 @@ class EncounterHistoryEntryJpaEntity {
     var threshold: Int = 0
 
     @Column(name = "coins_earned", nullable = false, updatable = false)
-    var coinsEarned: Int = 0
+    var coinsEarned: Long = 0L
 
     @Column(name = "base_coins", nullable = false, updatable = false)
-    var baseCoins: Int = 0
+    var baseCoins: Long = 0L
 
     @Column(name = "duplicate_bonus_coins", nullable = false, updatable = false)
-    var duplicateBonusCoins: Int = 0
+    var duplicateBonusCoins: Long = 0L
 
     @Column(name = "wallet_transaction_id", updatable = false)
     var walletTransactionId: UUID? = null

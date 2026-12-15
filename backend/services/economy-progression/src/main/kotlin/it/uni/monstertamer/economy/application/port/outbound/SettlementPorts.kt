@@ -85,6 +85,7 @@ data class EncounterCompletedCommand(
     val totalTurns: Int,
     val threshold: Int,
     val teamMonsters: List<BattleMonsterOutcome>,
+    val knockedOutOrder: List<UUID> = emptyList(),
     val flightPenaltyMonsterId: UUID?,
     val defeatedOpponent: DefeatedOpponent?,
     val teamSnapshot: List<TeamMemberSnapshot>,
@@ -107,6 +108,7 @@ data class SettledMonsterSummary(
     val elementType: String,
     val imageUrl: String,
     val level: Int,
+    val previousLevel: Int? = null,
     val currentHp: Int,
     val maxHp: Int,
     val attack: Int,
@@ -138,6 +140,7 @@ data class SettlementRewardSummary(
     val baseCoins: Long,
     val duplicateBonusCoins: Long,
     val totalCoins: Long,
+    val walletTransactionId: UUID? = null,
 )
 
 data class EncounterSettlementView(
@@ -159,6 +162,7 @@ data class EncounterSettlement(
     val status: SettlementStatus,
     val baseRewardCoins: Long?,
     val duplicateBonusCoins: Long?,
+    val walletTransactionId: UUID? = null,
     val consequenceResult: CollectionConsequenceResult?,
     val recoveryAttempts: Int,
 )

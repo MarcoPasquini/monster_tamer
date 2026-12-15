@@ -36,6 +36,7 @@ data class ClaimDailyBonusResponse(
     val walletBalanceCoins: Long,
     val nextGameDate: LocalDate,
     val nextDayRewardCoins: Long,
+    val alreadyClaimed: Boolean,
 )
 
 data class HealPurchaseRequest(
@@ -86,6 +87,7 @@ data class EncounterSettlementRewardResponse(
     val baseCoins: Long,
     val duplicateBonusCoins: Long,
     val totalCoins: Long,
+    val walletTransactionId: UUID?,
 )
 
 data class SettlementMonsterResponse(
@@ -96,6 +98,7 @@ data class SettlementMonsterResponse(
     val elementType: String,
     val imageUrl: String,
     val level: Int,
+    val previousLevel: Int? = null,
     val currentHp: Int,
     val maxHp: Int,
     val attack: Int,

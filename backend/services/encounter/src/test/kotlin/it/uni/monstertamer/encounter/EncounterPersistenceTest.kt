@@ -262,4 +262,88 @@ class EncounterPersistenceTest {
         assertEquals(0, recordedActions.size)
         assertNull(reloaded?.completedAt)
     }
+
+    @Test
+    fun `persists and reloads chronological knockedOutMonsterIds in battle state JSONB`() {
+        val playerId = UUID.randomUUID()
+        val now = Instant.parse("2026-12-06T16:00:00Z")
+        val strongOpponent = OpponentSelectionPolicy.buildOpponentSnapshot(pyrokit, listOf(20), 2)
+        val option = EncounterOptionSet(
+            id = UUID.randomUUID(),
+            playerId = playerId,
+            status = OptionSetStatus.CONSUMED,
+            lockedSpeciesId = pyrokit.id,
+            lockedThreshold = 2,
+            teamLevelsFingerprint = "1,1",
+            teamVersion = 1L,
+            opponent = strongOpponent,
+            idempotencyKey = null,
+            requestFingerprint = null,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val m1 = TeamMemberSnapshot(
+            slotPosition = 1,
+            ownedMonsterId = UUID.randomUUID(),
+            speciesId = aquafin.id,
+            speciesCode = aquafin.code,
+            speciesName = aquafin.name,
+            elementType = ElementType.GRASS,
+            imageUrl = aquafin.imageUrl,
+            level = 1,
+            initialHp = 10,
+            maxHp = 100,
+            attack = 10,
+            speed = 5,
+            abilities = aquafin.abilities,
+        )
+        val m2 = TeamMemberSnapshot(
+            slotPosition = 2,
+            ownedMonsterId = UUID.randomUUID(),
+            speciesId = aquafin.id,
+            speciesCode = aquafin.code,
+            speciesName = aquafin.name,
+            elementType = ElementType.GRASS,
+            imageUrl = aquafin.imageUrl,
+            level = 1,
+            initialHp = 10,
+            maxHp = 100,
+            attack = 10,
+            speed = 5,
+            abilities = aquafin.abilities,
+        )
+        val initial = Encounter.start(
+            id = UUID.randomUUID(),
+            playerId = playerId,
+            optionSetId = option.id,
+            startIdempotencyKey = "start-ko-persist",
+            startFingerprint = "fp-ko-persist",
+            teamSnapshot = listOf(m1, m2),
+            opponentSnapshot = strongOpponent,
+            typeEffectiveness = TestCombatFixtures.fullTypeEffectiveness(),
+            now = now,
+        )
+
+        val turn1 = initial.executeAction(
+            actionRecordId = UUID.randomUUID(),
+            commandId = UUID.randomUUID(),
+            idempotencyKey = "ko-p-1",
+            requestFingerprint = "fp-ko-p-1",
+            expectedVersion = 1L,
+            action = PlayerAction.Switch(m2.ownedMonsterId),
+            flightPenaltyChancePercent = 58,
+            randomSource = DeterministicQueueRandom(listOf(0, 1)),
+            now = now.plusSeconds(2),
+        )
+
+        QuarkusTransaction.requiringNew().run {
+            optionRepository.save(option)
+            encounterRepository.save(turn1.updatedEncounter)
+        }
+
+        val reloaded = QuarkusTransaction.requiringNew().call {
+            encounterRepository.findById(initial.id)
+        }
+        assertEquals(listOf(m2.ownedMonsterId), reloaded?.knockedOutMonsterIds)
+    }
 }

@@ -102,6 +102,7 @@ services:
       - collection_team_client_secret
       - economy_service_client_secret
       - player_profile_client_secret
+      - encounter_service_client_secret
       - source: keycloak_tls_cert
         target: keycloak_tls_cert.pem
       - source: keycloak_tls_key
@@ -158,6 +159,7 @@ services:
       PROFILE_ECONOMY_CLIENT_SCOPES: economy:write
       COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
       ECONOMY_PROGRESSION_URL: ${ECONOMY_PROGRESSION_URL:-https://economy-progression:8443}
+      PROFILE_ASSETS_BASE_URL: ${PROFILE_ASSETS_BASE_URL:-${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/api/v1/players/assets}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     secrets:
@@ -314,6 +316,8 @@ services:
       KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
       KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
       KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
+      ENCOUNTER_COLLECTION_CLIENT_ID: encounter
+      ENCOUNTER_COLLECTION_CLIENT_SCOPES: collection:read
       MONSTER_CATALOG_URL: https://monster-catalog:8443
       COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
       RABBITMQ_HOST: rabbitmq
@@ -326,6 +330,8 @@ services:
     secrets:
       - source: encounter_db_password
         target: db_password
+      - source: encounter_service_client_secret
+        target: oidc_client_secret
       - source: rabbitmq_password
         target: rabbitmq_password
       - source: encounter_tls_keystore
@@ -375,6 +381,8 @@ services:
       KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
       ECONOMY_INTERNAL_AUDIENCE: economy-progression-internal
       ECONOMY_GAME_TIMEZONE: ${ECONOMY_GAME_TIMEZONE:-UTC}
+      ECONOMY_DAILY_BONUS_BASE_REWARD_COINS: ${ECONOMY_DAILY_BONUS_BASE_REWARD_COINS:-100}
+      ECONOMY_DAILY_BONUS_CONSECUTIVE_DAY_INCREMENT_COINS: ${ECONOMY_DAILY_BONUS_CONSECUTIVE_DAY_INCREMENT_COINS:-25}
       ECONOMY_HEALING_RULES_VERSION: ${ECONOMY_HEALING_RULES_VERSION:-1}
       ECONOMY_HEALING_BASE_PRICE_COINS: ${ECONOMY_HEALING_BASE_PRICE_COINS:-100}
       ECONOMY_HEALING_BASE_HEAL_AMOUNT_HP: ${ECONOMY_HEALING_BASE_HEAL_AMOUNT_HP:-25}
@@ -672,6 +680,8 @@ secrets:
     file: .local/secrets/collection-team-client-secret
   encounter_db_password:
     file: .local/secrets/encounter-db-password
+  encounter_service_client_secret:
+    file: .local/secrets/encounter-service-client-secret
   encounter_tls_keystore:
     file: .local/secrets/encounter-tls-keystore.p12
   encounter_tls_keystore_password:

@@ -189,7 +189,7 @@ class HealPurchaseRejectedExceptionMapper : ExceptionMapper<HealPurchaseRejected
                 "The requested monster does not belong to the authenticated player",
                 "OWNERSHIP_VIOLATION",
             )
-            "MONSTER_KNOCKED_DOWN", "MONSTER_ALREADY_FULL_HP" -> PurchaseProblem(
+            "MONSTER_ALREADY_FULL_HP" -> PurchaseProblem(
                 422,
                 "Monster cannot be healed",
                 "The monster is not currently eligible for a healing purchase",

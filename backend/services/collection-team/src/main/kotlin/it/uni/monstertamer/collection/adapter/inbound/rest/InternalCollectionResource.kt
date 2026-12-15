@@ -355,7 +355,7 @@ class InternalCollectionResource(
             ),
             APIResponse(
                 responseCode = "422",
-                description = "Domain rule violation (MONSTER_KNOCKED_DOWN, TEAM_MONSTER_MISSING, UNKNOWN_SPECIES, INVALID_MONSTER_LEVEL)",
+                description = "Domain rule violation (MONSTER_KNOCKED_DOWN, TEAM_MONSTER_NOT_FOUND, UNKNOWN_SPECIES, INVALID_MONSTER_LEVEL)",
                 content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = ProblemDetails::class))],
             ),
             APIResponse(

@@ -1,5 +1,8 @@
 package it.uni.monstertamer.encounter.adapter.outbound.client
 
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.ObjectMapper
+import io.quarkus.oidc.client.OidcClientException
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException
 import it.uni.monstertamer.encounter.application.exception.TeamServiceUnavailableException
 import it.uni.monstertamer.encounter.application.port.outbound.TeamGateway
@@ -12,6 +15,7 @@ import it.uni.monstertamer.encounter.domain.model.TeamMemberSnapshot
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.Response
 import org.eclipse.microprofile.rest.client.inject.RestClient
 import org.jboss.logging.Logger
 import org.jboss.logging.MDC
@@ -21,28 +25,30 @@ import java.util.UUID
 class RestTeamGateway(
     @RestClient
     private val teamRestClient: TeamRestClient,
+    private val objectMapper: ObjectMapper,
 ) : TeamGateway {
     override fun fetchAndValidateActiveTeam(playerId: UUID): ValidatedTeamSnapshot {
-        val dto = fetchCurrentTeamWithRetry()
-        if (dto.playerId.isBlank() || UUID.fromString(dto.playerId) != playerId) {
+        val dto = validateTeamWithRetry(playerId)
+        val returnedPlayerId = try {
+            UUID.fromString(dto.playerId)
+        } catch (exception: IllegalArgumentException) {
+            throw TeamServiceUnavailableException("Collection & Team returned malformed playerId", exception)
+        }
+        if (returnedPlayerId != playerId) {
             throw OwnershipViolationException("Collection & Team returned a team not belonging to player '$playerId'")
         }
         if (!dto.valid || dto.slots.isEmpty()) {
             val firstError = dto.validationErrors.firstOrNull() ?: ERR_TEAM_EMPTY
             throw DomainRuleException(
                 code = firstError,
-                title = "Active team is not valid for an encounter",
-                message = when (firstError) {
-                    ERR_TEAM_EMPTY -> "Select at least one monster before starting an encounter"
-                    ERR_TEAM_MONSTER_INELIGIBLE -> "Remove or heal exhausted monsters before starting an encounter"
-                    else -> "Active team failed validation ($firstError)"
-                },
+                title = INVALID_TEAM_TITLE,
+                message = defaultMessageFor(firstError),
             )
         }
         if (dto.slots.size > TeamMemberSnapshot.MAX_TEAM_SIZE) {
             throw DomainRuleException(
                 code = "TEAM_TOO_LARGE",
-                title = "Active team is not valid for an encounter",
+                title = INVALID_TEAM_TITLE,
                 message = "A team cannot exceed ${TeamMemberSnapshot.MAX_TEAM_SIZE} monsters",
             )
         }
@@ -59,7 +65,7 @@ class RestTeamGateway(
         } catch (exception: DomainValidationException) {
             throw DomainRuleException(
                 code = ERR_TEAM_MONSTER_INELIGIBLE,
-                title = "Active team is not valid for an encounter",
+                title = INVALID_TEAM_TITLE,
                 message = exception.message,
             )
         } catch (exception: IllegalArgumentException) {
@@ -69,14 +75,14 @@ class RestTeamGateway(
         if (members.distinctBy { it.ownedMonsterId }.size != members.size) {
             throw DomainRuleException(
                 code = "TEAM_DUPLICATE_MONSTER",
-                title = "Active team is not valid for an encounter",
+                title = INVALID_TEAM_TITLE,
                 message = "Duplicate monsters are not allowed in an encounter team",
             )
         }
         if (members.distinctBy { it.slotPosition }.size != members.size) {
             throw DomainRuleException(
                 code = "TEAM_INVALID_SLOTS",
-                title = "Active team is not valid for an encounter",
+                title = INVALID_TEAM_TITLE,
                 message = "Duplicate team slot positions are not allowed",
             )
         }
@@ -89,33 +95,87 @@ class RestTeamGateway(
         )
     }
 
-    private fun fetchCurrentTeamWithRetry(): CurrentTeamClientDto {
+    private fun validateTeamWithRetry(playerId: UUID): CurrentTeamClientDto {
+        val request = ValidateTeamClientRequest(playerId = playerId.toString())
+        val correlationId = currentCorrelationId()
         var lastException: Exception? = null
         for (attempt in 0 until MAX_ATTEMPTS) {
-            try {
-                return teamRestClient.getCurrentTeam(currentCorrelationId())
+            val response = try {
+                teamRestClient.validateTeam(correlationId, request)
             } catch (exception: WebApplicationException) {
-                lastException = exception
-                val status = exception.response?.status ?: HTTP_INTERNAL_ERROR
-                if (status < HTTP_INTERNAL_ERROR || attempt == MAX_ATTEMPTS - 1) {
-                    throw TeamServiceUnavailableException(
-                        "Collection & Team request failed with status $status",
-                        exception,
-                    )
+                exception.response ?: run {
+                    lastException = exception
+                    if (attempt == MAX_ATTEMPTS - 1) {
+                        throw TeamServiceUnavailableException("Collection & Team request failed without a response", exception)
+                    }
+                    continue
                 }
-                LOGGER.warnf("Retrying Collection & Team getCurrentTeam after status %d (attempt %d)", status, attempt + 1)
+            } catch (exception: OidcClientException) {
+                throw TeamServiceUnavailableException(
+                    "Unable to acquire Keycloak service token for Collection & Team",
+                    exception,
+                )
             } catch (exception: ProcessingException) {
                 lastException = exception
                 if (attempt == MAX_ATTEMPTS - 1) {
-                    throw TeamServiceUnavailableException(
-                        "Collection & Team request timed out or failed",
-                        exception,
-                    )
+                    throw TeamServiceUnavailableException("Collection & Team request timed out or failed", exception)
                 }
-                LOGGER.warnf("Retrying Collection & Team getCurrentTeam after transport error (attempt %d)", attempt + 1)
+                LOGGER.warnf("Retrying Collection & Team validateTeam after transport error (attempt %d)", attempt + 1)
+                continue
+            }
+
+            try {
+                val status = response.status
+                val rawBody = readBodySafely(response)
+                if (status == Response.Status.OK.statusCode) {
+                    return parseTeamBody(rawBody)
+                }
+                if (status == HTTP_UNPROCESSABLE_ENTITY) {
+                    throw toDomainRuleException(rawBody)
+                }
+                val retryable = status >= HTTP_INTERNAL_ERROR || status in RETRYABLE_CLIENT_STATUSES
+                if (!retryable || attempt == MAX_ATTEMPTS - 1) {
+                    throw TeamServiceUnavailableException("Collection & Team request failed with status $status")
+                }
+                LOGGER.warnf("Retrying Collection & Team validateTeam after status %d (attempt %d)", status, attempt + 1)
+            } finally {
+                response.close()
             }
         }
         throw TeamServiceUnavailableException("Collection & Team unavailable", lastException)
+    }
+
+    private fun parseTeamBody(rawBody: String): CurrentTeamClientDto = try {
+        objectMapper.readValue(rawBody, CurrentTeamClientDto::class.java)
+    } catch (exception: JsonProcessingException) {
+        throw TeamServiceUnavailableException("Collection & Team returned malformed team JSON", exception)
+    }
+
+    private fun toDomainRuleException(rawBody: String): DomainRuleException {
+        val problem = try {
+            objectMapper.readValue(rawBody, TeamProblemClientDto::class.java)
+        } catch (_: JsonProcessingException) {
+            TeamProblemClientDto()
+        }
+        val code = problem.code?.takeIf(String::isNotBlank) ?: ERR_TEAM_EMPTY
+        return DomainRuleException(
+            code = code,
+            title = problem.title?.takeIf(String::isNotBlank) ?: INVALID_TEAM_TITLE,
+            message = problem.detail?.takeIf(String::isNotBlank) ?: defaultMessageFor(code),
+        )
+    }
+
+    private fun readBodySafely(response: Response): String = try {
+        response.readEntity(String::class.java).orEmpty()
+    } catch (exception: RuntimeException) {
+        LOGGER.debugf(exception, "Failed to read Collection & Team response body")
+        ""
+    }
+
+    private fun defaultMessageFor(errorCode: String): String = when (errorCode) {
+        ERR_TEAM_EMPTY -> "Select at least one monster before starting an encounter"
+        ERR_TEAM_MONSTER_INELIGIBLE -> "Remove or heal exhausted monsters before starting an encounter"
+        else -> "Active team failed validation ($errorCode)"
     }
 
     private fun currentCorrelationId(): String? = MDC.get("correlationId")?.toString()
@@ -160,10 +220,13 @@ class RestTeamGateway(
     }
 
     companion object {
+        private const val INVALID_TEAM_TITLE = "Active team is not valid for an encounter"
         private const val ERR_TEAM_EMPTY = "TEAM_EMPTY"
         private const val ERR_TEAM_MONSTER_INELIGIBLE = "TEAM_MONSTER_INELIGIBLE"
+        private const val HTTP_UNPROCESSABLE_ENTITY = 422
         private const val HTTP_INTERNAL_ERROR = 500
         private const val MAX_ATTEMPTS = 2
+        private val RETRYABLE_CLIENT_STATUSES = setOf(408, 429)
         private val LOGGER = Logger.getLogger(RestTeamGateway::class.java)
     }
 }

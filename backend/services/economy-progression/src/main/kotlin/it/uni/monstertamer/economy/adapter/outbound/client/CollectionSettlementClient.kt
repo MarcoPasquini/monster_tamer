@@ -30,6 +30,7 @@ data class ApplyEncounterConsequencesRequest(
     val encounterId: String,
     val outcome: String,
     val teamMonsters: List<BattleMonsterOutcomeRequest>,
+    val knockedOutOrder: List<String> = emptyList(),
     val flightPenaltyMonsterId: String?,
     val defeatedOpponent: DefeatedOpponentRequest?,
 )

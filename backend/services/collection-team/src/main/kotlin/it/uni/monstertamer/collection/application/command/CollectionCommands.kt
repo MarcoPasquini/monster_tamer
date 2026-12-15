@@ -58,6 +58,7 @@ data class ApplyEncounterConsequencesCommand(
     val idempotencyKey: String? = null,
     val outcome: EncounterOutcome,
     val teamMonsters: List<BattleMonsterOutcomeInput>,
+    val knockedOutOrder: List<UUID> = emptyList(),
     val flightPenaltyMonsterId: UUID? = null,
     val defeatedOpponent: DefeatedOpponentInput? = null,
 )

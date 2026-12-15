@@ -21,6 +21,20 @@ object TestJwtTokens {
         expiresAt = expiresAt,
     )
 
+    fun serviceToken(
+        clientId: String = "encounter",
+        scope: String = "collection:read",
+        audience: String = "collection-team-internal",
+        issuer: String = KeycloakTestTokens.DEFAULT_ISSUER,
+        expiresAt: Instant = Instant.now().plusSeconds(600),
+    ): String = KeycloakTestTokens.serviceToken(
+        clientId = clientId,
+        scope = scope,
+        audience = audience,
+        issuer = issuer,
+        expiresAt = expiresAt,
+    )
+
     fun tamperedToken(playerId: UUID = UUID.randomUUID()): String = KeycloakTestTokens.tamperedToken(playerId)
 
     fun algNoneToken(playerId: UUID = UUID.randomUUID()): String = KeycloakTestTokens.algNoneToken(playerId)
