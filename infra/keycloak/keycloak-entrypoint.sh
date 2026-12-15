@@ -85,19 +85,85 @@ configure_keycloak() {
                 kcadm delete "clients/$web_client_id/protocol-mappers/models/$legacy_mapper_id" -r "$realm"
             fi
         done
+
+        ensure_web_client_mapper() {
+            local mapper_name="$1"
+            local mapper_definition="$2"
+            local mapper_id
+            mapper_id="$(printf '%s\n' "$mappers_compact" | grep -o "\"id\":\"[^\"]*\",\"name\":\"$mapper_name\"" | sed 's/.*"id":"\([^"]*\)".*/\1/' | head -n 1 || true)"
+            if [[ -n "$mapper_id" ]]; then
+                printf '%s\n' "$mapper_definition" | kcadm update "clients/$web_client_id/protocol-mappers/models/$mapper_id" -r "$realm" -f -
+            else
+                printf '%s\n' "$mapper_definition" | kcadm create "clients/$web_client_id/protocol-mappers/models" -r "$realm" -f - >/dev/null
+            fi
+        }
+
+        ensure_web_client_mapper monster-tamer-api-audience '{
+            "name": "monster-tamer-api-audience",
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-audience-mapper",
+            "config": {
+                "included.custom.audience": "monster-tamer-api",
+                "id.token.claim": "false",
+                "access.token.claim": "true",
+                "introspection.token.claim": "true"
+            }
+        }'
+        ensure_web_client_mapper subject '{
+            "name": "subject",
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-usermodel-property-mapper",
+            "config": {
+                "user.attribute": "id",
+                "claim.name": "sub",
+                "jsonType.label": "String",
+                "id.token.claim": "true",
+                "access.token.claim": "true",
+                "introspection.token.claim": "true",
+                "userinfo.token.claim": "true"
+            }
+        }'
+        ensure_web_client_mapper username '{
+            "name": "username",
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-usermodel-property-mapper",
+            "config": {
+                "user.attribute": "username",
+                "claim.name": "preferred_username",
+                "jsonType.label": "String",
+                "id.token.claim": "true",
+                "access.token.claim": "true",
+                "introspection.token.claim": "true",
+                "userinfo.token.claim": "true"
+            }
+        }'
     fi
 
-    kcadm update "realms/$realm" -s attributes.userProfileEnabled=false -s loginTheme=monster-tamer
+    kcadm update "realms/$realm" -s attributes.userProfileEnabled=false -s loginTheme=monster-tamer -s verifyEmail=false
     kcadm update authentication/required-actions/CONFIGURE_TOTP -r "$realm" -s defaultAction=true
-    kcadm update authentication/required-actions/VERIFY_EMAIL -r "$realm" -s defaultAction=true
+    kcadm update authentication/required-actions/VERIFY_EMAIL -r "$realm" -s defaultAction=false
+    sync_web_logout_redirects() {
+        local logout_redirect_uris="$1"
+        local client_json escaped_logout_redirect_uris
+        client_json="$(kcadm get "clients/$web_client_id" -r "$realm")"
+        if ! printf '%s\n' "$client_json" | grep -q '"post.logout.redirect.uris"'; then
+            echo "Keycloak monster-tamer-web client has no post-logout redirect configuration" >&2
+            return 1
+        fi
+        escaped_logout_redirect_uris="$(printf '%s' "$logout_redirect_uris" | sed 's/[\\&]/\\&/g')"
+        printf '%s\n' "$client_json" | sed -E "s|\"post.logout.redirect.uris\"[[:space:]]*:[[:space:]]*\"[^\"]*\"|\"post.logout.redirect.uris\": \"${escaped_logout_redirect_uris}\"|" | kcadm update "clients/$web_client_id" -r "$realm" -f -
+    }
+
     if [[ -n "${KEYCLOAK_WEB_REDIRECT_URI:-}" ]]; then
         if [[ -z "$web_client_id" ]]; then
             echo "Keycloak monster-tamer-web client was not imported" >&2
             return 1
         fi
         kcadm update "clients/$web_client_id" -r "$realm" \
-            -s "redirectUris=[\"$KEYCLOAK_WEB_REDIRECT_URI\"]" \
-            -s "attributes.post.logout.redirect.uris=${KEYCLOAK_WEB_LOGOUT_REDIRECT_URI:-$KEYCLOAK_WEB_REDIRECT_URI}"
+            -s "redirectUris=[\"$KEYCLOAK_WEB_REDIRECT_URI\"]"
+        sync_web_logout_redirects "${KEYCLOAK_WEB_LOGOUT_REDIRECT_URI:-${KEYCLOAK_PUBLIC_URL}/}"
+    elif [[ -n "$web_client_id" ]]; then
+        sync_web_logout_redirects "http://localhost:3000/##https://localhost:8443/"
     fi
 
     local provider provider_id provider_secret provider_client_id
