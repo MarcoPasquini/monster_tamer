@@ -41,14 +41,18 @@ Generate local-only secrets and distinct self-signed TLS certificates:
 
 The script is idempotent and writes only to `.local/secrets`, which is ignored by Git. It generates database credentials, Keycloak admin/service-client secrets (`collection-team-client-secret`, `economy-service-client-secret`, `player-profile-client-secret`, `encounter-service-client-secret`), RabbitMQ credentials, and per-service TLS keystores/truststores. Do not replace database or service-client secrets while retaining the database volume. Deployment environments should provide their own certificates, trust roots, and secrets.
 
-Build and start everything:
+Build and start the backend first, then the frontend:
 
 ```bash
-docker compose up --build -d
-docker compose ps
+docker compose -f compose.yaml up --build --detach --wait
+docker compose -f compose.frontend.yaml up --build --detach --wait
+docker compose -f compose.yaml ps
+docker compose -f compose.frontend.yaml ps
 ```
 
-Traefik serves the frontend, Keycloak game realm, and API on `https://localhost:8443`; HTTP port 80 redirects to HTTPS. Backend, database, broker, Mailpit, and Keycloak admin ports are not published directly to the host. The local certificate is self-signed, so clients must trust `.local/secrets/traefik-tls-cert.pem` explicitly.
+`compose.yaml` contains the backend, infrastructure, and Traefik gateway and runs independently of the frontend. `compose.frontend.yaml` contains only Nginx and attaches it to the separate `monster-tamer-frontend` network; it cannot reach the backend network directly. Traefik joins both networks and is the only path between the browser, frontend, and backend.
+
+Traefik serves the frontend, Keycloak game realm, and API on `https://localhost:8443`; HTTP port 80 redirects to HTTPS. Backend, database, broker, Mailpit, frontend, and Keycloak admin ports are not published directly to the host. The local certificate is self-signed, so clients must trust `.local/secrets/traefik-tls-cert.pem` explicitly.
 
 Run the complete HTTPS/OIDC smoke test:
 
@@ -64,10 +68,11 @@ Test upgrading an existing pre-Profile/pre-Collection/pre-Encounter/pre-Economy/
 ./infra/scripts/test-postgres-upgrade.sh
 ```
 
-Stop the stack while preserving accounts:
+Stop the frontend and backend while preserving accounts:
 
 ```bash
-docker compose down
+docker compose -f compose.frontend.yaml down
+docker compose -f compose.yaml down
 ```
 
 The named `postgres-data` volume is preserved. Do not use `down -v` unless intentionally deleting local data.
@@ -166,7 +171,8 @@ infra/
 ├── rabbitmq/                       # AMQPS TLS broker configuration
 ├── scripts/                        # Local secrets, HTTPS smoke test, upgrade test, CD helper
 └── traefik/                        # Static and dynamic gateway configuration
-compose.yaml                        # Full production-like local stack
+compose.yaml                        # Backend, infrastructure, and Traefik stack
+compose.frontend.yaml               # Separately deployable frontend stack and network attachment
 frontend/                           # React application and unprivileged Nginx image
 ```
 

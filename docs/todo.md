@@ -25,10 +25,10 @@ contingencies (collisioni se non a turni?, casi limite, cose simultanee, crash, 
   - [ ] Tutta l'architettura back-end deve buildare e runnare con docker compose up
 - [ ] Scrivere il README.md con una sezione "Get Started" con comandi per installare, buildare, eseguire il backend ed eseguire i test
 - [ ] requirements.txt con versioni pinnate
-- [ ] Frontend deve essere minimale, esterno dal docker compose del back-end, in una rete differente e interagire col backend solo tramite HTTPS (chiamate API) verso il gateway, quindi docker separato.
+- [x] Frontend deve essere minimale, esterno dal docker compose del back-end, in una rete differente e interagire col backend solo tramite HTTPS (chiamate API) verso il gateway, quindi docker separato.
   - [ ] No business logic significativa
-  - [ ] Backend non deve dipendere per essere up da front end
-  - [ ] README.md fatto bene in cui spieghi come usare front-end (stessa roba di backend)
+  - [x] Backend non deve dipendere per essere up da front end
+  - [x] README.md fatto bene in cui spieghi come usare front-end (stessa roba di backend)
   - [ ] Se usi della logica nel frontend mettilo nel report giustificato
 - [ ] Documentazione
   - [ ] Report finale in PDF (seguendo suo formato)

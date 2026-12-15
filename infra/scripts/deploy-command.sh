@@ -24,7 +24,7 @@ case "$action" in
         while IFS= read -r path; do
             [[ "$path" != /* && "$path" != *..* ]] || fail "unsafe archive path: $path"
             case "$path" in
-                compose.yaml | infra/ | infra/*) ;;
+                compose.yaml | compose.frontend.yaml | infra/ | infra/*) ;;
                 *) fail "unexpected archive path: $path" ;;
             esac
         done < <(tar -tzf "$archive")
@@ -32,6 +32,7 @@ case "$action" in
         mkdir -p "$DEPLOY_ROOT"
         rsync -a --delete "$staging/infra/" "$DEPLOY_ROOT/infra/"
         install -m 0644 "$staging/compose.yaml" "$DEPLOY_ROOT/compose.yaml"
+        install -m 0644 "$staging/compose.frontend.yaml" "$DEPLOY_ROOT/compose.frontend.yaml"
         install -m 0755 "$staging/infra/scripts/deploy-command.sh" "$next_command"
         mv "$next_command" "$HOME/bin/monster-tamer-deploy"
         ;;
@@ -130,11 +131,14 @@ case "$action" in
         export GAME_BFF_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-game-bff"
         export FRONTEND_IMAGE="$REGISTRY_NAMESPACE/monster-tamer-frontend"
         docker login ghcr.io --username "$registry_actor" --password-stdin
-        docker compose pull keycloak player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff frontend
-        docker compose up --detach --wait postgres
-        docker compose exec -T -e PGHOST=127.0.0.1 postgres bash /infra/postgres/provision-roles.sh
-        docker compose up --detach --wait --remove-orphans
-        docker compose ps
+        docker compose -f compose.yaml pull keycloak player-profile monster-catalog collection-team encounter economy-progression encounter-history game-bff
+        docker compose -f compose.frontend.yaml pull frontend
+        docker compose -f compose.yaml up --detach --wait postgres
+        docker compose -f compose.yaml exec -T -e PGHOST=127.0.0.1 postgres bash /infra/postgres/provision-roles.sh
+        docker compose -f compose.yaml up --detach --wait --remove-orphans
+        docker compose -f compose.frontend.yaml up --detach --wait
+        docker compose -f compose.yaml ps
+        docker compose -f compose.frontend.yaml ps
         ;;
     *)
         fail "unsupported command"
