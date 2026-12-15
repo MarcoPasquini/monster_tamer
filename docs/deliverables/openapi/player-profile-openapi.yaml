@@ -4,10 +4,12 @@ info:
   description: "Authoritative player profile, avatar, durable game-initialization\
     \ orchestration, and friend management service."
   title: player-profile-service API
-  version: 1.0.0-SNAPSHOT
+  version: 1.0.0
 servers:
 - url: https://localhost:8443
   description: Traefik HTTPS API Gateway
+- url: https://player-profile:8443
+  description: Direct internal HTTPS service URL (Docker Compose backend network)
 components:
   schemas:
     AvatarOptionResponse:
@@ -218,9 +220,7 @@ components:
       - starterSpeciesIds
       properties:
         starterSpeciesIds:
-          type:
-          - array
-          - "null"
+          type: array
           items:
             type: string
           description: Selected starter species UUID(s) from Monster Catalog.
@@ -449,9 +449,7 @@ components:
       - targetPlayerId
       properties:
         targetPlayerId:
-          type:
-          - string
-          - "null"
+          type: string
           description: Target player UUID to invite as a friend.
           format: uuid
     UpdateMyProfileRequest:
@@ -501,7 +499,7 @@ paths:
       summary: List friends and pending friend requests
       description: "Returns the authenticated player's active friends, received pending\
         \ requests, and sent pending requests separately, excluding unrelated relationships\
-        \ (US-28 Case 5)."
+        \ (US-34 Cases 1 & 3)."
       tags:
       - Friends
       responses:
@@ -529,7 +527,7 @@ paths:
     post:
       summary: Send a friend request
       description: Creates a pending friend request from the authenticated player
-        to an initialized player (initialized=true) (US-28 Cases 2 & 7). Uninitialized
+        to an initialized player (initialized=true) (US-33 Cases 2 & 3). Uninitialized
         or unknown target players return 404 PLAYER_NOT_FOUND.
       tags:
       - Friends
@@ -590,9 +588,9 @@ paths:
   /api/v1/friends/requests/{friendshipId}:
     get:
       summary: Inspect a friend request or friendship
-      description: Returns details only if the authenticated player is one of the
-        two participants; rejects unrelated callers with 403 OWNERSHIP_VIOLATION (US-28
-        Case 8).
+      description: "Returns details only if the authenticated player is one of the\
+        \ two participants; rejects unrelated callers with 403 OWNERSHIP_VIOLATION\
+        \ (US-33 Case 6, US-34 Case 3)."
       tags:
       - Friends
       parameters:
@@ -638,7 +636,7 @@ paths:
     delete:
       summary: Cancel a sent friend request
       description: "Deletes a PENDING friend request sent by the authenticated player,\
-        \ allowing future requests. Only the sender may cancel (US-28 Cases 4 & 8)."
+        \ allowing future requests. Only the sender may cancel (US-33 Cases 5 & 6)."
       tags:
       - Friends
       parameters:
@@ -689,7 +687,7 @@ paths:
       description: Idempotently transitions a PENDING friend request to ACCEPTED using
         friendshipId as natural operation key. Only the addressee may accept; repeating
         the call as the addressee after acceptance returns 200 OK with the existing
-        accepted friendship (US-28 Cases 3 & 8).
+        accepted friendship (US-33 Cases 4 & 6).
       tags:
       - Friends
       parameters:
@@ -736,8 +734,8 @@ paths:
     post:
       summary: Decline a received friend request
       description: "Deletes a PENDING friend request without creating a friendship,\
-        \ allowing future requests. Only the addressee may decline (US-28 Cases 4\
-        \ & 8)."
+        \ allowing future requests. Only the addressee may decline (US-33 Cases 5\
+        \ & 6)."
       tags:
       - Friends
       parameters:
@@ -786,7 +784,7 @@ paths:
     delete:
       summary: Remove an active friend
       description: Deletes an ACCEPTED friendship between the authenticated player
-        and friendPlayerId for both players (US-28 Case 6).
+        and friendPlayerId for both players (US-34 Cases 2 & 3).
       tags:
       - Friends
       parameters:
@@ -903,8 +901,8 @@ paths:
       description: "Updates displayName, avatarId, and/or timezone, and keeps the\
         \ locally projected Keycloak preferred_username claim synchronized. Absent\
         \ fields remain unchanged; explicit null clears avatarId and is rejected for\
-        \ displayName and timezone. Accounts become discoverable in US-28 player search\
-        \ once first-time initialization completes."
+        \ displayName and timezone. Accounts become discoverable in US-33 player search\
+        \ once first-time initialization completes (US-04)."
       tags:
       - Player Profile
       requestBody:
@@ -983,13 +981,13 @@ paths:
   /api/v1/players/me/initialization:
     post:
       summary: Initialize first-time gameplay for the authenticated player
-      description: Durably and idempotently orchestrates starter granting via Collection
-        & Team (Keycloak client_credentials) and wallet initialization via Economy
-        & Progression (Keycloak client_credentials). Projects preferred_username locally
-        on the profile anchor; optional profile changes and initialized=true (making
-        the player discoverable in US-28 search) are applied atomically only on completion.
-        Supports both client retries with the same Idempotency-Key and scheduled background
-        recovery.
+      description: "Durably and idempotently orchestrates starter granting via Collection\
+        \ & Team (Keycloak client_credentials) and wallet initialization via Economy\
+        \ & Progression (Keycloak client_credentials). Projects preferred_username\
+        \ locally on the profile anchor; optional profile changes and initialized=true\
+        \ (making the player discoverable in US-33 search) are applied atomically\
+        \ only on completion (US-08, US-09). Supports both client retries with the\
+        \ same Idempotency-Key and scheduled background recovery."
       tags:
       - Player Profile
       parameters:
@@ -999,9 +997,7 @@ paths:
         schema:
           maxLength: 128
           minLength: 1
-          type:
-          - string
-          - "null"
+          type: string
         in: header
       requestBody:
         content:
@@ -1117,9 +1113,7 @@ paths:
         schema:
           maxLength: 32
           minLength: 2
-          type:
-          - string
-          - "null"
+          type: string
         name: query
         in: query
       responses:

@@ -14,11 +14,12 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server
 @OpenAPIDefinition(
     info = Info(
         title = "collection-team-service API",
-        version = "1.0.0-SNAPSHOT",
+        version = "1.0.0",
         description = "Manages player-owned monster instances, active teams, knockdown/healing state, and internal collection workflows.",
     ),
     servers = [
         Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+        Server(url = "https://collection-team:8443", description = "Direct internal HTTPS service URL (Docker Compose backend network)"),
     ],
     security = [SecurityRequirement(name = "bearerAuth")],
     components = Components(

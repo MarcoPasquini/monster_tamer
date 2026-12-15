@@ -181,6 +181,7 @@ class GameResource(
     @Operation(
         summary = "Unmatched Game BFF route placeholder",
         description = "Authenticated GET requests to unknown sub-paths under /api/v1/game return 404 Problem Details, and non-GET requests return 405 METHOD_NOT_ALLOWED.",
+        hidden = true,
     )
     @APIResponses(
         value = [

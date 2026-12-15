@@ -11,7 +11,13 @@ import java.time.Instant
 
 class SaveTeamRequest {
     @NotNull
-    @field:Schema(description = "Ordered list of 1..3 owned monster UUIDs forming the active team.", minItems = 1, maxItems = 3)
+    @field:Schema(
+        description = "Ordered list of 1..3 owned monster UUIDs forming the active team.",
+        required = true,
+        nullable = false,
+        minItems = 1,
+        maxItems = 3,
+    )
     var monsterIds: List<String>? = null
     var expectedVersion: Long? = null
 }
@@ -20,22 +26,25 @@ class SaveTeamRequest {
 
 class GrantStartersRequest {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var playerId: String? = null
 
     @NotNull
-    @field:Schema(description = "Starter species UUID(s) to grant.", minItems = 1)
+    @field:Schema(description = "Starter species UUID(s) to grant.", required = true, nullable = false, minItems = 1)
     var speciesIds: List<String>? = null
 }
 
 class PrevalidatePurchaseRequest {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var playerId: String? = null
 
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var ownedMonsterId: String? = null
 
     @NotBlank
-    @field:Schema(description = "Purchase operation type", enumeration = ["HEAL", "LEVEL_UPGRADE"])
+    @field:Schema(description = "Purchase operation type", required = true, nullable = false, enumeration = ["HEAL", "LEVEL_UPGRADE"])
     var operationType: String? = null
 
     var healAmount: Int? = null
@@ -44,21 +53,26 @@ class PrevalidatePurchaseRequest {
 
 class ApplyHealPurchaseRequest {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var playerId: String? = null
 
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var ownedMonsterId: String? = null
 
     @NotNull
     @Min(1)
+    @field:Schema(required = true, nullable = false)
     var healAmount: Int? = null
 }
 
 class ApplyLevelUpgradeRequest {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var playerId: String? = null
 
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var ownedMonsterId: String? = null
 
     var expectedCurrentLevel: Int? = null
@@ -66,36 +80,53 @@ class ApplyLevelUpgradeRequest {
 
 class BattleMonsterOutcomeDto {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var ownedMonsterId: String? = null
 
     @NotNull
     @Min(0)
+    @field:Schema(required = true, nullable = false)
     var remainingHp: Int? = null
 }
 
 class DefeatedOpponentDto {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var speciesId: String? = null
 
     @NotNull
     @Min(1)
+    @field:Schema(required = true, nullable = false)
     var level: Int? = null
 }
 
 class ApplyEncounterConsequencesRequest {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var playerId: String? = null
 
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var encounterId: String? = null
 
     @NotBlank
-    @field:Schema(description = "Authoritative encounter outcome", enumeration = ["VICTORY", "DEFEAT", "FLIGHT"])
+    @field:Schema(
+        description = "Authoritative encounter outcome",
+        required = true,
+        nullable = false,
+        enumeration = ["VICTORY", "DEFEAT", "FLIGHT"],
+    )
     var outcome: String? = null
 
     @NotNull
     @Valid
-    @field:Schema(description = "Post-battle HP state of the 1..3 active team monsters", minItems = 1, maxItems = 3)
+    @field:Schema(
+        description = "Post-battle HP state of the 1..3 active team monsters",
+        required = true,
+        nullable = false,
+        minItems = 1,
+        maxItems = 3,
+    )
     var teamMonsters: List<BattleMonsterOutcomeDto>? = null
 
     var knockedOutOrder: List<String>? = null
@@ -108,6 +139,7 @@ class ApplyEncounterConsequencesRequest {
 
 class ValidateTeamRequest {
     @NotBlank
+    @field:Schema(required = true, nullable = false)
     var playerId: String? = null
     var expectedVersion: Long? = null
     var lastCompletedEncounterId: String? = null

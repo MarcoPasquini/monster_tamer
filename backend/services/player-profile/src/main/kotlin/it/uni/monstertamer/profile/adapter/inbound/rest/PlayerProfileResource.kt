@@ -126,7 +126,7 @@ class PlayerProfileResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Partially update the authenticated player's profile",
-        description = "Updates displayName, avatarId, and/or timezone, and keeps the locally projected Keycloak preferred_username claim synchronized. Absent fields remain unchanged; explicit null clears avatarId and is rejected for displayName and timezone. Accounts become discoverable in US-28 player search once first-time initialization completes.",
+        description = "Updates displayName, avatarId, and/or timezone, and keeps the locally projected Keycloak preferred_username claim synchronized. Absent fields remain unchanged; explicit null clears avatarId and is rejected for displayName and timezone. Accounts become discoverable in US-33 player search once first-time initialization completes (US-04).",
     )
     @APIResponses(
         value = [
@@ -205,7 +205,7 @@ class PlayerProfileResource(
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Initialize first-time gameplay for the authenticated player",
-        description = "Durably and idempotently orchestrates starter granting via Collection & Team (Keycloak client_credentials) and wallet initialization via Economy & Progression (Keycloak client_credentials). Projects preferred_username locally on the profile anchor; optional profile changes and initialized=true (making the player discoverable in US-28 search) are applied atomically only on completion. Supports both client retries with the same Idempotency-Key and scheduled background recovery.",
+        description = "Durably and idempotently orchestrates starter granting via Collection & Team (Keycloak client_credentials) and wallet initialization via Economy & Progression (Keycloak client_credentials). Projects preferred_username locally on the profile anchor; optional profile changes and initialized=true (making the player discoverable in US-33 search) are applied atomically only on completion (US-08, US-09). Supports both client retries with the same Idempotency-Key and scheduled background recovery.",
     )
     @APIResponses(
         value = [
@@ -251,7 +251,7 @@ class PlayerProfileResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for game initialization",
             required = true,
-            schema = Schema(type = SchemaType.STRING, minLength = 1, maxLength = 128),
+            schema = Schema(type = SchemaType.STRING, minLength = 1, maxLength = 128, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         request: InitializeGameRequest?,
@@ -300,7 +300,7 @@ class PlayerProfileResource(
         @Parameter(
             description = "Case-insensitive username substring query (2..32 characters after trim)",
             required = true,
-            schema = Schema(type = SchemaType.STRING, minLength = 2, maxLength = 32),
+            schema = Schema(type = SchemaType.STRING, minLength = 2, maxLength = 32, nullable = false),
         )
         @QueryParam("query") query: String?,
         @Parameter(

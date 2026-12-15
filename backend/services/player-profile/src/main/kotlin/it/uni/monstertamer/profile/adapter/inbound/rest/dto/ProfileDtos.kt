@@ -71,6 +71,7 @@ class InitializeGameRequest {
     @field:Schema(
         description = "Selected starter species UUID(s) from Monster Catalog.",
         required = true,
+        nullable = false,
         minItems = 1,
     )
     var starterSpeciesIds: List<String>? = null
@@ -99,6 +100,7 @@ class SendFriendRequestDto {
         description = "Target player UUID to invite as a friend.",
         format = "uuid",
         required = true,
+        nullable = false,
     )
     var targetPlayerId: String? = null
 }

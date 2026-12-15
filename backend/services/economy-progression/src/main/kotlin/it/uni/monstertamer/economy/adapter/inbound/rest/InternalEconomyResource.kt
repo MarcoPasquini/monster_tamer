@@ -88,7 +88,7 @@ class InternalEconomyResource(
             name = "Idempotency-Key",
             description = "Required idempotency key for wallet initialization",
             required = true,
-            schema = Schema(type = SchemaType.STRING),
+            schema = Schema(type = SchemaType.STRING, nullable = false),
         )
         @HeaderParam("Idempotency-Key") idempotencyKey: String?,
         request: InitializeWalletRequest?,

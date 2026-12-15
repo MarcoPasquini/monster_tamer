@@ -83,8 +83,32 @@ The named `postgres-data` volume is preserved. Do not use `down -v` unless inten
 2. It redirects to `/realms/monster-tamer/protocol/openid-connect/auth` for the public `monster-tamer-web` client.
 3. Keycloak hosts registration and login. Registration requires unique username and email fields plus a password; login accepts username or email. TOTP setup is a required action, and no email confirmation is required.
 4. The SPA callback validates `state`, exchanges the single-use code at `/realms/monster-tamer/protocol/openid-connect/token`, and validates the ID-token nonce and subject.
-5. Access, refresh, and ID tokens remain in memory. Refresh is single-flight and rotates tokens. Reload uses `prompt=none` with the Keycloak SSO session; logout uses the realm's RP-Initiated Logout endpoint.
+5. Access, refresh, and ID tokens remain in memory. Refresh is single-flight and rotates tokens. Reload uses `prompt=none` with the Keycloak SSO session; logout uses the realm's RP-Initiated Logout endpoint (`/realms/monster-tamer/protocol/openid-connect/logout`).
 6. All six domain services and Game BFF share `service-auth` to verify the Keycloak RS256 signature through OIDC/JWKS, validate the public issuer and `monster-tamer-api` audience, enforce `game:read`/`game:write` via `@RequireGameAccess`, and derive player identity (`sub`, `preferred_username`, `scopes`) via `JwtClaims` / `AuthenticatedPlayerResolver`.
+
+### Obtaining tokens and testing in Bruno
+
+`monster-tamer-web` has Direct Access Grants (`grant_type=password`) disabled by design; interactive registration, login, and TOTP enrollment happen through Keycloak's hosted OIDC endpoints routed via Traefik (`https://localhost:8443`):
+
+- **OIDC Discovery**: `GET https://localhost:8443/realms/monster-tamer/.well-known/openid-configuration`
+- **Authorization / Login / Hosted Registration**: `GET https://localhost:8443/realms/monster-tamer/protocol/openid-connect/auth`
+  - Registration is started from the **Register** link on the hosted login form (or directly via `https://localhost:8443/realms/monster-tamer/protocol/openid-connect/registrations` / `prompt=create` with the same OAuth PKCE parameters).
+- **Token Exchange & Refresh**: `POST https://localhost:8443/realms/monster-tamer/protocol/openid-connect/token` (`grant_type=authorization_code` with PKCE `code_verifier`, or `grant_type=refresh_token`)
+- **Logout**: `GET https://localhost:8443/realms/monster-tamer/protocol/openid-connect/logout`
+- **JWKS Public Keys**: `GET https://localhost:8443/realms/monster-tamer/protocol/openid-connect/certs`
+
+To configure **OAuth 2.0 (Authorization Code + PKCE)** in Bruno (`docs/deliverables/bruno/`):
+
+1. Trust `.local/secrets/traefik-tls-cert.pem` in Bruno Preferences (or disable strict CA validation for local self-signed dev only).
+2. Configure OAuth 2.0 with:
+   - **Grant Type**: `Authorization Code` with **PKCE (`S256`)**
+   - **Authorization URL**: `https://localhost:8443/realms/monster-tamer/protocol/openid-connect/auth`
+   - **Access Token URL**: `https://localhost:8443/realms/monster-tamer/protocol/openid-connect/token`
+   - **Client ID**: `monster-tamer-web` (leave Client Secret empty; public client)
+   - **Callback / Redirect URI**: `http://localhost:3000/auth/callback` or `https://localhost:8443/auth/callback`
+   - **Scope**: `openid game:read game:write`
+3. Complete hosted registration (or login) and TOTP setup in the opened browser window, then store the returned access token in the collection/environment `accessToken` variable (`Authorization: Bearer {{accessToken}}`).
+4. For isolated component tests targeting `/internal/v1/*` endpoints directly on a service (`https://<service>:8443`), obtain a service-to-service token from `POST https://localhost:8443/realms/monster-tamer/protocol/openid-connect/token` using `grant_type=client_credentials`, HTTP Basic auth with one of the confidential service clients below, and the required target scope (`catalog:read`, `collection:read`, `collection:write`, or `economy:write`).
 
 ## Service clients and social providers
 

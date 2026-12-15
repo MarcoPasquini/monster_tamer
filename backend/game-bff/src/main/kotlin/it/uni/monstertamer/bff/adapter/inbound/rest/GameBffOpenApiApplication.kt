@@ -13,11 +13,12 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server
 @OpenAPIDefinition(
     info = Info(
         title = "game-bff API",
-        version = "1.0.0-SNAPSHOT",
+        version = "1.0.0",
         description = "Stateless Game BFF providing read-only parallel screen aggregation for game bootstrap and pre-battle preparation, with RFC 9457 Problem Details error responses.",
     ),
     servers = [
         Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),
+        Server(url = "https://game-bff:8443", description = "Direct internal HTTPS service URL (Docker Compose backend network)"),
     ],
     components = Components(
         schemas = [
