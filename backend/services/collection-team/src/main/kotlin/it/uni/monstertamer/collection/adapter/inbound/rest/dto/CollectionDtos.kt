@@ -110,6 +110,7 @@ class ValidateTeamRequest {
     @NotBlank
     var playerId: String? = null
     var expectedVersion: Long? = null
+    var lastCompletedEncounterId: String? = null
 }
 
 // Response DTOs

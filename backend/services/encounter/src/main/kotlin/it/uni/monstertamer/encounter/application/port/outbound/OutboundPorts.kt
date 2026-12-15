@@ -46,6 +46,7 @@ interface EncounterOptionRepository {
 interface EncounterRepository {
     fun findByPlayerIdAndStartKey(playerId: UUID, startIdempotencyKey: String): Encounter?
     fun findActiveByPlayerId(playerId: UUID): Encounter?
+    fun findLatestCompletedIdByPlayerId(playerId: UUID): UUID?
     fun findById(encounterId: UUID): Encounter?
     fun findByIdForUpdate(encounterId: UUID): Encounter?
     fun save(encounter: Encounter): Encounter
@@ -87,7 +88,7 @@ interface CatalogGateway {
 }
 
 interface TeamGateway {
-    fun fetchAndValidateActiveTeam(playerId: UUID): ValidatedTeamSnapshot
+    fun fetchAndValidateActiveTeam(playerId: UUID, lastCompletedEncounterId: UUID? = null): ValidatedTeamSnapshot
 }
 
 interface EventBrokerPublisher {

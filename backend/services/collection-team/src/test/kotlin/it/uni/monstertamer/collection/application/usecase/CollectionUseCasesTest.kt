@@ -11,6 +11,7 @@ import it.uni.monstertamer.collection.application.command.PurchaseKind
 import it.uni.monstertamer.collection.application.command.SaveTeamCommand
 import it.uni.monstertamer.collection.application.command.ValidateTeamForEncounterCommand
 import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
+import it.uni.monstertamer.collection.application.exception.EncounterSettlementPendingException
 import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.collection.application.exception.MonsterLevelConflictException
 import it.uni.monstertamer.collection.application.exception.MonsterNotFoundException
@@ -115,7 +116,7 @@ class CollectionUseCasesTest {
         getMonster = GetOwnedMonsterUseCase(monstersRepo, teamsRepo, assembler, txRunner)
         getTeam = GetCurrentTeamUseCase(monstersRepo, teamsRepo, assembler, txRunner)
         saveTeam = SaveTeamUseCase(monstersRepo, teamsRepo, opsRepo, assembler, txRunner, clock)
-        validateTeam = ValidateTeamForEncounterUseCase(monstersRepo, teamsRepo, assembler, txRunner)
+        validateTeam = ValidateTeamForEncounterUseCase(monstersRepo, teamsRepo, opsRepo, assembler, txRunner)
         prevalidatePurchase = PrevalidatePurchaseUseCase(monstersRepo, assembler, txRunner)
         applyHeal = ApplyHealPurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, txRunner, clock)
         applyUpgrade = ApplyLevelUpgradePurchaseUseCase(monstersRepo, teamsRepo, opsRepo, assembler, opStore, txRunner, clock)
@@ -922,6 +923,63 @@ class CollectionUseCasesTest {
         )
         assertEquals(60, result.updatedTeamMonsters.single().currentHp)
         assertEquals(2, timeline.count { it == "CATALOG" }, "Expected initial catalog call plus one unlocked retry call")
+    }
+
+    @Test
+    fun `validateTeam rejects unsettled lastCompletedEncounterId and succeeds once consequences are recorded`() {
+        val starters = grantStarters.execute(GrantStartersCommand(playerA, "init-pending-check", listOf(pyrokitId)))
+        val starter = starters.monsters.single()
+        saveTeam.execute(SaveTeamCommand(playerA, listOf(starter.id), expectedVersion = 0L))
+
+        val encounterId = UUID.randomUUID()
+        assertThrows(EncounterSettlementPendingException::class.java) {
+            validateTeam.execute(
+                ValidateTeamForEncounterCommand(
+                    playerId = playerA,
+                    lastCompletedEncounterId = encounterId,
+                ),
+            )
+        }
+
+        // Consequences recorded for another player do not unblock playerA
+        val otherStarter = grantStarters.execute(GrantStartersCommand(playerB, "init-other", listOf(aquafinId)))
+            .monsters.single()
+        val otherEncounterId = UUID.randomUUID()
+        applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerB,
+                encounterId = otherEncounterId,
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(otherStarter.id, 90)),
+                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 1),
+            ),
+        )
+        assertThrows(EncounterSettlementPendingException::class.java) {
+            validateTeam.execute(
+                ValidateTeamForEncounterCommand(
+                    playerId = playerA,
+                    lastCompletedEncounterId = otherEncounterId,
+                ),
+            )
+        }
+
+        applyConsequences.execute(
+            ApplyEncounterConsequencesCommand(
+                playerId = playerA,
+                encounterId = encounterId,
+                outcome = EncounterOutcome.VICTORY,
+                teamMonsters = listOf(BattleMonsterOutcomeInput(starter.id, 70)),
+                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 2),
+            ),
+        )
+        val validated = validateTeam.execute(
+            ValidateTeamForEncounterCommand(
+                playerId = playerA,
+                lastCompletedEncounterId = encounterId,
+            ),
+        )
+        assertTrue(validated.valid)
+        assertEquals(70, validated.slots.single().monster.currentHp)
     }
 
     private fun assertCatalogPrecedesLocks(operation: String) {

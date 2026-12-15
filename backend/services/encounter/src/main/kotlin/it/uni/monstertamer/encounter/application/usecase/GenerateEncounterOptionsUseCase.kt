@@ -52,7 +52,8 @@ class GenerateEncounterOptionsUseCase(
             throw ActiveEncounterExistsException(active.id)
         }
 
-        val validatedTeam = teamGateway.fetchAndValidateActiveTeam(command.playerId)
+        val lastCompletedEncounterId = encounterRepository.findLatestCompletedIdByPlayerId(command.playerId)
+        val validatedTeam = teamGateway.fetchAndValidateActiveTeam(command.playerId, lastCompletedEncounterId)
         val allSpecies = catalogGateway.listAllSpecies()
         if (allSpecies.isEmpty()) {
             throw CatalogUnavailableException("Monster Catalog returned zero species for encounter generation")

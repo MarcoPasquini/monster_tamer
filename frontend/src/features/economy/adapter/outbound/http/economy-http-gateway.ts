@@ -8,6 +8,7 @@ import type {
 	HealPurchaseResult,
 	PotionOption,
 } from "@/features/economy/domain/model/healing";
+import type { EncounterSettlementStatusRecord } from "@/features/economy/domain/model/settlement";
 import type {
 	UpgradePurchase,
 	UpgradePurchaseResult,
@@ -19,6 +20,7 @@ import { gameRequest } from "@/lib/http/game-request";
 import {
 	claimDailyBonusResponseSchema,
 	dailyBonusStatusResponseSchema,
+	encounterSettlementStatusResponseSchema,
 	healPurchaseResponseSchema,
 	potionOptionsResponseSchema,
 	upgradePurchaseResponseSchema,
@@ -133,6 +135,17 @@ export function createEconomyHttpGateway({
 				method: "POST",
 				headers: { "Idempotency-Key": claim.idempotencyKey },
 				schema: claimDailyBonusResponseSchema,
+			}),
+		getEncounterSettlementStatus: (
+			accessToken: string,
+			encounterId: string,
+		): Promise<EncounterSettlementStatusRecord> =>
+			gameRequest({
+				accessToken,
+				baseUrl,
+				fetcher,
+				path: `/api/v1/economy/settlements/${encodeURIComponent(encounterId)}`,
+				schema: encounterSettlementStatusResponseSchema,
 			}),
 	};
 }

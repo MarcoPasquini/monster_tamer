@@ -49,6 +49,13 @@ class AdvanceEncounterSettlementUseCase(
                 -> settlementRepository.clearLease(claimed.id)
             }
         } catch (exception: CollectionSettlementRejectedException) {
+            LOGGER.errorf(
+                exception,
+                "Encounter settlement permanently rejected by Collection & Team: settlementId=%s encounterId=%s code=%s",
+                claimed.id,
+                claimed.command.encounterId,
+                exception.code,
+            )
             settlementRepository.markFailed(claimed.id, exception.code, gameTimeProvider.now())
         } catch (exception: RuntimeException) {
             scheduleRetry(claimed, exception, maxAttempts)
@@ -105,11 +112,13 @@ class AdvanceEncounterSettlementUseCase(
             )
         } else {
             LOGGER.warnf(
-                "Encounter settlement recovery scheduled: settlementId=%s encounterId=%s attempts=%d backoffSeconds=%d",
+                exception,
+                "Encounter settlement recovery scheduled: settlementId=%s encounterId=%s attempts=%d backoffSeconds=%d error=%s",
                 settlement.id,
                 settlement.command.encounterId,
                 attempts,
                 backoffSeconds,
+                exception::class.simpleName ?: "RuntimeException",
             )
         }
     }

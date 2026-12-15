@@ -9,6 +9,7 @@ export function rosterQueryOptions(auth: AuthUseCases, enabled = true) {
 		queryKey: gameQueryKeys.roster,
 		queryFn: () => requireAccessToken(auth).then(collectionGateway.listRoster),
 		enabled,
+		staleTime: 0,
 	});
 }
 
@@ -24,6 +25,7 @@ export function ownedMonsterQueryOptions(
 				collectionGateway.getOwnedMonster(accessToken, ownedMonsterId),
 			),
 		enabled,
+		staleTime: 0,
 	});
 }
 
@@ -33,5 +35,6 @@ export function currentTeamQueryOptions(auth: AuthUseCases, enabled = true) {
 		queryFn: () =>
 			requireAccessToken(auth).then(collectionGateway.getCurrentTeam),
 		enabled,
+		staleTime: 0,
 	});
 }

@@ -13,17 +13,70 @@ import java.time.Duration
 @ApplicationScoped
 class EncounterCompletedConsumerScheduler(
     private val rabbitMq: RabbitMqSettlementAdapter,
+    private val advanceSettlement: AdvanceEncounterSettlementUseCase,
+    private val relayOutbox: RelaySettlementOutboxUseCase,
     @ConfigProperty(name = "economy.settlement.consumer-enabled", defaultValue = "true")
     private val enabled: Boolean,
+    @ConfigProperty(name = "economy.settlement.recovery-enabled", defaultValue = "true")
+    private val recoveryEnabled: Boolean,
+    @ConfigProperty(name = "economy.settlement.recovery-lease", defaultValue = "PT1M")
+    private val lease: Duration,
+    @ConfigProperty(name = "economy.settlement.recovery-max-attempts", defaultValue = "20")
+    private val recoveryMaxAttempts: Int,
+    @ConfigProperty(name = "economy.outbox.relay-enabled", defaultValue = "true")
+    private val outboxRelayEnabled: Boolean,
+    @ConfigProperty(name = "economy.outbox.batch-size", defaultValue = "25")
+    private val batchSize: Int,
+    @ConfigProperty(name = "economy.outbox.max-attempts", defaultValue = "20")
+    private val outboxMaxAttempts: Int,
 ) {
     @Scheduled(
         every = "{economy.settlement.consumer-poll-interval}",
         concurrentExecution = Scheduled.ConcurrentExecution.SKIP,
     )
     fun consume() {
-        if (enabled) {
-            rabbitMq.consumeNext()
+        if (!enabled) {
+            return
         }
+        var consumed = 0
+        try {
+            val maxBatch = batchSize.coerceAtLeast(1)
+            while (consumed < maxBatch && rabbitMq.consumeNext()) {
+                consumed++
+            }
+        } catch (exception: Exception) {
+            LOGGER.errorf(exception, "Encounter settlement RabbitMQ consumer failed")
+            rabbitMq.markBrokerUnavailable(exception)
+            return
+        }
+        if (consumed > 0) {
+            if (recoveryEnabled) {
+                repeat(consumed) {
+                    try {
+                        if (!advanceSettlement.advanceNext(lease, recoveryMaxAttempts)) {
+                            return@repeat
+                        }
+                    } catch (exception: RuntimeException) {
+                        LOGGER.errorf(exception, "Immediate encounter settlement advance failed")
+                    }
+                }
+            }
+            if (outboxRelayEnabled) {
+                repeat(consumed) {
+                    try {
+                        if (relayOutbox.relayNextOne(outboxMaxAttempts) == null) {
+                            return@repeat
+                        }
+                    } catch (exception: RuntimeException) {
+                        LOGGER.errorf(exception, "Immediate economy outbox relay failed")
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val LOGGER = Logger.getLogger(EncounterCompletedConsumerScheduler::class.java)
     }
 }
 

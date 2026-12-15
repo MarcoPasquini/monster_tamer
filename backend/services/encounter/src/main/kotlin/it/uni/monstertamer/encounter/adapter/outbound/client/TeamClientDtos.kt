@@ -41,6 +41,7 @@ data class TeamSlotClientDto(
 data class ValidateTeamClientRequest(
     val playerId: String,
     val expectedVersion: Long? = null,
+    val lastCompletedEncounterId: String? = null,
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)

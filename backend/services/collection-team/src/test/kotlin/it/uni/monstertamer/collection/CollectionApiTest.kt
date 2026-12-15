@@ -574,6 +574,45 @@ class CollectionApiTest {
             .`when`().post("/internal/v1/collection/teams/validate")
             .then().statusCode(200).body("valid", equalTo(true))
 
+        val pendingEncounterId = UUID.randomUUID()
+        given()
+            .header("Authorization", "Bearer $encounterToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","lastCompletedEncounterId":"$pendingEncounterId"}""")
+            .`when`().post("/internal/v1/collection/teams/validate")
+            .then()
+            .statusCode(409)
+            .contentType(containsString("application/problem+json"))
+            .body("code", equalTo("ENCOUNTER_SETTLEMENT_PENDING"))
+
+        given()
+            .header("Authorization", "Bearer $economyToken")
+            .contentType(ContentType.JSON)
+            .body(
+                """
+                {
+                  "playerId":"$playerId",
+                  "encounterId":"$pendingEncounterId",
+                  "outcome":"VICTORY",
+                  "teamMonsters":[{"ownedMonsterId":"$m2","remainingHp":75},{"ownedMonsterId":"$m3","remainingHp":15}],
+                  "defeatedOpponent":{"speciesId":"51111111-1111-4111-8111-000000000005","level":2}
+                }
+                """.trimIndent(),
+            )
+            .`when`().post("/internal/v1/collection/encounters/consequences")
+            .then()
+            .statusCode(200)
+
+        given()
+            .header("Authorization", "Bearer $encounterToken")
+            .contentType(ContentType.JSON)
+            .body("""{"playerId":"$playerId","lastCompletedEncounterId":"$pendingEncounterId"}""")
+            .`when`().post("/internal/v1/collection/teams/validate")
+            .then()
+            .statusCode(200)
+            .body("valid", equalTo(true))
+            .body("slots[0].monster.currentHp", equalTo(75))
+
         // Flight penalty with <= 3 monsters knocks down m2 instead of deleting it; healing revives it again
         given()
             .header("Authorization", "Bearer $economyToken")

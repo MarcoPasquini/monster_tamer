@@ -3,6 +3,7 @@ package it.uni.monstertamer.encounter.adapter.outbound.client
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
 import io.quarkus.oidc.client.OidcClientException
+import it.uni.monstertamer.encounter.application.exception.EncounterSettlementPendingException
 import it.uni.monstertamer.encounter.application.exception.OwnershipViolationException
 import it.uni.monstertamer.encounter.application.exception.TeamServiceUnavailableException
 import it.uni.monstertamer.encounter.application.port.outbound.TeamGateway
@@ -27,8 +28,8 @@ class RestTeamGateway(
     private val teamRestClient: TeamRestClient,
     private val objectMapper: ObjectMapper,
 ) : TeamGateway {
-    override fun fetchAndValidateActiveTeam(playerId: UUID): ValidatedTeamSnapshot {
-        val dto = validateTeamWithRetry(playerId)
+    override fun fetchAndValidateActiveTeam(playerId: UUID, lastCompletedEncounterId: UUID?): ValidatedTeamSnapshot {
+        val dto = validateTeamWithRetry(playerId, lastCompletedEncounterId)
         val returnedPlayerId = try {
             UUID.fromString(dto.playerId)
         } catch (exception: IllegalArgumentException) {
@@ -95,8 +96,11 @@ class RestTeamGateway(
         )
     }
 
-    private fun validateTeamWithRetry(playerId: UUID): CurrentTeamClientDto {
-        val request = ValidateTeamClientRequest(playerId = playerId.toString())
+    private fun validateTeamWithRetry(playerId: UUID, lastCompletedEncounterId: UUID?): CurrentTeamClientDto {
+        val request = ValidateTeamClientRequest(
+            playerId = playerId.toString(),
+            lastCompletedEncounterId = lastCompletedEncounterId?.toString(),
+        )
         val correlationId = currentCorrelationId()
         var lastException: Exception? = null
         for (attempt in 0 until MAX_ATTEMPTS) {
@@ -130,6 +134,12 @@ class RestTeamGateway(
                 if (status == Response.Status.OK.statusCode) {
                     return parseTeamBody(rawBody)
                 }
+                if (status == Response.Status.CONFLICT.statusCode) {
+                    val problem = parseProblemBody(rawBody)
+                    if (problem.code == ERR_SETTLEMENT_PENDING) {
+                        throw EncounterSettlementPendingException(lastCompletedEncounterId ?: UUID(0L, 0L))
+                    }
+                }
                 if (status == HTTP_UNPROCESSABLE_ENTITY) {
                     throw toDomainRuleException(rawBody)
                 }
@@ -151,12 +161,14 @@ class RestTeamGateway(
         throw TeamServiceUnavailableException("Collection & Team returned malformed team JSON", exception)
     }
 
+    private fun parseProblemBody(rawBody: String): TeamProblemClientDto = try {
+        objectMapper.readValue(rawBody, TeamProblemClientDto::class.java)
+    } catch (_: JacksonException) {
+        TeamProblemClientDto()
+    }
+
     private fun toDomainRuleException(rawBody: String): DomainRuleException {
-        val problem = try {
-            objectMapper.readValue(rawBody, TeamProblemClientDto::class.java)
-        } catch (_: JacksonException) {
-            TeamProblemClientDto()
-        }
+        val problem = parseProblemBody(rawBody)
         val code = problem.code?.takeIf(String::isNotBlank) ?: ERR_TEAM_EMPTY
         return DomainRuleException(
             code = code,
@@ -223,6 +235,7 @@ class RestTeamGateway(
         private const val INVALID_TEAM_TITLE = "Active team is not valid for an encounter"
         private const val ERR_TEAM_EMPTY = "TEAM_EMPTY"
         private const val ERR_TEAM_MONSTER_INELIGIBLE = "TEAM_MONSTER_INELIGIBLE"
+        private const val ERR_SETTLEMENT_PENDING = "ENCOUNTER_SETTLEMENT_PENDING"
         private const val HTTP_UNPROCESSABLE_ENTITY = 422
         private const val HTTP_INTERNAL_ERROR = 500
         private const val MAX_ATTEMPTS = 2

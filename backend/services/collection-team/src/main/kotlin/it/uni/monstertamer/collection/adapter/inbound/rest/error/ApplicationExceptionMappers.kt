@@ -5,6 +5,7 @@ import tools.jackson.databind.exc.MismatchedInputException
 import tools.jackson.databind.exc.UnrecognizedPropertyException
 import it.uni.monstertamer.collection.application.exception.AuthenticationRequiredException
 import it.uni.monstertamer.collection.application.exception.CatalogUnavailableException
+import it.uni.monstertamer.collection.application.exception.EncounterSettlementPendingException
 import it.uni.monstertamer.collection.application.exception.IdempotencyKeyReusedException
 import it.uni.monstertamer.collection.application.exception.MonsterLevelConflictException
 import it.uni.monstertamer.collection.application.exception.MonsterNotFoundException
@@ -269,6 +270,20 @@ class TeamVersionConflictExceptionMapper : ExceptionMapper<TeamVersionConflictEx
         Response.Status.CONFLICT,
         "TEAM_VERSION_CONFLICT",
         "Team version conflict",
+        exception.message.orEmpty(),
+        uriInfo.path,
+    )
+}
+
+@Provider
+class EncounterSettlementPendingExceptionMapper : ExceptionMapper<EncounterSettlementPendingException> {
+    @Context
+    lateinit var uriInfo: UriInfo
+
+    override fun toResponse(exception: EncounterSettlementPendingException): Response = ProblemResponses.response(
+        Response.Status.CONFLICT,
+        "ENCOUNTER_SETTLEMENT_PENDING",
+        "Previous encounter settlement is still in progress",
         exception.message.orEmpty(),
         uriInfo.path,
     )
