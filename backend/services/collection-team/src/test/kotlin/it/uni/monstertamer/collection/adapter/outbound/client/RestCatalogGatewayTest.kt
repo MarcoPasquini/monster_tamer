@@ -13,14 +13,14 @@ import java.time.Instant
 import java.util.UUID
 
 class RestCatalogGatewayTest {
-    private val speciesId1 = UUID.fromString("51111111-1111-4111-8111-000000000001")
-    private val speciesId2 = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    private val speciesId1 = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    private val speciesId2 = UUID.fromString("51111111-1111-4111-8111-000000000013")
     private val abilityId = UUID.fromString("a1111111-1111-4111-8111-000000000001")
 
     private fun validAbility() = CatalogAbilityDto(
         id = abilityId.toString(),
-        code = "ember-claw",
-        name = "Ember Claw",
+        code = "tornado-di-fuoco",
+        name = "Tornado di fuoco",
         type = "FIRE",
         power = 45,
         accuracy = 100,
@@ -29,11 +29,11 @@ class RestCatalogGatewayTest {
 
     private fun validSpecies(id: String = speciesId1.toString()) = CatalogSpeciesDto(
         id = id,
-        code = "pyrokit",
-        name = "Pyrokit",
+        code = "polve",
+        name = "Polve",
         type = "FIRE",
         description = "Fire starter",
-        imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/pyrokit.svg",
+        imageUrl = "http://localhost:8081/api/v1/catalog/assets/species/polve.png",
         baseStats = CatalogSpeciesStatsDto(hp = 95, attack = 26, speed = 24),
         abilities = listOf(validAbility()),
     )

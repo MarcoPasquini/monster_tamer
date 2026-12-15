@@ -16,14 +16,14 @@ class RestGatewaysTest {
     private val objectMapper = ObjectMapper()
     private val playerId = UUID.randomUUID()
     private val opId = UUID.randomUUID()
-    private val speciesId = UUID.fromString("51111111-1111-4111-8111-000000000001")
+    private val speciesId = UUID.fromString("51111111-1111-4111-8111-000000000003")
 
     @Test
     fun `collection starter gateway retries once on transient 503 and fails fast on 422 or OIDC error`() {
         var calls = 0
         val starterOpId = UUID.randomUUID()
         val ownedId = UUID.randomUUID()
-        val successBody = """{"operationId":"$starterOpId","playerId":"$playerId","monsters":[{"id":"$ownedId","speciesId":"$speciesId","speciesCode":"pyrokit","speciesName":"Pyrokit","elementType":"FIRE","level":1,"currentHp":95,"maxHp":95}]}"""
+        val successBody = """{"operationId":"$starterOpId","playerId":"$playerId","monsters":[{"id":"$ownedId","speciesId":"$speciesId","speciesCode":"polve","speciesName":"Polve","elementType":"FIRE","level":1,"currentHp":95,"maxHp":95}]}"""
 
         val transientThenSuccessClient = object : CollectionStarterRestClient {
             override fun grantStarters(

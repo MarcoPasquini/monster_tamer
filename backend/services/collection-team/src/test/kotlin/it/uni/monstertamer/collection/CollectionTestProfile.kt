@@ -226,7 +226,7 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
             }
             if (malformedPayload.get() == 1) {
                 val badSpecies = speciesJson(
-                    "51111111-1111-4111-8111-000000000001", "pyrokit", "Pyrokit", "PLASMA", 95, 26, 24, listOf(EMBER_CLAW),
+                    "51111111-1111-4111-8111-000000000003", "polve", "Polve", "PLASMA", 95, 26, 24, listOf(TORNADO_DI_FUOCO),
                 )
                 val path = exchange.requestURI.path
                 if (path == "/internal/v1/catalog/species") {
@@ -320,52 +320,52 @@ class StubCatalogServerResource : QuarkusTestResourceLifecycleManager {
             speed: Int,
             abilities: List<String>,
         ): String =
-            """{"id":"$id","code":"$code","name":"$name","type":"$type","description":"$name description","imageUrl":"http://localhost:8081/api/v1/catalog/assets/species/$code.svg","baseStats":{"hp":$hp,"attack":$attack,"speed":$speed},"abilities":[${abilities.joinToString(",")}]}"""
+            """{"id":"$id","code":"$code","name":"$name","type":"$type","description":"$name description","imageUrl":"http://localhost:8081/api/v1/catalog/assets/species/$code.png","baseStats":{"hp":$hp,"attack":$attack,"speed":$speed},"abilities":[${abilities.joinToString(",")}]}"""
 
-        private val EMBER_CLAW = ability("a1111111-1111-4111-8111-000000000001", "ember-claw", "Ember Claw", "FIRE", 45, 100)
-        private val AQUA_JET = ability("a1111111-1111-4111-8111-000000000004", "aqua-jet", "Aqua Jet", "WATER", 45, 100)
-        private val VINE_LASH = ability("a1111111-1111-4111-8111-000000000007", "vine-lash", "Vine Lash", "GRASS", 45, 100)
-        private val SPARK_FANG = ability("a1111111-1111-4111-8111-000000000010", "spark-fang", "Spark Fang", "ELECTRIC", 45, 100)
-        private val PEBBLE_SHOT = ability("a1111111-1111-4111-8111-000000000013", "pebble-shot", "Pebble Shot", "EARTH", 45, 100)
-        private val FROST_SHARD = ability("a1111111-1111-4111-8111-000000000016", "frost-shard", "Frost Shard", "ICE", 45, 100)
-        private val QUICK_TACKLE = ability("a1111111-1111-4111-8111-000000000019", "quick-tackle", "Quick Tackle", "NORMAL", 40, 100)
+        private val TORNADO_DI_FUOCO = ability("a1111111-1111-4111-8111-000000000001", "tornado-di-fuoco", "Tornado di fuoco", "FIRE", 20, 100)
+        private val SPISCCCC = ability("a1111111-1111-4111-8111-000000000002", "spiscccc", "Spiscccc", "WATER", 20, 100)
+        private val RADICI_PERFORANTI = ability("a1111111-1111-4111-8111-000000000003", "radici-perforanti", "Radici perforanti", "GRASS", 20, 100)
+        private val SCARICA = ability("a1111111-1111-4111-8111-000000000004", "scarica", "Scarica", "ELECTRIC", 20, 100)
+        private val TERREMOTO = ability("a1111111-1111-4111-8111-000000000005", "terremoto", "Terremoto", "EARTH", 20, 100)
+        private val CONGELAMENTO = ability("a1111111-1111-4111-8111-000000000006", "congelamento", "Congelamento", "ICE", 20, 100)
+        private val TARI = ability("a1111111-1111-4111-8111-000000000007", "tari", "TARI", "NORMAL", 30, 100)
 
         private val SPECIES_BY_ID = mapOf(
-            "51111111-1111-4111-8111-000000000001" to speciesJson(
-                "51111111-1111-4111-8111-000000000001", "pyrokit", "Pyrokit", "FIRE", 95, 26, 24, listOf(EMBER_CLAW, QUICK_TACKLE),
-            ),
-            "51111111-1111-4111-8111-000000000002" to speciesJson(
-                "51111111-1111-4111-8111-000000000002", "ignisaur", "Ignisaur", "FIRE", 115, 30, 16, listOf(EMBER_CLAW, PEBBLE_SHOT),
-            ),
             "51111111-1111-4111-8111-000000000003" to speciesJson(
-                "51111111-1111-4111-8111-000000000003", "aquafin", "Aquafin", "WATER", 105, 22, 23, listOf(AQUA_JET, QUICK_TACKLE),
-            ),
-            "51111111-1111-4111-8111-000000000004" to speciesJson(
-                "51111111-1111-4111-8111-000000000004", "abysshell", "Abysshell", "WATER", 130, 24, 14, listOf(AQUA_JET, FROST_SHARD),
-            ),
-            "51111111-1111-4111-8111-000000000005" to speciesJson(
-                "51111111-1111-4111-8111-000000000005", "sproutling", "Sproutling", "GRASS", 110, 23, 20, listOf(VINE_LASH, QUICK_TACKLE),
+                "51111111-1111-4111-8111-000000000003", "polve", "Polve", "FIRE", 90, 20, 29, listOf(TORNADO_DI_FUOCO, TARI),
             ),
             "51111111-1111-4111-8111-000000000006" to speciesJson(
-                "51111111-1111-4111-8111-000000000006", "bramblehorn", "Bramblehorn", "GRASS", 125, 27, 15, listOf(VINE_LASH, PEBBLE_SHOT),
+                "51111111-1111-4111-8111-000000000006", "gaviscon", "Gaviscon", "FIRE", 130, 27, 15, listOf(TORNADO_DI_FUOCO, TERREMOTO),
             ),
-            "51111111-1111-4111-8111-000000000007" to speciesJson(
-                "51111111-1111-4111-8111-000000000007", "voltclaw", "Voltclaw", "ELECTRIC", 88, 25, 30, listOf(SPARK_FANG, QUICK_TACKLE),
+            "51111111-1111-4111-8111-000000000013" to speciesJson(
+                "51111111-1111-4111-8111-000000000013", "margosta", "Margosta", "WATER", 120, 30, 15, listOf(SPISCCCC, TARI),
             ),
-            "51111111-1111-4111-8111-000000000008" to speciesJson(
-                "51111111-1111-4111-8111-000000000008", "sparkwing", "Sparkwing", "ELECTRIC", 96, 24, 28, listOf(SPARK_FANG, FROST_SHARD),
+            "51111111-1111-4111-8111-000000000019" to speciesJson(
+                "51111111-1111-4111-8111-000000000019", "claudio-amodello", "Claudio Amodello", "WATER", 139, 30, 24, listOf(SPISCCCC, CONGELAMENTO),
             ),
-            "51111111-1111-4111-8111-000000000009" to speciesJson(
-                "51111111-1111-4111-8111-000000000009", "terragolem", "Terragolem", "EARTH", 140, 28, 12, listOf(PEBBLE_SHOT, QUICK_TACKLE),
+            "51111111-1111-4111-8111-000000000002" to speciesJson(
+                "51111111-1111-4111-8111-000000000002", "falena", "Falena", "GRASS", 85, 20, 30, listOf(RADICI_PERFORANTI, TARI),
             ),
-            "51111111-1111-4111-8111-000000000010" to speciesJson(
-                "51111111-1111-4111-8111-000000000010", "pebblor", "Pebblor", "EARTH", 118, 25, 18, listOf(PEBBLE_SHOT, AQUA_JET),
+            "51111111-1111-4111-8111-000000000016" to speciesJson(
+                "51111111-1111-4111-8111-000000000016", "pallino", "Pallino", "GRASS", 140, 30, 30, listOf(RADICI_PERFORANTI, TERREMOTO),
             ),
             "51111111-1111-4111-8111-000000000011" to speciesJson(
-                "51111111-1111-4111-8111-000000000011", "frostlynx", "Frostlynx", "ICE", 98, 26, 25, listOf(FROST_SHARD, QUICK_TACKLE),
+                "51111111-1111-4111-8111-000000000011", "fixatore", "Fixatore", "ELECTRIC", 95, 25, 27, listOf(SCARICA, TARI),
             ),
-            "51111111-1111-4111-8111-000000000012" to speciesJson(
-                "51111111-1111-4111-8111-000000000012", "puffpaw", "Puffpaw", "NORMAL", 112, 24, 22, listOf(QUICK_TACKLE, EMBER_CLAW),
+            "51111111-1111-4111-8111-000000000014" to speciesJson(
+                "51111111-1111-4111-8111-000000000014", "chemini", "Chemini", "ELECTRIC", 110, 29, 15, listOf(SCARICA, CONGELAMENTO),
+            ),
+            "51111111-1111-4111-8111-000000000010" to speciesJson(
+                "51111111-1111-4111-8111-000000000010", "tartar", "Tartar", "EARTH", 140, 20, 12, listOf(TERREMOTO, TARI),
+            ),
+            "51111111-1111-4111-8111-000000000001" to speciesJson(
+                "51111111-1111-4111-8111-000000000001", "rospo", "Rospo", "EARTH", 90, 22, 12, listOf(TERREMOTO, SPISCCCC),
+            ),
+            "51111111-1111-4111-8111-000000000007" to speciesJson(
+                "51111111-1111-4111-8111-000000000007", "pipi", "Pipi", "ICE", 80, 20, 29, listOf(CONGELAMENTO, TARI),
+            ),
+            "51111111-1111-4111-8111-000000000004" to speciesJson(
+                "51111111-1111-4111-8111-000000000004", "bianca", "Bianca", "NORMAL", 100, 20, 29, listOf(TARI, TORNADO_DI_FUOCO),
             ),
         )
     }

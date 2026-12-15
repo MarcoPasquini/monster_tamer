@@ -25,8 +25,8 @@ class EncounterCompletedV1ContractTest {
 
     @Test
     fun `serializes flight penalty zero remainingHp in both teamMonsters and teamSnapshot while keeping knockedOutOrder empty`() {
-        val aquafin = TestCombatFixtures.species("aquafin", ElementType.WATER, 105, 22, 23)
-        val pyrokit = TestCombatFixtures.species("pyrokit", ElementType.FIRE, 95, 26, 24)
+        val margosta = TestCombatFixtures.species("margosta", ElementType.WATER, 105, 22, 23)
+        val polve = TestCombatFixtures.species("polve", ElementType.FIRE, 95, 26, 24)
         val m1Id = UUID.randomUUID()
         val m2Id = UUID.randomUUID()
         val encounterId = UUID.randomUUID()
@@ -35,17 +35,17 @@ class EncounterCompletedV1ContractTest {
         val m1 = TeamMemberSnapshot(
             slotPosition = 1,
             ownedMonsterId = m1Id,
-            speciesId = aquafin.id,
-            speciesCode = aquafin.code,
-            speciesName = aquafin.name,
-            elementType = aquafin.type,
-            imageUrl = aquafin.imageUrl,
+            speciesId = margosta.id,
+            speciesCode = margosta.code,
+            speciesName = margosta.name,
+            elementType = margosta.type,
+            imageUrl = margosta.imageUrl,
             level = 5,
             initialHp = 100,
             maxHp = 100,
             attack = 30,
             speed = 25,
-            abilities = aquafin.abilities,
+            abilities = margosta.abilities,
         )
         val m2 = m1.copy(slotPosition = 2, ownedMonsterId = m2Id, initialHp = 85, maxHp = 85)
 
@@ -65,18 +65,18 @@ class EncounterCompletedV1ContractTest {
             defeatedOpponent = null,
             teamSnapshot = listOf(m1, m2),
             opponentSnapshot = OpponentSnapshot(
-                speciesId = pyrokit.id,
-                speciesCode = pyrokit.code,
-                speciesName = pyrokit.name,
-                elementType = pyrokit.type,
-                description = pyrokit.description,
-                imageUrl = pyrokit.imageUrl,
+                speciesId = polve.id,
+                speciesCode = polve.code,
+                speciesName = polve.name,
+                elementType = polve.type,
+                description = polve.description,
+                imageUrl = polve.imageUrl,
                 level = 6,
                 threshold = 1,
                 maxHp = 120,
                 attack = 32,
                 speed = 30,
-                abilities = pyrokit.abilities,
+                abilities = polve.abilities,
             ),
         )
 

@@ -227,7 +227,6 @@ object GameBffRestMapper {
         type = species.type,
         description = species.description,
         imageUrl = species.imageUrl,
-        asciiArtUrl = species.asciiArtUrl,
         baseStats = SpeciesStatsDto(
             hp = species.baseStats.hp,
             attack = species.baseStats.attack,

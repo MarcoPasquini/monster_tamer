@@ -28,7 +28,6 @@ data class DownstreamSpeciesDto(
     val type: String,
     val description: String,
     val imageUrl: String,
-    val asciiArtUrl: String,
     val baseStats: DownstreamSpeciesStatsDto,
     val abilities: List<DownstreamCatalogAbilityDto> = emptyList(),
 )

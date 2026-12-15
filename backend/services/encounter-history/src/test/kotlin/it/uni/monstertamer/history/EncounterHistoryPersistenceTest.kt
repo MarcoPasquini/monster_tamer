@@ -90,9 +90,9 @@ class EncounterHistoryPersistenceTest {
         }
         assertNotNull(reloadedVictory)
         assertEquals(AcquisitionOutcome.ACQUIRED, reloadedVictory!!.consequences.acquisitionOutcome)
-        assertEquals("pyrokit", reloadedVictory.consequences.acquiredMonster?.speciesCode)
+        assertEquals("polve", reloadedVictory.consequences.acquiredMonster?.speciesCode)
         assertEquals(2, reloadedVictory.team.size)
-        assertEquals("Ember Claw", reloadedVictory.opponent.abilities.single().name)
+        assertEquals("Tornado di fuoco", reloadedVictory.opponent.abilities.single().name)
 
         val reloadedDefeat = QuarkusTransaction.requiringNew().call {
             historyRepository.findByEncounterId(defeatCmd.encounterId)
@@ -179,7 +179,7 @@ class EncounterHistoryPersistenceTest {
                         :id, :encounterId, :settlementId, :playerId, 'FLIGHT',
                         now(), now(), now(), 1, 0,
                         50, 50, 0, NULL,
-                        'NONE', :speciesId, 'Pyrokit', 5,
+                        'NONE', :speciesId, 'Polve', 5,
                         '{}'::jsonb, '[]'::jsonb, '{}'::jsonb
                     )
                     """.trimIndent(),
@@ -188,7 +188,7 @@ class EncounterHistoryPersistenceTest {
                     .setParameter("encounterId", UUID.randomUUID())
                     .setParameter("settlementId", UUID.randomUUID())
                     .setParameter("playerId", playerId)
-                    .setParameter("speciesId", TestHistoryFixtures.PYROKIT_SPECIES_ID)
+                    .setParameter("speciesId", TestHistoryFixtures.POLVE_SPECIES_ID)
                     .executeUpdate()
             }
         }

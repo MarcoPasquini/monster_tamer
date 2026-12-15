@@ -43,20 +43,20 @@ class EncounterPersistenceTest {
     @Inject
     lateinit var outboxRepository: OutboxRepository
 
-    private val pyrokit = TestCombatFixtures.species("pyrokit", ElementType.FIRE, hp = 95, attack = 26, speed = 24)
-    private val aquafin = TestCombatFixtures.species("aquafin", ElementType.WATER, hp = 105, attack = 22, speed = 23)
+    private val polve = TestCombatFixtures.species("polve", ElementType.FIRE, hp = 95, attack = 26, speed = 24)
+    private val margosta = TestCombatFixtures.species("margosta", ElementType.WATER, hp = 105, attack = 22, speed = 23)
 
     @Test
     fun `partial unique index enforces at most one PENDING option set and one ACTIVE encounter per player`() {
         val playerId = UUID.randomUUID()
         val now = Instant.parse("2026-12-06T15:00:00Z")
-        val opponent = OpponentSelectionPolicy.buildOpponentSnapshot(pyrokit, listOf(4), 1)
+        val opponent = OpponentSelectionPolicy.buildOpponentSnapshot(polve, listOf(4), 1)
 
         val option1 = EncounterOptionSet(
             id = UUID.randomUUID(),
             playerId = playerId,
             status = OptionSetStatus.PENDING,
-            lockedSpeciesId = pyrokit.id,
+            lockedSpeciesId = polve.id,
             lockedThreshold = 1,
             teamLevelsFingerprint = "4",
             teamVersion = 1L,
@@ -100,17 +100,17 @@ class EncounterPersistenceTest {
         val teamMember = TeamMemberSnapshot(
             slotPosition = 1,
             ownedMonsterId = UUID.randomUUID(),
-            speciesId = aquafin.id,
-            speciesCode = aquafin.code,
-            speciesName = aquafin.name,
-            elementType = aquafin.type,
-            imageUrl = aquafin.imageUrl,
+            speciesId = margosta.id,
+            speciesCode = margosta.code,
+            speciesName = margosta.name,
+            elementType = margosta.type,
+            imageUrl = margosta.imageUrl,
             level = 4,
             initialHp = 110,
             maxHp = 110,
             attack = 30,
             speed = 28,
-            abilities = aquafin.abilities,
+            abilities = margosta.abilities,
         )
 
         val encounter1 = Encounter.start(
@@ -153,12 +153,12 @@ class EncounterPersistenceTest {
     fun `action and outbox unique constraints roll back entire local transaction on duplicate violation`() {
         val playerId = UUID.randomUUID()
         val now = Instant.parse("2026-12-06T15:10:00Z")
-        val opponent = OpponentSelectionPolicy.buildOpponentSnapshot(pyrokit, listOf(5), 0)
+        val opponent = OpponentSelectionPolicy.buildOpponentSnapshot(polve, listOf(5), 0)
         val option = EncounterOptionSet(
             id = UUID.randomUUID(),
             playerId = playerId,
             status = OptionSetStatus.CONSUMED,
-            lockedSpeciesId = pyrokit.id,
+            lockedSpeciesId = polve.id,
             lockedThreshold = 0,
             teamLevelsFingerprint = "5",
             teamVersion = 1L,
@@ -171,17 +171,17 @@ class EncounterPersistenceTest {
         val member = TeamMemberSnapshot(
             slotPosition = 1,
             ownedMonsterId = UUID.randomUUID(),
-            speciesId = aquafin.id,
-            speciesCode = aquafin.code,
-            speciesName = aquafin.name,
-            elementType = aquafin.type,
-            imageUrl = aquafin.imageUrl,
+            speciesId = margosta.id,
+            speciesCode = margosta.code,
+            speciesName = margosta.name,
+            elementType = margosta.type,
+            imageUrl = margosta.imageUrl,
             level = 5,
             initialHp = 120,
             maxHp = 120,
             attack = 40,
             speed = 35,
-            abilities = aquafin.abilities,
+            abilities = margosta.abilities,
         )
         val initial = Encounter.start(
             id = UUID.randomUUID(),
@@ -267,12 +267,12 @@ class EncounterPersistenceTest {
     fun `persists and reloads chronological knockedOutMonsterIds in battle state JSONB`() {
         val playerId = UUID.randomUUID()
         val now = Instant.parse("2026-12-06T16:00:00Z")
-        val strongOpponent = OpponentSelectionPolicy.buildOpponentSnapshot(pyrokit, listOf(20), 2)
+        val strongOpponent = OpponentSelectionPolicy.buildOpponentSnapshot(polve, listOf(20), 2)
         val option = EncounterOptionSet(
             id = UUID.randomUUID(),
             playerId = playerId,
             status = OptionSetStatus.CONSUMED,
-            lockedSpeciesId = pyrokit.id,
+            lockedSpeciesId = polve.id,
             lockedThreshold = 2,
             teamLevelsFingerprint = "1,1",
             teamVersion = 1L,
@@ -285,32 +285,32 @@ class EncounterPersistenceTest {
         val m1 = TeamMemberSnapshot(
             slotPosition = 1,
             ownedMonsterId = UUID.randomUUID(),
-            speciesId = aquafin.id,
-            speciesCode = aquafin.code,
-            speciesName = aquafin.name,
+            speciesId = margosta.id,
+            speciesCode = margosta.code,
+            speciesName = margosta.name,
             elementType = ElementType.GRASS,
-            imageUrl = aquafin.imageUrl,
+            imageUrl = margosta.imageUrl,
             level = 1,
             initialHp = 10,
             maxHp = 100,
             attack = 10,
             speed = 5,
-            abilities = aquafin.abilities,
+            abilities = margosta.abilities,
         )
         val m2 = TeamMemberSnapshot(
             slotPosition = 2,
             ownedMonsterId = UUID.randomUUID(),
-            speciesId = aquafin.id,
-            speciesCode = aquafin.code,
-            speciesName = aquafin.name,
+            speciesId = margosta.id,
+            speciesCode = margosta.code,
+            speciesName = margosta.name,
             elementType = ElementType.GRASS,
-            imageUrl = aquafin.imageUrl,
+            imageUrl = margosta.imageUrl,
             level = 1,
             initialHp = 10,
             maxHp = 100,
             attack = 10,
             speed = 5,
-            abilities = aquafin.abilities,
+            abilities = margosta.abilities,
         )
         val initial = Encounter.start(
             id = UUID.randomUUID(),

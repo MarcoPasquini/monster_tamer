@@ -1,25 +1,25 @@
 import { describe, expect, it } from "bun:test";
 import type { Species } from "@/features/catalog/domain/model/species";
-import { getSpeciesAsciiArt, listCatalogSpecies } from "./catalog-http-gateway";
+import { listCatalogSpecies } from "./catalog-http-gateway";
 
 const speciesResponse = {
-	id: "51111111-1111-4111-8111-000000000001",
-	code: "pyrokit",
-	name: "Pyrokit",
+	id: "51111111-1111-4111-8111-000000000003",
+	code: "polve",
+	name: "Polve",
 	type: "FIRE",
-	description: "An agile ember fox.",
-	imageUrl: "https://cdn.monsters.test/species/pyrokit.svg",
-	asciiArtUrl: "https://cdn.monsters.test/species/pyrokit.ascii.v1.json",
-	baseStats: { hp: 95, attack: 26, speed: 24 },
+	description:
+		"Una volpe fulminea dallo sguardo vispo e dagli attacchi brucianti.",
+	imageUrl: "https://cdn.monsters.test/species/polve.png",
+	baseStats: { hp: 90, attack: 20, speed: 29 },
 	abilities: [
 		{
 			id: "a1111111-1111-4111-8111-000000000001",
-			code: "ember-claw",
-			name: "Ember Claw",
+			code: "tornado-di-fuoco",
+			name: "Tornado di fuoco",
 			type: "FIRE",
-			power: 45,
+			power: 20,
 			accuracy: 100,
-			description: "Slashes the target with blazing claws.",
+			description: "Scaglia un vortice rovente contro il bersaglio.",
 		},
 	],
 } satisfies Species;
@@ -58,62 +58,15 @@ describe("HTTP catalog gateway", () => {
 						{
 							...speciesResponse,
 							imageUrl:
-								"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
-							asciiArtUrl:
-								"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.ascii.v1.json",
+								"https://localhost:8443/api/v1/catalog/assets/species/polve.png",
 						},
 					],
 				}),
 		});
 
 		expect(species[0].imageUrl).toBe(
-			"/api/v1/catalog/assets/species/pyrokit.svg",
+			"/api/v1/catalog/assets/species/polve.png",
 		);
-		expect(species[0].asciiArtUrl).toBe(
-			"/api/v1/catalog/assets/species/pyrokit.ascii.v1.json",
-		);
-	});
-
-	it("loads public versioned ASCII art with immutable caching", async () => {
-		const asciiArt = {
-			schemaVersion: 1 as const,
-			views: {
-				front: ["( o o )"],
-				back: ["(_____)"],
-			},
-			animations: {
-				idle: {
-					frameDurationMs: 650,
-					frames: [
-						{ front: ["( o o )"], back: ["(_____)"] },
-						{ front: ["( - o )"], back: ["(_____)"] },
-					],
-				},
-			},
-		};
-		let requestedInit: RequestInit | undefined;
-		const result = await getSpeciesAsciiArt({
-			asciiArtUrl: speciesResponse.asciiArtUrl,
-			fetcher: async (_input, init) => {
-				requestedInit = init;
-				return Response.json(asciiArt);
-			},
-		});
-
-		expect(requestedInit).toEqual({
-			cache: "force-cache",
-			headers: { Accept: "application/json" },
-		});
-		expect(result).toEqual(asciiArt);
-	});
-
-	it("rejects malformed ASCII art manifests", async () => {
-		await expect(
-			getSpeciesAsciiArt({
-				asciiArtUrl: speciesResponse.asciiArtUrl,
-				fetcher: async () => Response.json({ schemaVersion: 2 }),
-			}),
-		).rejects.toThrow();
 	});
 
 	it("rejects unsuccessful catalog responses", async () => {

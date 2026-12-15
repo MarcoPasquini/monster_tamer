@@ -14,7 +14,7 @@ describe("gameRequest", () => {
 			baseUrl: "https://game.test/",
 			path: "/api/v1/example",
 			method: "POST",
-			body: { name: "Pyrokit" },
+			body: { name: "Polve" },
 			headers: { "Idempotency-Key": "operation-1" },
 			schema: responseSchema,
 			fetcher: async (input, init) => {
@@ -26,7 +26,7 @@ describe("gameRequest", () => {
 
 		expect(requestedUrl).toBe("https://game.test/api/v1/example");
 		expect(requestedInit?.method).toBe("POST");
-		expect(requestedInit?.body).toBe('{"name":"Pyrokit"}');
+		expect(requestedInit?.body).toBe('{"name":"Polve"}');
 		expect(requestedInit?.headers).toMatchObject({
 			Accept: "application/json",
 			Authorization: "Bearer access-token",

@@ -189,7 +189,7 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
             val responseJson = storedStartersByKey.computeIfAbsent(storageKey) {
                 val operationId = UUID.randomUUID().toString()
                 val monstersJson = speciesIds.joinToString(",") { speciesId ->
-                    """{"id":"${UUID.randomUUID()}","playerId":"$playerId","speciesId":"$speciesId","speciesCode":"pyrokit","speciesName":"Pyrokit","elementType":"FIRE","imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg","level":1,"currentHp":95,"maxHp":95,"attack":26,"speed":24,"status":"AVAILABLE","inTeam":false,"teamSlotPosition":null,"abilities":[],"acquiredAt":"2026-12-12T10:00:00Z","updatedAt":"2026-12-12T10:00:00Z"}"""
+                    """{"id":"${UUID.randomUUID()}","playerId":"$playerId","speciesId":"$speciesId","speciesCode":"polve","speciesName":"Polve","elementType":"FIRE","imageUrl":"https://localhost:8443/api/v1/catalog/assets/species/polve.png","level":1,"currentHp":90,"maxHp":90,"attack":20,"speed":29,"status":"AVAILABLE","inTeam":false,"teamSlotPosition":null,"abilities":[],"acquiredAt":"2026-12-12T10:00:00Z","updatedAt":"2026-12-12T10:00:00Z"}"""
                 }
                 """{"operationId":"$operationId","playerId":"$playerId","monsters":[$monstersJson]}"""
             }
@@ -436,8 +436,8 @@ class StubUpstreamServerResource : QuarkusTestResourceLifecycleManager {
         const val UPSTREAM_URL_PROPERTY = "profile.test.upstream-url"
         const val TEST_SERVICE_CLIENT_ID = "player-profile"
         const val TEST_SERVICE_CLIENT_SECRET = "test-player-profile-secret"
-        const val PYROKIT_SPECIES_ID = "51111111-1111-4111-8111-000000000001"
-        const val AQUAFIN_SPECIES_ID = "51111111-1111-4111-8111-000000000003"
+        const val POLVE_SPECIES_ID = "51111111-1111-4111-8111-000000000003"
+        const val MARGOSTA_SPECIES_ID = "51111111-1111-4111-8111-000000000013"
         const val UNKNOWN_SPECIES_ID = "51111111-1111-4111-8111-999999999999"
     }
 }

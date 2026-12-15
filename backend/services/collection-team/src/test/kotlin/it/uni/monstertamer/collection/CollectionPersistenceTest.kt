@@ -94,9 +94,9 @@ class CollectionPersistenceTest {
     @Inject
     lateinit var testClock: ControllableTestClock
 
-    private val pyrokitId = UUID.fromString("51111111-1111-4111-8111-000000000001")
-    private val aquafinId = UUID.fromString("51111111-1111-4111-8111-000000000003")
-    private val sproutlingId = UUID.fromString("51111111-1111-4111-8111-000000000005")
+    private val polveId = UUID.fromString("51111111-1111-4111-8111-000000000003")
+    private val margostaId = UUID.fromString("51111111-1111-4111-8111-000000000013")
+    private val falenaId = UUID.fromString("51111111-1111-4111-8111-000000000002")
 
     @BeforeEach
     fun resetClock() {
@@ -112,7 +112,7 @@ class CollectionPersistenceTest {
         val monsterA = OwnedMonster(
             id = UUID.randomUUID(),
             playerId = playerA,
-            speciesId = pyrokitId,
+            speciesId = polveId,
             level = 1,
             currentHp = 95,
             status = MonsterStatus.AVAILABLE,
@@ -122,7 +122,7 @@ class CollectionPersistenceTest {
         val monsterB = OwnedMonster(
             id = UUID.randomUUID(),
             playerId = playerB,
-            speciesId = pyrokitId, // same species allowed across distinct players
+            speciesId = polveId, // same species allowed across distinct players
             level = 1,
             currentHp = 95,
             status = MonsterStatus.AVAILABLE,
@@ -151,7 +151,7 @@ class CollectionPersistenceTest {
             INSERT INTO collection_team.owned_monsters
                 (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
             VALUES
-                ('${UUID.randomUUID()}', '$playerA', '$pyrokitId', 1, 95, 'AVAILABLE', NOW(), NOW(), 0)
+                ('${UUID.randomUUID()}', '$playerA', '$polveId', 1, 95, 'AVAILABLE', NOW(), NOW(), 0)
             """.trimIndent(),
         )
 
@@ -161,7 +161,7 @@ class CollectionPersistenceTest {
             INSERT INTO collection_team.owned_monsters
                 (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
             VALUES
-                ('${UUID.randomUUID()}', '$playerA', '$aquafinId', 101, 95, 'AVAILABLE', NOW(), NOW(), 0)
+                ('${UUID.randomUUID()}', '$playerA', '$margostaId', 101, 95, 'AVAILABLE', NOW(), NOW(), 0)
             """.trimIndent(),
         )
 
@@ -171,7 +171,7 @@ class CollectionPersistenceTest {
             INSERT INTO collection_team.owned_monsters
                 (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
             VALUES
-                ('${UUID.randomUUID()}', '$playerA', '$aquafinId', 1, 0, 'AVAILABLE', NOW(), NOW(), 0)
+                ('${UUID.randomUUID()}', '$playerA', '$margostaId', 1, 0, 'AVAILABLE', NOW(), NOW(), 0)
             """.trimIndent(),
         )
 
@@ -181,7 +181,7 @@ class CollectionPersistenceTest {
             INSERT INTO collection_team.owned_monsters
                 (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
             VALUES
-                ('${UUID.randomUUID()}', '$playerA', '$aquafinId', 1, 10, 'KNOCKED_DOWN', NOW(), NOW(), 0)
+                ('${UUID.randomUUID()}', '$playerA', '$margostaId', 1, 10, 'KNOCKED_DOWN', NOW(), NOW(), 0)
             """.trimIndent(),
         )
 
@@ -192,7 +192,7 @@ class CollectionPersistenceTest {
                 INSERT INTO collection_team.owned_monsters
                     (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
                 VALUES
-                    ('${UUID.randomUUID()}', '$playerB', '$aquafinId', 1, 0, 'KNOCKED_DOWN', NOW(), NOW(), 0)
+                    ('${UUID.randomUUID()}', '$playerB', '$margostaId', 1, 0, 'KNOCKED_DOWN', NOW(), NOW(), 0)
                 """.trimIndent(),
             ).executeUpdate()
             entityManager.flush()
@@ -243,7 +243,7 @@ class CollectionPersistenceTest {
                     OwnedMonster(
                         id = monsterId,
                         playerId = playerId,
-                        speciesId = pyrokitId,
+                        speciesId = polveId,
                         level = 1,
                         currentHp = 95,
                         status = MonsterStatus.AVAILABLE,
@@ -280,7 +280,7 @@ class CollectionPersistenceTest {
                     Callable {
                         barrier1.await(5, TimeUnit.SECONDS)
                         try {
-                            Result.success(grantStarters.execute(GrantStartersCommand(player1, key, listOf(pyrokitId))))
+                            Result.success(grantStarters.execute(GrantStartersCommand(player1, key, listOf(polveId))))
                         } catch (exception: StarterAlreadyGrantedException) {
                             Result.failure(exception)
                         }
@@ -301,7 +301,7 @@ class CollectionPersistenceTest {
                     encounterId = UUID.randomUUID(),
                     outcome = EncounterOutcome.VICTORY,
                     teamMonsters = listOf(BattleMonsterOutcomeInput(starterMonster.id, 80)),
-                    defeatedOpponent = DefeatedOpponentInput(aquafinId, 1),
+                    defeatedOpponent = DefeatedOpponentInput(margostaId, 1),
                 ),
             ).acquiredMonster!!
 
@@ -338,7 +338,7 @@ class CollectionPersistenceTest {
                                 idempotencyKey = "settle-race-$idx",
                                 outcome = EncounterOutcome.VICTORY,
                                 teamMonsters = listOf(BattleMonsterOutcomeInput(starterMonster.id, 65)),
-                                defeatedOpponent = DefeatedOpponentInput(sproutlingId, 2),
+                                defeatedOpponent = DefeatedOpponentInput(falenaId, 2),
                             ),
                         )
                     },
@@ -356,7 +356,7 @@ class CollectionPersistenceTest {
     @Test
     fun `concurrent distinct encounters reusing the same Idempotency-Key return single winner and conflict`() {
         val player = UUID.randomUUID()
-        val starter = grantStarters.execute(GrantStartersCommand(player, "init-race", listOf(pyrokitId))).monsters.single()
+        val starter = grantStarters.execute(GrantStartersCommand(player, "init-race", listOf(polveId))).monsters.single()
         val executor = Executors.newFixedThreadPool(2)
         try {
             repeat(4) { round ->
@@ -412,7 +412,7 @@ class CollectionPersistenceTest {
     @Test
     fun `knockdown persists indefinitely across time until revived by healing and applies to flight penalties when collection has at most 3 monsters`() {
         val player = UUID.randomUUID()
-        val starter = grantStarters.execute(GrantStartersCommand(player, "init-kd-persist", listOf(pyrokitId))).monsters.single()
+        val starter = grantStarters.execute(GrantStartersCommand(player, "init-kd-persist", listOf(polveId))).monsters.single()
         saveTeam.execute(SaveTeamCommand(player, listOf(starter.id), expectedVersion = 0L))
 
         // Flight penalty with <= 3 monsters knocks down the monster in PostgreSQL instead of deleting it

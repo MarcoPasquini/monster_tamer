@@ -14,11 +14,12 @@ const historyResponse = {
 	threshold: 1,
 	opponent: {
 		speciesId: "species-2",
-		speciesCode: "aquail",
-		speciesName: "Aquail",
+		speciesCode: "margosta",
+		speciesName: "Margosta",
 		elementType: "WATER",
 		description: "A wild opponent.",
-		imageUrl: "https://localhost:8443/api/v1/catalog/assets/species/aquail.svg",
+		imageUrl:
+			"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
 		level: 5,
 		threshold: 1,
 		maxHp: 90,
@@ -31,11 +32,11 @@ const historyResponse = {
 			slotPosition: 1,
 			ownedMonsterId: "monster-1",
 			speciesId: "species-1",
-			speciesCode: "pyrokit",
-			speciesName: "Pyrokit",
+			speciesCode: "polve",
+			speciesName: "Polve",
 			elementType: "FIRE",
 			imageUrl:
-				"https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+				"https://localhost:8443/api/v1/catalog/assets/species/polve.png",
 			level: 4,
 			initialHp: 80,
 			remainingHp: 40,
@@ -56,11 +57,11 @@ const historyResponse = {
 		acquiredMonster: {
 			ownedMonsterId: "monster-2",
 			speciesId: "species-2",
-			speciesCode: "aquail",
-			speciesName: "Aquail",
+			speciesCode: "margosta",
+			speciesName: "Margosta",
 			elementType: "WATER",
 			imageUrl:
-				"https://localhost:8443/api/v1/catalog/assets/species/aquail.svg",
+				"https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
 			level: 5,
 			currentHp: 23,
 			maxHp: 90,
@@ -92,13 +93,13 @@ describe("HTTP history gateway", () => {
 		);
 		expect(requestedUrl).toBe("/api/v1/history/encounters/encounter%201");
 		expect(result.opponent.imageUrl).toBe(
-			"/api/v1/catalog/assets/species/aquail.svg",
+			"/api/v1/catalog/assets/species/margosta.png",
 		);
 		expect(result.team[0].imageUrl).toBe(
-			"/api/v1/catalog/assets/species/pyrokit.svg",
+			"/api/v1/catalog/assets/species/polve.png",
 		);
 		expect(result.consequences.acquiredMonster?.imageUrl).toBe(
-			"/api/v1/catalog/assets/species/aquail.svg",
+			"/api/v1/catalog/assets/species/margosta.png",
 		);
 		expect(result.consequences.acquiredMonster?.previousLevel).toBeNull();
 	});

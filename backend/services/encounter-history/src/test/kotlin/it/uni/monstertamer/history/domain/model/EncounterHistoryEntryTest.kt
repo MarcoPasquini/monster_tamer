@@ -64,7 +64,7 @@ class EncounterHistoryEntryTest {
                 defeatCmd.copy(
                     consequences = ConsequenceSummary(
                         acquisitionOutcome = AcquisitionOutcome.DUPLICATE_BONUS_ELIGIBLE,
-                        duplicateSpeciesId = TestHistoryFixtures.PYROKIT_SPECIES_ID,
+                        duplicateSpeciesId = TestHistoryFixtures.POLVE_SPECIES_ID,
                     ),
                 ),
             )
@@ -90,11 +90,11 @@ class EncounterHistoryEntryTest {
         assertThrows(DomainValidationException::class.java) {
             SettledMonsterSnapshot(
                 ownedMonsterId = UUID.randomUUID(),
-                speciesId = TestHistoryFixtures.PYROKIT_SPECIES_ID,
-                speciesCode = "pyrokit",
-                speciesName = "Pyrokit",
+                speciesId = TestHistoryFixtures.POLVE_SPECIES_ID,
+                speciesCode = "polve",
+                speciesName = "Polve",
                 elementType = ElementType.FIRE,
-                imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+                imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
                 level = 5,
                 currentHp = 10,
                 maxHp = 100,
@@ -122,11 +122,11 @@ class EncounterHistoryEntryTest {
                         lostMonsters = listOf(
                             LostMonsterSnapshot(
                                 ownedMonsterId = UUID.randomUUID(),
-                                speciesId = TestHistoryFixtures.AQUAFIN_SPECIES_ID,
-                                speciesCode = "aquafin",
-                                speciesName = "Aquafin",
+                                speciesId = TestHistoryFixtures.MARGOSTA_SPECIES_ID,
+                                speciesCode = "margosta",
+                                speciesName = "Margosta",
                                 elementType = ElementType.WATER,
-                                imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                                imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                                 level = 5,
                             ),
                         ),
@@ -143,22 +143,22 @@ class EncounterHistoryEntryTest {
                 lostMonsters = listOf(
                     LostMonsterSnapshot(
                         ownedMonsterId = m1,
-                        speciesId = TestHistoryFixtures.AQUAFIN_SPECIES_ID,
-                        speciesCode = "aquafin",
-                        speciesName = "Aquafin",
+                        speciesId = TestHistoryFixtures.MARGOSTA_SPECIES_ID,
+                        speciesCode = "margosta",
+                        speciesName = "Margosta",
                         elementType = ElementType.WATER,
-                        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                         level = 5,
                     ),
                 ),
                 knockedDownMonsters = listOf(
                     SettledMonsterSnapshot(
                         ownedMonsterId = m1,
-                        speciesId = TestHistoryFixtures.AQUAFIN_SPECIES_ID,
-                        speciesCode = "aquafin",
-                        speciesName = "Aquafin",
+                        speciesId = TestHistoryFixtures.MARGOSTA_SPECIES_ID,
+                        speciesCode = "margosta",
+                        speciesName = "Margosta",
                         elementType = ElementType.WATER,
-                        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+                        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
                         level = 5,
                         currentHp = 0,
                         maxHp = 135,

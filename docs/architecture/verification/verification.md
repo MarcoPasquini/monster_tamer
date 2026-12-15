@@ -272,7 +272,7 @@ Repeat requests and events at each supported retry point. Final assertions inclu
 | Keycloak | Username/email registration and login, password/TOTP policy, JWT/JWKS behavior, refresh protection and client credentials |
 | Service Auth (shared library) | Shared OIDC config defaults & `KeycloakOidcClientConfigInterceptor` precedence, `@RequireGameAccess` / `@RequireServiceClient` policy checks, real HTTP service-token caching & user-token propagation, and live Keycloak Testcontainers IT (`KeycloakOidcIntegrationIT`) against `monster-tamer.json` |
 | Player Profile | Profile ownership, initialization resume and duplicate prevention |
-| Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, `imageUrl`/`asciiArtUrl` asset delivery & immutable caching, packaged JAR IT |
+| Monster Catalog | Reference-data contract, Flyway migrations, PostgreSQL constraints, JWT scope checks, `imageUrl` PNG asset delivery & immutable caching, packaged JAR IT |
 | Monster Stats (shared library) | Deterministic level-scaling invariants (level-1 identity, strict monotonicity, bounds) and ArchUnit zero-framework isolation |
 | Collection & Team | Team invariants, ownership, monster progress, idempotent operation results |
 | Encounter | Battle rules, locked single-opponent preview, action versions, reconnection, outbox atomicity |

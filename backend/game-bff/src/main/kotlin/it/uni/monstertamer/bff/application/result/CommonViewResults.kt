@@ -73,7 +73,6 @@ data class StarterSpeciesSnapshot(
     val type: String,
     val description: String,
     val imageUrl: String,
-    val asciiArtUrl: String,
     val baseStats: SpeciesStatsResult,
     val abilities: List<MonsterAbilityResult>,
 )

@@ -43,7 +43,7 @@ Do not invent missing prices, reward tiers, REST deadlines, friendship rules or 
 | Area | Current baseline | Target/not yet implied by baseline |
 | --- | --- | --- |
 | Identity | Keycloak hosted registration/login with username or email, OAuth/OIDC + PKCE, confidential service-account Client Credentials with per-target optional scopes/audiences, TOTP, password policies and optional Google/Facebook providers | Provider credentials are required to enable social login |
-| Catalog | Monster Catalog with seeded species/abilities/types and service-owned SVG sprites and versioned ASCII art manifests | Additional catalog behavior only as requested |
+| Catalog | Monster Catalog with 29 seeded species, 65 abilities, type effectiveness matrix, and service-owned PNG sprites | Additional catalog behavior only as requested |
 | Shared policy | Pure-Kotlin `monster-stats`; technical `service-auth` centralized Keycloak OIDC verification/client defaults, `@RequireGameAccess`, `@RequireServiceClient`, `JwtClaims`, and `test-jar` helpers | No general gameplay `common` library |
 | Game BFF | JWT verification, `GET /api/v1/game/bootstrap` and `GET /api/v1/game/preparation` parallel aggregation, and RFC 9457 Problem Details | Additional screen endpoints only as requested |
 | Gameplay services | Player Profile (profiles, local projected-username discovery, avatars, durable initialization, US-33/US-34 friends), Collection & Team, Encounter, Economy & Progression (wallets, purchases, US-24 settlement), and Encounter History (consuming `encounter.settlement.completed.v1`) | All six application domain services, Keycloak, and Game BFF aggregation implemented; general frontend history list remains planned |

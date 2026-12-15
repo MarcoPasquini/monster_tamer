@@ -7,6 +7,7 @@ import it.uni.monstertamer.serviceauth.testing.KeycloakTestTokens
 import org.hamcrest.CoreMatchers.containsString
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.Matchers.hasSize
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 @QuarkusIntegrationTest
@@ -23,25 +24,24 @@ class CatalogPackagedIT {
             .`when`().get("/api/v1/catalog/species")
             .then()
             .statusCode(200)
-            .body("species", hasSize<Any>(12))
+            .body("species", hasSize<Any>(29))
             .extract().response()
 
         val firstImageUrl = speciesResponse.jsonPath().getString("species[0].imageUrl")
-        given()
+        val imageBytes = given()
             .`when`().get(firstImageUrl)
             .then()
             .statusCode(200)
-            .contentType(containsString("image/svg+xml"))
-            .body(containsString("<svg"))
-
-        val firstAsciiArtUrl = speciesResponse.jsonPath().getString("species[0].asciiArtUrl")
-        given()
-            .`when`().get(firstAsciiArtUrl)
-            .then()
-            .statusCode(200)
-            .contentType(containsString("application/json"))
-            .body("schemaVersion", equalTo(1))
-            .body("animations.idle.frames", hasSize<Any>(2))
+            .contentType(containsString("image/png"))
+            .extract().asByteArray()
+        assertTrue(
+            imageBytes.size >= 8 &&
+                imageBytes[0] == 0x89.toByte() &&
+                imageBytes[1] == 0x50.toByte() &&
+                imageBytes[2] == 0x4E.toByte() &&
+                imageBytes[3] == 0x47.toByte(),
+            "Expected valid PNG header for $firstImageUrl",
+        )
 
         given()
             .header("Authorization", "Bearer $token")

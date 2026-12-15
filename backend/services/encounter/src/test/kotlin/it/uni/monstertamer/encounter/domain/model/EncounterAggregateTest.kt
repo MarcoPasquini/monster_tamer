@@ -18,8 +18,8 @@ import java.util.UUID
 class EncounterAggregateTest {
     private val playerId = UUID.randomUUID()
     private val now = Instant.parse("2026-12-06T12:00:00Z")
-    private val playerMove = TestCombatFixtures.ability("tidal-pulse", ElementType.WATER, power = 80, accuracy = 100)
-    private val enemyMove = TestCombatFixtures.ability("ember-claw", ElementType.FIRE, power = 80, accuracy = 100)
+    private val playerMove = TestCombatFixtures.ability("200kg-massa-magra", ElementType.WATER, power = 80, accuracy = 100)
+    private val enemyMove = TestCombatFixtures.ability("tornado-di-fuoco", ElementType.FIRE, power = 80, accuracy = 100)
 
     private fun teamMember(
         slot: Int,
@@ -35,7 +35,7 @@ class EncounterAggregateTest {
         speciesCode = "mon-$slot",
         speciesName = "Monster $slot",
         elementType = type,
-        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/aquafin.svg",
+        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/margosta.png",
         level = 5,
         initialHp = hp,
         maxHp = maxHp,
@@ -51,11 +51,11 @@ class EncounterAggregateTest {
         type: ElementType = ElementType.FIRE,
     ): OpponentSnapshot = OpponentSnapshot(
         speciesId = UUID.nameUUIDFromBytes("enemy-species".toByteArray()),
-        speciesCode = "pyrokit",
-        speciesName = "Pyrokit",
+        speciesCode = "polve",
+        speciesName = "Polve",
         elementType = type,
-        description = "Wild Pyrokit",
-        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/pyrokit.svg",
+        description = "Wild Polve",
+        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/polve.png",
         level = 6,
         threshold = 1,
         maxHp = maxHp,

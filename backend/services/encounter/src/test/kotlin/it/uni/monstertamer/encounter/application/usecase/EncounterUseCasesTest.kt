@@ -76,9 +76,9 @@ class EncounterUseCasesTest {
         override fun currentCorrelationId(): String = "corr-test-12345678"
     }
 
-    private val pyrokit = TestCombatFixtures.species("pyrokit", ElementType.FIRE, hp = 95, attack = 26, speed = 24)
-    private val aquafin = TestCombatFixtures.species("aquafin", ElementType.WATER, hp = 105, attack = 22, speed = 23)
-    private val sproutling = TestCombatFixtures.species("sproutling", ElementType.GRASS, hp = 110, attack = 23, speed = 20)
+    private val polve = TestCombatFixtures.species("polve", ElementType.FIRE, hp = 95, attack = 26, speed = 24)
+    private val margosta = TestCombatFixtures.species("margosta", ElementType.WATER, hp = 105, attack = 22, speed = 23)
+    private val falena = TestCombatFixtures.species("falena", ElementType.GRASS, hp = 110, attack = 23, speed = 20)
 
     private val optionMap = LinkedHashMap<UUID, EncounterOptionSet>()
     private val encounterMap = LinkedHashMap<UUID, Encounter>()
@@ -191,7 +191,7 @@ class EncounterUseCasesTest {
         override fun countFailed(): Long = outboxMap.values.count { it.status == OutboxStatus.FAILED }.toLong()
     }
 
-    private var activeCatalogSpecies: List<SpeciesCatalogSnapshot> = listOf(pyrokit, aquafin, sproutling)
+    private var activeCatalogSpecies: List<SpeciesCatalogSnapshot> = listOf(polve, margosta, falena)
 
     private val catalogGateway = object : CatalogGateway {
         override fun listAllSpecies(): List<SpeciesCatalogSnapshot> = activeCatalogSpecies
@@ -217,17 +217,17 @@ class EncounterUseCasesTest {
     private fun buildTeamMember(slot: Int, level: Int, hp: Int): TeamMemberSnapshot = TeamMemberSnapshot(
         slotPosition = slot,
         ownedMonsterId = UUID.nameUUIDFromBytes("team-m-$slot".toByteArray()),
-        speciesId = aquafin.id,
-        speciesCode = aquafin.code,
-        speciesName = aquafin.name,
-        elementType = aquafin.type,
-        imageUrl = aquafin.imageUrl,
+        speciesId = margosta.id,
+        speciesCode = margosta.code,
+        speciesName = margosta.name,
+        elementType = margosta.type,
+        imageUrl = margosta.imageUrl,
         level = level,
         initialHp = hp,
         maxHp = 120,
         attack = 35,
         speed = 30,
-        abilities = aquafin.abilities,
+        abilities = margosta.abilities,
     )
 
     @Test
@@ -385,7 +385,7 @@ class EncounterUseCasesTest {
                     idempotencyKey = null,
                     commandId = cmdId,
                     expectedVersion = 1L,
-                    action = PlayerAction.Attack(aquafin.abilities.first().id),
+                    action = PlayerAction.Attack(margosta.abilities.first().id),
                 ),
             )
         }
@@ -424,7 +424,7 @@ class EncounterUseCasesTest {
                 defeatedOpponent = null,
                 teamSnapshot = currentTeamMembers,
                 opponentSnapshot = OpponentSelectionPolicy.buildOpponentSnapshot(
-                    pyrokit,
+                    polve,
                     listOf(3),
                     1,
                 ),
@@ -463,7 +463,7 @@ class EncounterUseCasesTest {
                 flightPenaltyMonsterId = null,
                 defeatedOpponent = null,
                 teamSnapshot = currentTeamMembers,
-                opponentSnapshot = OpponentSelectionPolicy.buildOpponentSnapshot(pyrokit, listOf(3), 0),
+                opponentSnapshot = OpponentSelectionPolicy.buildOpponentSnapshot(polve, listOf(3), 0),
             ),
             correlationId = "corr-poison",
             causationId = "cmd-poison",

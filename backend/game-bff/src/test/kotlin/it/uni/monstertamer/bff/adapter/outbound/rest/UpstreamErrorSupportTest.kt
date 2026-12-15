@@ -63,7 +63,7 @@ class UpstreamErrorSupportTest {
         assertEquals(0, friends.friends.size)
 
         val catalog = strictMapper.readValue(
-            """{"species":[{"id":"$id","code":"pyrokit","name":"Pyrokit","type":"FIRE","description":"Fox","imageUrl":"https://x/a.svg","asciiArtUrl":"https://x/a.json","baseStats":{"hp":95,"attack":26,"speed":24,"extra":1},"abilities":[],"future":true}],"extra":"ok"}""",
+            """{"species":[{"id":"$id","code":"polve","name":"Polve","type":"FIRE","description":"Volpe","imageUrl":"https://x/a.png","baseStats":{"hp":90,"attack":20,"speed":29,"extra":1},"abilities":[],"future":true}],"extra":"ok"}""",
             DownstreamSpeciesCatalogDto::class.java,
         )
         assertEquals(1, catalog.species.size)

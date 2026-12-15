@@ -71,7 +71,7 @@ architecture/
     Player Profile schema (`player_profile`), locally projected Keycloak usernames, seeded avatars, Clean Architecture layout, JWT `sub`/scope ownership enforcement, durable forward-recoverable game initialization across Collection & Team and Economy & Progression, US-33/US-34 friend management, RFC 9457 errors, and test guide.
 
 12. **[Monster Catalog & Shared Stat Scaling](backend/monster-catalog.md)**
-    Monster Catalog schema, endpoints, logical `imageKey`/`asciiArtKey` to public asset URL strategy, versioned front/back ASCII animation manifests, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
+    Monster Catalog schema, endpoints, logical `imageKey` to public PNG asset URL strategy, 7×7 type effectiveness matrix, and the shared pure-Kotlin `monster-stats` scaling policy.
 
 13. **[Collection & Team Service](backend/collection-team.md)**
     Collection & Team schema (`collection_team`), Clean Architecture layout, REST/internal endpoints, JWT/scope/ownership enforcement, knockdown/healing rules, Monster Catalog integration, and test guide.
@@ -120,6 +120,6 @@ To avoid contradictory documentation, use each document for its stated purpose:
 
 - `../loop.md` — game-loop requirements and explanation.
 - `../User_Stories.md` — normative backlog (`US-01` through `US-35`), acceptance criteria, and dependencies.
-- `../catalog-assets-decoupling.md` — Monster Catalog SVG/PNG/WebP sprite and versioned ASCII animation asset design.
+- `../catalog-assets-decoupling.md` — Monster Catalog PNG/WebP/SVG sprite asset decoupling and URL resolution design.
 - `../deployment.md` — CI/CD, secrets provisioning, and production Compose deployment guide.
 - `../todo.md` — project tasks; completed architecture documentation does not imply implementation completion.

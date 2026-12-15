@@ -1,11 +1,5 @@
-import {
-	speciesAsciiArtResponseSchema,
-	speciesCatalogResponseSchema,
-} from "@/features/catalog/adapter/outbound/http/dto/catalog-dto";
-import type {
-	Species,
-	SpeciesAsciiArt,
-} from "@/features/catalog/domain/model/species";
+import { speciesCatalogResponseSchema } from "@/features/catalog/adapter/outbound/http/dto/catalog-dto";
+import type { Species } from "@/features/catalog/domain/model/species";
 import { resolveCatalogAssetUrl } from "@/lib/http/catalog-assets";
 import type { Fetcher } from "@/lib/http/game-request";
 import { gameRequest } from "@/lib/http/game-request";
@@ -33,33 +27,5 @@ export async function listCatalogSpecies({
 	return body.species.map((species) => ({
 		...species,
 		imageUrl: resolveCatalogAssetUrl(species.imageUrl, proxyCatalogAssets),
-		asciiArtUrl: resolveCatalogAssetUrl(
-			species.asciiArtUrl,
-			proxyCatalogAssets,
-		),
 	}));
-}
-
-interface GetSpeciesAsciiArtConfig {
-	asciiArtUrl: string;
-	fetcher?: Fetcher;
-}
-
-export async function getSpeciesAsciiArt({
-	asciiArtUrl,
-	fetcher = fetch,
-}: GetSpeciesAsciiArtConfig): Promise<SpeciesAsciiArt> {
-	const response = await fetcher(asciiArtUrl, {
-		cache: "force-cache",
-		headers: { Accept: "application/json" },
-	});
-
-	if (!response.ok) {
-		throw new Error(
-			`Species ASCII art request failed with status ${response.status}.`,
-		);
-	}
-
-	const body: unknown = await response.json();
-	return speciesAsciiArtResponseSchema.parse(body);
 }

@@ -49,7 +49,7 @@ object TestCombatFixtures {
     }
 
     fun ability(
-        code: String = "ember-claw",
+        code: String = "tornado-di-fuoco",
         type: ElementType = ElementType.FIRE,
         power: Int = 50,
         accuracy: Int = 100,
@@ -76,7 +76,7 @@ object TestCombatFixtures {
         name = code.replaceFirstChar { it.uppercase() },
         type = type,
         description = "Species $code",
-        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/$code.svg",
+        imageUrl = "https://localhost:8443/api/v1/catalog/assets/species/$code.png",
         baseStats = BaseStats(hp = hp, attack = attack, speed = speed),
         abilities = abilities,
     )
@@ -123,20 +123,20 @@ class EncounterDomainPoliciesTest {
 
     @Test
     fun `opponent selection scales stats identically to shared MonsterStatScalingPolicy`() {
-        val pyrokit = TestCombatFixtures.species("pyrokit", ElementType.FIRE, hp = 95, attack = 26, speed = 24)
-        val aquafin = TestCombatFixtures.species("aquafin", ElementType.WATER, hp = 105, attack = 22, speed = 23)
+        val polve = TestCombatFixtures.species("polve", ElementType.FIRE, hp = 95, attack = 26, speed = 24)
+        val margosta = TestCombatFixtures.species("margosta", ElementType.WATER, hp = 105, attack = 22, speed = 23)
         val selected = OpponentSelectionPolicy.selectSpecies(
-            availableSpecies = listOf(pyrokit, aquafin),
+            availableSpecies = listOf(polve, margosta),
             randomSource = DeterministicQueueRandom(listOf(0)),
         )
-        assertEquals("aquafin", selected.code)
+        assertEquals("margosta", selected.code)
 
         val snapshot = OpponentSelectionPolicy.buildOpponentSnapshot(
-            species = pyrokit,
+            species = polve,
             teamLevels = listOf(4, 4),
             threshold = 2,
         )
-        val expectedScaled = MonsterStatScalingPolicy.scale(pyrokit.baseStats, 6)
+        val expectedScaled = MonsterStatScalingPolicy.scale(polve.baseStats, 6)
         assertEquals(6, snapshot.level)
         assertEquals(2, snapshot.threshold)
         assertEquals(expectedScaled.maxHp, snapshot.maxHp)
@@ -147,7 +147,7 @@ class EncounterDomainPoliciesTest {
     @Test
     fun `damage calculator applies accuracy, type effectiveness, and STAB deterministically`() {
         val matrix = TestCombatFixtures.fullTypeEffectiveness()
-        val fireMove = TestCombatFixtures.ability("flame-burst", ElementType.FIRE, power = 60, accuracy = 90)
+        val fireMove = TestCombatFixtures.ability("laser", ElementType.FIRE, power = 60, accuracy = 90)
         val normalMove = TestCombatFixtures.ability("tackle", ElementType.NORMAL, power = 60, accuracy = 100)
 
         // Miss when roll > accuracy (95 > 90)

@@ -13,7 +13,7 @@ get {
 tests {
   test("species sprite is served via the catalog imageUrl link through Traefik", function () {
     expect(res.getStatus()).to.equal(200);
-    expect(String(res.getHeader("content-type"))).to.include("image/svg+xml");
+    expect(String(res.getHeader("content-type"))).to.include("image/png");
     expect(String(res.getHeader("cache-control"))).to.include("immutable");
   });
 }

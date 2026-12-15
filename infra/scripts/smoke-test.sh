@@ -196,7 +196,7 @@ boot = json.load(sys.stdin)
 assert boot["onboardingRequired"] is True, boot
 assert boot["bootstrapState"] == "ONBOARDING_REQUIRED", boot
 assert boot["onboarding"]["starterCatalogStatus"] == "AVAILABLE", boot
-assert len(boot["onboarding"]["availableStarters"]) == 12, boot
+assert len(boot["onboarding"]["availableStarters"]) == 29, boot
 ' < "$TEMP_DIR/bff.json"
 
 bff_unknown_status="$(curl -sS -o "$TEMP_DIR/bff-unknown.json" -w '%{http_code}' \
@@ -298,24 +298,15 @@ catalog_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_C
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/catalog/species" > "$TEMP_DIR/species.json"
-pyrokit_image_url="$(python3 -c '
+polve_image_url="$(python3 -c '
 import json, sys
 base_url = sys.argv[1].rstrip("/")
 species = json.load(sys.stdin)["species"]
-assert len(species) == 12
-pyrokit = next((s for s in species if s["code"] == "pyrokit"), None)
-assert pyrokit is not None
-expected_url = f"{base_url}/api/v1/catalog/assets/species/pyrokit.svg"
-actual_url = pyrokit["imageUrl"]
-assert actual_url == expected_url, f"Expected {expected_url}, got {actual_url}"
-print(actual_url)
-' "$BASE_URL" < "$TEMP_DIR/species.json")"
-pyrokit_ascii_art_url="$(python3 -c '
-import json, sys
-base_url = sys.argv[1].rstrip("/")
-pyrokit = next(s for s in json.load(sys.stdin)["species"] if s["code"] == "pyrokit")
-expected_url = f"{base_url}/api/v1/catalog/assets/species/pyrokit.ascii.v1.json"
-actual_url = pyrokit["asciiArtUrl"]
+assert len(species) == 29
+polve = next((s for s in species if s["code"] == "polve"), None)
+assert polve is not None
+expected_url = f"{base_url}/api/v1/catalog/assets/species/polve.png"
+actual_url = polve["imageUrl"]
 assert actual_url == expected_url, f"Expected {expected_url}, got {actual_url}"
 print(actual_url)
 ' "$BASE_URL" < "$TEMP_DIR/species.json")"
@@ -323,7 +314,7 @@ print(actual_url)
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/catalog/abilities?type=FIRE" > "$TEMP_DIR/abilities.json"
-python3 -c 'import json,sys; d=json.load(sys.stdin)["abilities"]; assert len(d)==3' < "$TEMP_DIR/abilities.json"
+python3 -c 'import json,sys; d=json.load(sys.stdin)["abilities"]; assert len(d)==11' < "$TEMP_DIR/abilities.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
@@ -400,7 +391,7 @@ print(token)
         --cacert "$CA_CERT" \
         -H "Authorization: Bearer $service_access_token" \
         "$BASE_URL/internal/v1/catalog/species")"
-    if [[ "${internal_catalog_meta%% *}" != "404" || "${internal_catalog_meta#* }" != application/problem+json* ]] || grep -Fq '"pyrokit"' "$TEMP_DIR/internal-catalog-public.out"; then
+    if [[ "${internal_catalog_meta%% *}" != "404" || "${internal_catalog_meta#* }" != application/problem+json* ]] || grep -Fq '"polve"' "$TEMP_DIR/internal-catalog-public.out"; then
         echo "Internal catalog endpoint did not return 404 Problem Details publicly ($internal_catalog_meta)" >&2
         exit 1
     fi
@@ -588,21 +579,14 @@ assert "collection:read" in scopes and "collection:write" not in scopes, claims
     }
 fi
 
-sprite_status="$(curl -sS -o "$TEMP_DIR/pyrokit.svg" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_image_url")"
+sprite_status="$(curl -sS -o "$TEMP_DIR/polve.png" -w '%{http_code}' --cacert "$CA_CERT" "$polve_image_url")"
 [[ "$sprite_status" == "200" ]] || { echo "Catalog species image failed with status $sprite_status" >&2; exit 1; }
-grep -q '<svg' "$TEMP_DIR/pyrokit.svg" || { echo "Catalog species image is not SVG" >&2; exit 1; }
-
-ascii_art_status="$(curl -sS -o "$TEMP_DIR/pyrokit.ascii.v1.json" -w '%{http_code}' --cacert "$CA_CERT" "$pyrokit_ascii_art_url")"
-[[ "$ascii_art_status" == "200" ]] || { echo "Catalog species ASCII art failed with status $ascii_art_status" >&2; exit 1; }
 python3 -c '
-import json, sys
-art = json.load(sys.stdin)
-assert art["schemaVersion"] == 1
-assert art["views"]["front"] and art["views"]["back"]
-frames = art["animations"]["idle"]["frames"]
-assert len(frames) == 2
-assert all(frame["front"] and frame["back"] for frame in frames)
-' < "$TEMP_DIR/pyrokit.ascii.v1.json"
+import sys
+with open(sys.argv[1], "rb") as f:
+    header = f.read(8)
+assert header == b"\x89PNG\r\n\x1a\n", f"Catalog species image is not PNG: {header!r}"
+' "$TEMP_DIR/polve.png"
 
 encounter_unauth_status="$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$CA_CERT" "$BASE_URL/api/v1/encounters/active")"
 [[ "$encounter_unauth_status" == "401" ]] || { echo "Unauthenticated encounter route did not return 401" >&2; exit 1; }
@@ -821,7 +805,7 @@ assert failed_init_search_b["totalCount"] == 0
 # Real cross-service initialization for player B: Player Profile -> Keycloak client_credentials -> Collection -> Catalog & Economy
 init_key = str(uuid.uuid4())
 init_body = {
-    "starterSpeciesIds": ["51111111-1111-4111-8111-000000000001"],
+    "starterSpeciesIds": ["51111111-1111-4111-8111-000000000003"],
     "displayName": f"Rival_{name_b[-6:]}",
     "avatarId": avatars[1]["id"],
 }
@@ -830,7 +814,7 @@ assert init_res["status"] == "COMPLETED" and init_res["replayed"] is False
 assert init_res["profile"]["initialized"] is True and init_res["profile"]["username"] == name_b
 assert init_res["walletBalanceCoins"] == 0
 assert init_res["walletOperationId"] is not None
-assert len(init_res["grantedStarters"]) == 1 and init_res["grantedStarters"][0]["speciesCode"] == "pyrokit"
+assert len(init_res["grantedStarters"]) == 1 and init_res["grantedStarters"][0]["speciesCode"] == "polve"
 
 # Initialized sender cannot invite uninitialized target (404), and uninitialized sender still fails (422) even when target is initialized
 uninit_target_invite = call(token_b, "POST", "/api/v1/friends/requests", {"targetPlayerId": player_c}, expected=(404,))
@@ -843,7 +827,7 @@ init_c = call(
     token_c,
     "POST",
     "/api/v1/players/me/initialization",
-    {"starterSpeciesIds": ["51111111-1111-4111-8111-000000000001"]},
+    {"starterSpeciesIds": ["51111111-1111-4111-8111-000000000003"]},
     key=str(uuid.uuid4()),
     expected=(201,),
 )
@@ -857,7 +841,7 @@ assert init_dup["code"] == "GAME_ALREADY_INITIALIZED"
 
 # Verify starter actually persisted in Collection & Team for player B
 roster_b = call(token_b, "GET", "/api/v1/roster/monsters")
-assert roster_b["totalCount"] == 1 and roster_b["monsters"][0]["speciesCode"] == "pyrokit"
+assert roster_b["totalCount"] == 1 and roster_b["monsters"][0]["speciesCode"] == "polve"
 
 # US-28 search by locally projected Keycloak username: finds initialized players B and C, reports real totalCount > limit
 search_b = call(token_a, "GET", "/api/v1/players/search?query=" + urllib.parse.quote(name_b))
@@ -921,11 +905,11 @@ WHERE player_id = '$player_id';
 INSERT INTO collection_team.owned_monsters
     (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
 VALUES
-    ('$heal_monster_id', '$player_id', '51111111-1111-4111-8111-000000000001', 10, 50, 'AVAILABLE', NOW(), NOW(), 0),
-    ('$upgrade_monster_id', '$player_id', '51111111-1111-4111-8111-000000000003', 10, 282, 'AVAILABLE', NOW(), NOW(), 0),
-    ('$battle_monster_1_id', '$player_id', '51111111-1111-4111-8111-000000000002', 80, 1793, 'AVAILABLE', NOW(), NOW(), 0),
-    ('$battle_monster_2_id', '$player_id', '51111111-1111-4111-8111-000000000009', 80, 2115, 'AVAILABLE', NOW(), NOW(), 0),
-    ('$battle_monster_3_id', '$player_id', '51111111-1111-4111-8111-000000000007', 80, 1446, 'AVAILABLE', NOW(), NOW(), 0);
+    ('$heal_monster_id', '$player_id', '51111111-1111-4111-8111-000000000003', 10, 50, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$upgrade_monster_id', '$player_id', '51111111-1111-4111-8111-000000000013', 10, 318, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_1_id', '$player_id', '51111111-1111-4111-8111-000000000006', 80, 1986, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_2_id', '$player_id', '51111111-1111-4111-8111-000000000010', 80, 2115, 'AVAILABLE', NOW(), NOW(), 0),
+    ('$battle_monster_3_id', '$player_id', '51111111-1111-4111-8111-000000000011', 80, 1536, 'AVAILABLE', NOW(), NOW(), 0);
 INSERT INTO collection_team.teams (id, player_id, version, created_at, updated_at)
 VALUES ('$gameplay_team_id', '$player_id', 1, NOW(), NOW());
 INSERT INTO collection_team.team_slots (team_id, slot_position, player_id, owned_monster_id)
@@ -1213,7 +1197,7 @@ assert boot["bootstrapState"] == "READY", boot
 assert boot["economy"]["coins"] == 0, boot
 assert boot["collection"]["status"] == "AVAILABLE" and boot["collection"]["totalCount"] == 1, boot
 assert boot["collection"]["upgradeQuotesStatus"] == "AVAILABLE", boot
-assert boot["collection"]["monsters"][0]["speciesCode"] == "pyrokit", boot
+assert boot["collection"]["monsters"][0]["speciesCode"] == "polve", boot
 assert boot["collection"]["monsters"][0]["nextUpgradeQuote"]["priceCoins"] == 500, boot
 assert boot["team"]["status"] == "AVAILABLE", boot
 assert boot["warnings"] == [], boot
