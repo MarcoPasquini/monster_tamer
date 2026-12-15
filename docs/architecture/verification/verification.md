@@ -293,6 +293,12 @@ During integration and failure tests, verify that:
 
 Observability tests need not assert every log line, but critical workflows must be diagnosable without inspecting service databases manually.
 
+## Gateway performance tests
+
+`performance/locustfile.py` provides Locust workloads that use only the public HTTPS gateway and real Keycloak access/refresh tokens. The read workload covers BFF bootstrap/preparation, history and daily-bonus responses, and unauthenticated rejection. A separately selectable `CoreEncounterUser` covers preview, idempotent start, flight, persisted actions, settlement polling and immutable history projection. All requests validate status and response structure; failures and `429` gateway backpressure remain visible in Locust reports.
+
+Use initialized disposable test accounts and the pinned `performance/requirements.txt`. The stateful journey applies normal flight HP/knockdown consequences, so repeated journeys require fresh accounts. See `performance/README.md` for secure token input, TLS CA configuration, execution and CSV/HTML reports. Performance results complement functional tests and do not replace their correctness assertions.
+
 ## Build and delivery gate
 
 A change is architecturally complete only when:
