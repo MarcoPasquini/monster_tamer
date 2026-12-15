@@ -902,7 +902,8 @@ wallet_b_rows="$(db_scalar "SELECT count(*) FROM economy_progression.wallets WHE
     exit 1
 }
 
-# Seed a high-level 5-monster roster fixture for player A so the battle/settlement/history assertions remain deterministic.
+# Seed a high-level 5-monster roster fixture for player A and mark its profile initialized
+# so the post-battle/settlement/history and BFF bootstrap/preparation assertions remain deterministic.
 heal_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 upgrade_monster_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 battle_monster_1_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
@@ -912,6 +913,9 @@ gameplay_team_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 docker compose --project-directory "$ROOT_DIR" -f "$ROOT_DIR/compose.yaml" \
     exec -T postgres bash -c \
     'PGPASSWORD="$(cat /run/secrets/postgres_admin_password)" PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/postgres-tls/server.crt psql -h 127.0.0.1 -U postgres -d monster_tamer -v ON_ERROR_STOP=1' <<SQL
+UPDATE player_profile.player_profiles
+SET initialized = TRUE, initialized_at = NOW(), updated_at = NOW()
+WHERE player_id = '$player_id';
 INSERT INTO collection_team.owned_monsters
     (id, player_id, species_id, level, current_hp, status, acquired_at, updated_at, version)
 VALUES
@@ -1185,12 +1189,34 @@ encounter_id = sys.argv[1]
 expected_coins = int(sys.argv[2])
 boot = json.load(sys.stdin)
 assert boot["onboardingRequired"] is False, boot
+assert boot["bootstrapState"] == "READY", boot
 assert boot["economy"]["coins"] == expected_coins, boot
 assert boot["collection"]["status"] == "AVAILABLE" and boot["collection"]["totalCount"] >= 3, boot
+assert boot["collection"]["upgradeQuotesStatus"] == "AVAILABLE", boot
 assert boot["team"]["status"] == "AVAILABLE" and len(boot["team"]["data"]["slots"]) >= 1, boot
 assert boot["encounter"]["historyStatus"] == "AVAILABLE", boot
 assert boot["encounter"]["latestCompletedEncounter"]["encounterId"] == encounter_id, boot
+assert boot["warnings"] == [], boot
+assert boot["degradedServices"] == [], boot
 ' "$settled_encounter_id" "$final_balance" < "$TEMP_DIR/bff-ready-bootstrap.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token_b" \
+    "$BASE_URL/api/v1/game/bootstrap" > "$TEMP_DIR/bff-player-b-bootstrap.json"
+python3 -c '
+import json, sys
+boot = json.load(sys.stdin)
+assert boot["onboardingRequired"] is False, boot
+assert boot["bootstrapState"] == "READY", boot
+assert boot["economy"]["coins"] == 0, boot
+assert boot["collection"]["status"] == "AVAILABLE" and boot["collection"]["totalCount"] == 1, boot
+assert boot["collection"]["upgradeQuotesStatus"] == "AVAILABLE", boot
+assert boot["collection"]["monsters"][0]["speciesCode"] == "pyrokit", boot
+assert boot["collection"]["monsters"][0]["nextUpgradeQuote"]["priceCoins"] == 500, boot
+assert boot["team"]["status"] == "AVAILABLE", boot
+assert boot["warnings"] == [], boot
+assert boot["degradedServices"] == [], boot
+' < "$TEMP_DIR/bff-player-b-bootstrap.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H "Authorization: Bearer $access_token" \
@@ -1202,8 +1228,11 @@ prep = json.load(sys.stdin)
 assert prep["economy"]["coins"] == expected_coins, prep
 assert prep["economy"]["potionsStatus"] == "AVAILABLE" and len(prep["economy"]["potions"]) == 3, prep
 assert prep["collection"]["totalCount"] >= 3, prep
+assert prep["collection"]["upgradeQuotesStatus"] == "AVAILABLE", prep
 assert prep["activeEncounter"]["active"] is False, prep
 assert prep["encounterPreview"]["status"] in ("AVAILABLE", "BLOCKED_INVALID_TEAM"), prep
+assert prep["warnings"] == [], prep
+assert prep["degradedServices"] == [], prep
 ' "$final_balance" < "$TEMP_DIR/bff-preparation.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
