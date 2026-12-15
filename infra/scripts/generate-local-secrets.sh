@@ -158,6 +158,9 @@ import_cert_if_missing "$SECRETS_DIR/profile-truststore.p12" "$SECRETS_DIR/profi
 
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" keycloak "$SECRETS_DIR/keycloak-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" player-profile "$SECRETS_DIR/profile-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" monster-catalog "$SECRETS_DIR/catalog-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" collection-team "$SECRETS_DIR/collection-tls-cert.pem"
+import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" economy-progression "$SECRETS_DIR/economy-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter "$SECRETS_DIR/encounter-tls-cert.pem"
 import_cert_if_missing "$SECRETS_DIR/bff-truststore.p12" "$SECRETS_DIR/bff-truststore-password" encounter-history "$SECRETS_DIR/history-tls-cert.pem"
 

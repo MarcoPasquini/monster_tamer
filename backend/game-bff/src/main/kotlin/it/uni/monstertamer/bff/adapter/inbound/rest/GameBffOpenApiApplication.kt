@@ -14,7 +14,7 @@ import org.eclipse.microprofile.openapi.annotations.servers.Server
     info = Info(
         title = "game-bff API",
         version = "1.0.0-SNAPSHOT",
-        description = "Stateless Game BFF baseline; game screen aggregation remains planned, and unmatched routes or unsupported HTTP methods return RFC 9457 Problem Details.",
+        description = "Stateless Game BFF providing read-only parallel screen aggregation for game bootstrap and pre-battle preparation, with RFC 9457 Problem Details error responses.",
     ),
     servers = [
         Server(url = "https://localhost:8443", description = "Traefik HTTPS API Gateway"),

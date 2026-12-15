@@ -13,7 +13,7 @@ Monster Tamers, implemented with React, Kotlin, Quarkus, Keycloak, PostgreSQL, R
 - **Encounter History** (`backend/services/encounter-history`): immutable settled-encounter read projections (`BIGINT`/`Long` coins, `walletTransactionId`, `upgradedMonster.previousLevel`) consumed from `encounter.settlement.completed.v1` over RabbitMQ AMQPS/TLS with idempotent `processed_events` + unique `encounterId` persistence (`encounter_history` schema), DLQ handling, and JWT/scope/`sub`-owned reverse-chronological queries.
 - **Monster Stats** (`backend/libs/monster-stats`): pure-Kotlin, framework-free deterministic level-scaling policy library shared by `collection-team-service` and `encounter-service`.
 - **Service Auth** (`backend/libs/service-auth`): centralized Keycloak OIDC verification defaults (`quarkus-oidc`), conditional OIDC client defaults (`KeycloakOidcClientConfigInterceptor`), declarative public (`@RequireGameAccess`) and internal (`@RequireServiceClient`) authorization filters, verified player claim extraction (`JwtClaims`, `AuthenticatedPlayerResolver`), and reusable test JWT helpers (`test-jar`).
-- **Game BFF** (`backend/game-bff`): stateless Keycloak JWT validation and RFC 9457 API error baseline (including `405 METHOD_NOT_ALLOWED`). Game bootstrap/preparation aggregation will be added later; valid game requests currently receive an explicit API `404`, never fabricated game state.
+- **Game BFF** (`backend/game-bff`): stateless Keycloak JWT validation, Mutiny parallel read-only aggregation (`GET /api/v1/game/bootstrap`, `GET /api/v1/game/preparation`) with bearer token/`X-Correlation-ID` propagation, graceful uninitialized (`404`) and partial-failure (`warnings`/`degradedServices`/`SETTLEMENT_PENDING`) degradation, `Cache-Control: no-store`, and RFC 9457 Problem Details (`400`, `401`, `403`, `404`, `405`, `502`, `503`, `504`).
 - **Frontend** (`frontend`): React single-page application served by unprivileged Nginx, using Keycloak-hosted authentication and in-memory tokens.
 - **PostgreSQL**: persistent service-owned `keycloak`, `player_profile`, `monster_catalog`, `collection_team`, `encounter`, `economy_progression`, and `encounter_history` schemas provisioned idempotently on startup via `infra/postgres/postgres-entrypoint.sh` and `infra/postgres/provision-roles.sh`.
 - **RabbitMQ**: durable topic event broker (`monster-tamer.events`) running in user mode with self-signed AMQPS TLS (`5671`).
@@ -159,7 +159,7 @@ backend/
 ├── services/encounter/             # Opponent preview, battle state machine, action log, outbox
 ├── services/economy-progression/   # Wallet, daily claims, purchases, and US-24 settlement workflows
 ├── services/encounter-history/     # Immutable settled-encounter projections, RabbitMQ consumer, REST queries
-└── game-bff/                       # Stateless edge security and API baseline
+└── game-bff/                       # Stateless edge security and bootstrap/preparation aggregation
 infra/
 ├── keycloak/                       # Realm, optimized image, custom theme, and runtime configuration
 ├── postgres/                       # Idempotent startup role/schema provisioning

@@ -185,19 +185,37 @@ body = (msg.get("Text") or "") + "\n" + (msg.get("HTML") or "")
 assert f"{base_url}/realms/monster-tamer/" in body, "Reset email missing public realm URL"
 PY
 
-bff_status="$(curl -sS -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
+bff_status="$(curl -sS -D "$TEMP_DIR/bff.headers" -o "$TEMP_DIR/bff.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
     "$BASE_URL/api/v1/game/bootstrap")"
-[[ "$bff_status" == "404" ]] || { echo "Authenticated BFF route returned $bff_status instead of 404" >&2; exit 1; }
-[[ "$(json_field code < "$TEMP_DIR/bff.json")" == "RESOURCE_NOT_FOUND" ]] || { echo "Unexpected BFF error" >&2; exit 1; }
+[[ "$bff_status" == "200" ]] || { echo "Authenticated BFF bootstrap route returned $bff_status instead of 200" >&2; exit 1; }
+grep -qi '^cache-control:.*no-store' "$TEMP_DIR/bff.headers" || { echo "BFF bootstrap response missing Cache-Control: no-store" >&2; exit 1; }
+python3 -c '
+import json, sys
+boot = json.load(sys.stdin)
+assert boot["onboardingRequired"] is True, boot
+assert boot["bootstrapState"] == "ONBOARDING_REQUIRED", boot
+assert boot["onboarding"]["starterCatalogStatus"] == "AVAILABLE", boot
+assert len(boot["onboarding"]["availableStarters"]) == 12, boot
+' < "$TEMP_DIR/bff.json"
 
-bff_method_status="$(curl -sS -o "$TEMP_DIR/bff-method.json" -w '%{http_code}' \
+bff_unknown_status="$(curl -sS -o "$TEMP_DIR/bff-unknown.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
-    -X POST "$BASE_URL/api/v1/game/bootstrap")"
-[[ "$bff_method_status" == "405" && "$(json_field code < "$TEMP_DIR/bff-method.json")" == "METHOD_NOT_ALLOWED" ]] || {
-    echo "POST to BFF bootstrap returned $bff_method_status instead of 405 METHOD_NOT_ALLOWED" >&2
+    "$BASE_URL/api/v1/game/unknown-route")"
+[[ "$bff_unknown_status" == "404" && "$(json_field code < "$TEMP_DIR/bff-unknown.json")" == "RESOURCE_NOT_FOUND" ]] || {
+    echo "Unknown BFF route returned $bff_unknown_status instead of 404 RESOURCE_NOT_FOUND" >&2
     exit 1
 }
+
+for bff_route in "/api/v1/game/bootstrap" "/api/v1/game/preparation"; do
+    bff_method_status="$(curl -sS -o "$TEMP_DIR/bff-method.json" -w '%{http_code}' \
+        --cacert "$CA_CERT" -H "Authorization: Bearer $access_token" \
+        -X POST "$BASE_URL$bff_route")"
+    [[ "$bff_method_status" == "405" && "$(json_field code < "$TEMP_DIR/bff-method.json")" == "METHOD_NOT_ALLOWED" ]] || {
+        echo "POST to BFF $bff_route returned $bff_method_status instead of 405 METHOD_NOT_ALLOWED" >&2
+        exit 1
+    }
+done
 
 bff_fallback_method_status="$(curl -sS -o "$TEMP_DIR/bff-fallback-method.json" -w '%{http_code}' \
     --cacert "$CA_CERT" -X POST "$BASE_URL/api/v1/not-a-service")"
@@ -1157,6 +1175,36 @@ assert detail["rewards"]["walletTransactionId"] == expected_wallet_tx_id, detail
 assert len(detail["team"]) == 3, detail
 assert detail["opponent"]["abilities"], detail
 ' "$settled_encounter_id" "$reward_coins" "$settlement_wallet_tx_id" < "$TEMP_DIR/history-detail.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/game/bootstrap" > "$TEMP_DIR/bff-ready-bootstrap.json"
+python3 -c '
+import json, sys
+encounter_id = sys.argv[1]
+expected_coins = int(sys.argv[2])
+boot = json.load(sys.stdin)
+assert boot["onboardingRequired"] is False, boot
+assert boot["economy"]["coins"] == expected_coins, boot
+assert boot["collection"]["status"] == "AVAILABLE" and boot["collection"]["totalCount"] >= 3, boot
+assert boot["team"]["status"] == "AVAILABLE" and len(boot["team"]["data"]["slots"]) >= 1, boot
+assert boot["encounter"]["historyStatus"] == "AVAILABLE", boot
+assert boot["encounter"]["latestCompletedEncounter"]["encounterId"] == encounter_id, boot
+' "$settled_encounter_id" "$final_balance" < "$TEMP_DIR/bff-ready-bootstrap.json"
+
+curl -sS --fail-with-body --cacert "$CA_CERT" \
+    -H "Authorization: Bearer $access_token" \
+    "$BASE_URL/api/v1/game/preparation" > "$TEMP_DIR/bff-preparation.json"
+python3 -c '
+import json, sys
+expected_coins = int(sys.argv[1])
+prep = json.load(sys.stdin)
+assert prep["economy"]["coins"] == expected_coins, prep
+assert prep["economy"]["potionsStatus"] == "AVAILABLE" and len(prep["economy"]["potions"]) == 3, prep
+assert prep["collection"]["totalCount"] >= 3, prep
+assert prep["activeEncounter"]["active"] is False, prep
+assert prep["encounterPreview"]["status"] in ("AVAILABLE", "BLOCKED_INVALID_TEAM"), prep
+' "$final_balance" < "$TEMP_DIR/bff-preparation.json"
 
 curl -sS --fail-with-body --cacert "$CA_CERT" \
     -H 'Content-Type: application/x-www-form-urlencoded' \

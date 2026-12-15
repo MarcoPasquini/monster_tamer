@@ -26,6 +26,11 @@ class CorrelationIdFilter : ContainerRequestFilter, ContainerResponseFilter {
             ?: requestContext.getProperty(CORRELATION_KEY)?.toString()
             ?: resolveCorrelationId(requestContext)
         responseContext.headers.putSingle(CORRELATION_HEADER, correlationId)
+        val rawPath = requestContext.uriInfo.path
+        val normalizedPath = if (rawPath.startsWith("/")) rawPath else "/$rawPath"
+        if (normalizedPath.startsWith(API_PREFIX) && !responseContext.headers.containsKey(CACHE_CONTROL_HEADER)) {
+            responseContext.headers.putSingle(CACHE_CONTROL_HEADER, NO_STORE_VALUE)
+        }
         MDC.remove(CORRELATION_KEY)
     }
 
@@ -35,8 +40,11 @@ class CorrelationIdFilter : ContainerRequestFilter, ContainerResponseFilter {
     }
 
     companion object {
+        const val CORRELATION_KEY = "correlationId"
         private const val CORRELATION_HEADER = "X-Correlation-ID"
-        private const val CORRELATION_KEY = "correlationId"
+        private const val CACHE_CONTROL_HEADER = "Cache-Control"
+        private const val NO_STORE_VALUE = "no-store"
+        private const val API_PREFIX = "/api"
         private val CORRELATION_VALUE = Regex("[A-Za-z0-9._-]{8,128}")
     }
 }

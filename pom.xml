@@ -23,6 +23,7 @@
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
         <archunit.version>1.4.1</archunit.version>
         <rabbitmq-amqp-client.version>5.35.0</rabbitmq-amqp-client.version>
+        <wiremock.version>3.13.1</wiremock.version>
     </properties>
 
     <modules>

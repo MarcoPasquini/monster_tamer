@@ -508,6 +508,12 @@ services:
       KEYCLOAK_AUTH_SERVER_URL: https://keycloak:8443/realms/monster-tamer
       KEYCLOAK_PUBLIC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-https://localhost:8443}/realms/monster-tamer
       KEYCLOAK_TOKEN_AUDIENCE: monster-tamer-api
+      PLAYER_PROFILE_URL: ${PLAYER_PROFILE_URL:-https://player-profile:8443}
+      MONSTER_CATALOG_URL: ${MONSTER_CATALOG_URL:-https://monster-catalog:8443}
+      COLLECTION_TEAM_URL: ${COLLECTION_TEAM_URL:-https://collection-team:8443}
+      ECONOMY_PROGRESSION_URL: ${ECONOMY_PROGRESSION_URL:-https://economy-progression:8443}
+      ENCOUNTER_URL: ${ENCOUNTER_URL:-https://encounter:8443}
+      ENCOUNTER_HISTORY_URL: ${ENCOUNTER_HISTORY_URL:-https://encounter-history:8443}
       QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING: "true"
       QUARKUS_HTTP_PROXY_TRUSTED_PROXIES: 172.30.0.0/24
     secrets:
