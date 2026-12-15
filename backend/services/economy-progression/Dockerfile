@@ -1,5 +1,6 @@
 FROM maven:3.9.11-eclipse-temurin-25 AS build
 WORKDIR /workspace
+COPY .mvn/maven.config .mvn/maven.config
 COPY pom.xml ./
 COPY backend/pom.xml backend/pom.xml
 COPY backend/libs/monster-stats/pom.xml backend/libs/monster-stats/pom.xml
