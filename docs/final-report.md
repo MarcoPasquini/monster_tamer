@@ -13,6 +13,9 @@ header-includes:
     #set heading(numbering: "1.")
     #show heading.where(level: 1): it => { v(0.4em); text(size: 15pt, fill: rgb("183b56"), it); v(0.2em) }
     #set table(stroke: 0.4pt + rgb("b8c4cc"), inset: 4pt)
+    #show figure: set block(breakable: true)
+    #show table: set text(size: 8.5pt)
+    #show raw.where(block: false): it => text(font: "DejaVu Sans Mono", size: 0.88em, it.text)
     ```
 ---
 
