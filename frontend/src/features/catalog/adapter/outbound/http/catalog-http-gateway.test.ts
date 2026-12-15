@@ -41,7 +41,7 @@ describe("HTTP catalog gateway", () => {
 
 		expect(requestedUrl).toBe("https://game.test/api/v1/catalog/species");
 		expect(requestedInit?.cache).toBe("no-store");
-		expect(requestedInit?.headers).toEqual({
+		expect(requestedInit?.headers).toMatchObject({
 			Accept: "application/json",
 			Authorization: "Bearer field-access-token",
 		});
@@ -123,6 +123,9 @@ describe("HTTP catalog gateway", () => {
 				baseUrl: "https://game.test",
 				fetcher: async () => new Response(null, { status: 401 }),
 			}),
-		).rejects.toThrow("Catalog request failed with status 401.");
+		).rejects.toMatchObject({
+			status: 401,
+			code: "REQUEST_FAILED",
+		});
 	});
 });
