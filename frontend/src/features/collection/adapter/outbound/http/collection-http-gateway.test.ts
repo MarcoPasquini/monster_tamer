@@ -44,6 +44,22 @@ describe("HTTP collection gateway", () => {
 		);
 	});
 
+	it("loads one owned monster through its ownership-protected route", async () => {
+		let requestedUrl = "";
+		const gateway = createCollectionHttpGateway({
+			proxyCatalogAssets: false,
+			fetcher: async (input) => {
+				requestedUrl = String(input);
+				return Response.json(ownedMonsterResponse);
+			},
+		});
+
+		const monster = await gateway.getOwnedMonster("access-token", "monster 1");
+		expect(requestedUrl).toBe("/api/v1/roster/monsters/monster%201");
+		expect(monster.speciesName).toBe("Pyrokit");
+		expect(monster.currentHp).toBe(95);
+	});
+
 	it("loads the current team with slot validity", async () => {
 		let requestedUrl = "";
 		const gateway = createCollectionHttpGateway({

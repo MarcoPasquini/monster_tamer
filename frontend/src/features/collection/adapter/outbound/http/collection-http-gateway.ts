@@ -1,9 +1,11 @@
 import {
+	ownedMonsterResponseSchema,
 	rosterResponseSchema,
 	teamResponseSchema,
 } from "@/features/collection/adapter/outbound/http/dto/collection-dto";
 import type {
 	CurrentTeam,
+	OwnedMonster,
 	Roster,
 } from "@/features/collection/domain/model/owned-monster";
 import { resolveCatalogAssetUrl } from "@/lib/http/catalog-assets";
@@ -40,6 +42,19 @@ export function createCollectionHttpGateway({
 					imageUrl: resolveImage(monster.imageUrl),
 				})),
 			};
+		},
+		async getOwnedMonster(
+			accessToken: string,
+			ownedMonsterId: string,
+		): Promise<OwnedMonster> {
+			const monster = await gameRequest({
+				accessToken,
+				baseUrl,
+				fetcher,
+				path: `/api/v1/roster/monsters/${encodeURIComponent(ownedMonsterId)}`,
+				schema: ownedMonsterResponseSchema,
+			});
+			return { ...monster, imageUrl: resolveImage(monster.imageUrl) };
 		},
 		async getCurrentTeam(accessToken: string): Promise<CurrentTeam> {
 			const team = await gameRequest({

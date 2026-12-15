@@ -67,6 +67,15 @@ export function GameShell({ children }: GameShellProps) {
 							Base camp
 						</Link>
 						<Link
+							to="/collection"
+							className="px-2 py-2 text-[0.5625rem] tracking-[0.12em] text-muted-foreground uppercase hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring sm:px-3"
+							activeProps={{
+								className: "text-foreground underline underline-offset-8",
+							}}
+						>
+							Collection
+						</Link>
+						<Link
 							to="/catalog"
 							className="px-2 py-2 text-[0.5625rem] tracking-[0.12em] text-muted-foreground uppercase hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring sm:px-3"
 							activeProps={{
