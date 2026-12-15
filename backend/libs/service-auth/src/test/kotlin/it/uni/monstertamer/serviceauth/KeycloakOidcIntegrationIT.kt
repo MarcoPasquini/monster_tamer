@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Test
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.MountableFile
-import java.net.CookieManager
-import java.net.CookiePolicy
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -949,7 +947,11 @@ class KeycloakOidcIntegrationIT {
             .firstOrNull { it.contains("registration") }
             ?: error("Could not locate registration link on Keycloak login page")
         val registrationPage = browser.get(loginPage.uri.resolve(registrationHref))
-        assertEquals(200, registrationPage.statusCode, "Expected Keycloak registration page")
+        assertEquals(
+            200,
+            registrationPage.statusCode,
+            "Expected Keycloak registration page, got ${registrationPage.statusCode}: ${registrationPage.body.take(400)}",
+        )
         return registrationPage
     }
 
@@ -1060,8 +1062,8 @@ class KeycloakOidcIntegrationIT {
         )
         val state: String = UUID.randomUUID().toString()
         val nonce: String = UUID.randomUUID().toString()
+        private val cookies = linkedMapOf<String, String>()
         private val client: HttpClient = HttpClient.newBuilder()
-            .cookieHandler(CookieManager(null, CookiePolicy.ACCEPT_ALL))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build()
 
@@ -1084,21 +1086,49 @@ class KeycloakOidcIntegrationIT {
             return URI.create("$baseUrl/realms/${KeycloakContainerResource.REALM}/protocol/openid-connect/auth?$query")
         }
 
-        fun get(uri: URI): BrowserResponse = follow(uri, HttpRequest.newBuilder(uri).GET().build())
+        fun get(uri: URI): BrowserResponse = follow(uri) { target ->
+            withCookies(HttpRequest.newBuilder(target)).GET().build()
+        }
 
         fun submitForm(form: HtmlForm, overrides: Map<String, String>): BrowserResponse {
             val payload = LinkedHashMap<String, String>(form.hiddenFields)
             payload.putAll(overrides)
-            val request = HttpRequest.newBuilder(form.actionUri)
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(formEncode(payload)))
-                .build()
-            return follow(form.actionUri, request)
+            return follow(form.actionUri) { target ->
+                withCookies(HttpRequest.newBuilder(target))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(formEncode(payload)))
+                    .build()
+            }
         }
 
-        private fun follow(initialUri: URI, initialRequest: HttpRequest): BrowserResponse {
+        private fun withCookies(builder: HttpRequest.Builder): HttpRequest.Builder {
+            if (cookies.isNotEmpty()) {
+                builder.header("Cookie", cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" })
+            }
+            return builder
+        }
+
+        private fun captureCookies(response: HttpResponse<String>) {
+            for (setCookie in response.headers().allValues("set-cookie")) {
+                val pair = setCookie.substringBefore(';').trim()
+                val eq = pair.indexOf('=')
+                if (eq <= 0) {
+                    continue
+                }
+                val name = pair.substring(0, eq).trim()
+                val value = pair.substring(eq + 1).trim()
+                if (value.isEmpty() || setCookie.contains("Max-Age=0", ignoreCase = true)) {
+                    cookies.remove(name)
+                } else {
+                    cookies[name] = value
+                }
+            }
+        }
+
+        private fun follow(initialUri: URI, requestBuilder: (URI) -> HttpRequest): BrowserResponse {
             var currentUri = initialUri
-            var response = client.send(initialRequest, HttpResponse.BodyHandlers.ofString())
+            var response = client.send(requestBuilder(currentUri), HttpResponse.BodyHandlers.ofString())
+            captureCookies(response)
             repeat(MAX_REDIRECTS) {
                 val location = response.headers().firstValue("Location").orElse(null)
                 if (response.statusCode() !in 300..399 || location.isNullOrBlank()) {
@@ -1109,9 +1139,10 @@ class KeycloakOidcIntegrationIT {
                 }
                 currentUri = currentUri.resolve(location)
                 response = client.send(
-                    HttpRequest.newBuilder(currentUri).GET().build(),
+                    withCookies(HttpRequest.newBuilder(currentUri)).GET().build(),
                     HttpResponse.BodyHandlers.ofString(),
                 )
+                captureCookies(response)
             }
             error("Keycloak returned too many redirects starting from $initialUri")
         }
