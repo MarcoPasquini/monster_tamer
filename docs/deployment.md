@@ -48,7 +48,9 @@ sudo chmod 700 /home/deploy/.ssh
 sudo chmod 600 /home/deploy/.ssh/authorized_keys
 ```
 
-The upload command accepts a gzip tar archive containing only `compose.yaml` and `infra`. The deploy command accepts a 40-character commit SHA and the GHCR username. Registry credentials are read from standard input and are not command arguments.
+The upload command accepts a gzip tar archive containing only `compose.yaml` and `infra`. It also atomically refreshes `/home/deploy/bin/monster-tamer-deploy`, so subsequent deployments use the forced command from the uploaded commit. The deploy command accepts a 40-character commit SHA and the GHCR username. Registry credentials are read from standard input and are not command arguments.
+
+When upgrading a server whose forced command predates upload-managed updates, repeat the installation command above once with the current `infra/scripts/deploy-command.sh`. This one-time step replaces older commands that may still reference removed services such as `iam`; later CD uploads keep the command synchronized automatically.
 
 ## Application secrets and public URL
 
