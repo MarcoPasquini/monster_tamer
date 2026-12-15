@@ -9,4 +9,6 @@ export const gameQueryKeys = {
 	wallet: ["economy", "wallet"] as const,
 	dailyBonus: ["economy", "daily-bonus"] as const,
 	potions: ["economy", "potions"] as const,
+	upgradeQuote: (ownedMonsterId: string) =>
+		["economy", "upgrades", "quote", ownedMonsterId] as const,
 };
