@@ -8,11 +8,16 @@ import {
 
 const profile: PlayerProfile = {
 	playerId: "player-1",
+	username: null,
 	displayName: null,
+	avatar: null,
 	timezone: "UTC",
 	initialized: false,
 	initializationStatus: "NOT_STARTED",
+	initializedAt: null,
 	version: 0,
+	createdAt: null,
+	updatedAt: null,
 };
 
 describe("player profile navigation", () => {

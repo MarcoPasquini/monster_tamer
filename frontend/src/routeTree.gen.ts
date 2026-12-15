@@ -14,9 +14,12 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedCatalogRouteImport } from './routes/_authenticated/catalog'
 import { Route as AuthenticatedCollectionRouteImport } from './routes/_authenticated/collection'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
+import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthenticatedEncountersIndexRouteImport } from './routes/_authenticated/encounters/index'
+import { Route as AuthenticatedHistoryIndexRouteImport } from './routes/_authenticated/history/index'
+import { Route as AuthenticatedHistoryEncounterIdRouteImport } from './routes/_authenticated/history/$encounterId'
 import { Route as AuthenticatedEncountersEncounterIdIndexRouteImport } from './routes/_authenticated/encounters/$encounterId/index'
 import { Route as AuthenticatedEncountersEncounterIdResultRouteImport } from './routes/_authenticated/encounters/$encounterId/result'
 
@@ -44,6 +47,11 @@ const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedTeamRoute = AuthenticatedTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -58,6 +66,18 @@ const AuthenticatedEncountersIndexRoute =
   AuthenticatedEncountersIndexRouteImport.update({
     id: '/encounters/',
     path: '/encounters/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHistoryIndexRoute =
+  AuthenticatedHistoryIndexRouteImport.update({
+    id: '/history/',
+    path: '/history/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedHistoryEncounterIdRoute =
+  AuthenticatedHistoryEncounterIdRouteImport.update({
+    id: '/history/$encounterId',
+    path: '/history/$encounterId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedEncountersEncounterIdIndexRoute =
@@ -78,9 +98,12 @@ export interface FileRoutesByFullPath {
   '/catalog': typeof AuthenticatedCatalogRoute
   '/collection': typeof AuthenticatedCollectionRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/profile': typeof AuthenticatedProfileRoute
   '/team': typeof AuthenticatedTeamRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/history/$encounterId': typeof AuthenticatedHistoryEncounterIdRoute
   '/encounters/': typeof AuthenticatedEncountersIndexRoute
+  '/history/': typeof AuthenticatedHistoryIndexRoute
   '/encounters/$encounterId/result': typeof AuthenticatedEncountersEncounterIdResultRoute
   '/encounters/$encounterId/': typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
@@ -88,10 +111,13 @@ export interface FileRoutesByTo {
   '/catalog': typeof AuthenticatedCatalogRoute
   '/collection': typeof AuthenticatedCollectionRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/profile': typeof AuthenticatedProfileRoute
   '/team': typeof AuthenticatedTeamRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/': typeof AuthenticatedIndexRoute
+  '/history/$encounterId': typeof AuthenticatedHistoryEncounterIdRoute
   '/encounters': typeof AuthenticatedEncountersIndexRoute
+  '/history': typeof AuthenticatedHistoryIndexRoute
   '/encounters/$encounterId/result': typeof AuthenticatedEncountersEncounterIdResultRoute
   '/encounters/$encounterId': typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
@@ -101,10 +127,13 @@ export interface FileRoutesById {
   '/_authenticated/catalog': typeof AuthenticatedCatalogRoute
   '/_authenticated/collection': typeof AuthenticatedCollectionRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/history/$encounterId': typeof AuthenticatedHistoryEncounterIdRoute
   '/_authenticated/encounters/': typeof AuthenticatedEncountersIndexRoute
+  '/_authenticated/history/': typeof AuthenticatedHistoryIndexRoute
   '/_authenticated/encounters/$encounterId/result': typeof AuthenticatedEncountersEncounterIdResultRoute
   '/_authenticated/encounters/$encounterId/': typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
@@ -115,9 +144,12 @@ export interface FileRouteTypes {
     | '/catalog'
     | '/collection'
     | '/onboarding'
+    | '/profile'
     | '/team'
     | '/auth/callback'
+    | '/history/$encounterId'
     | '/encounters/'
+    | '/history/'
     | '/encounters/$encounterId/result'
     | '/encounters/$encounterId/'
   fileRoutesByTo: FileRoutesByTo
@@ -125,10 +157,13 @@ export interface FileRouteTypes {
     | '/catalog'
     | '/collection'
     | '/onboarding'
+    | '/profile'
     | '/team'
     | '/auth/callback'
     | '/'
+    | '/history/$encounterId'
     | '/encounters'
+    | '/history'
     | '/encounters/$encounterId/result'
     | '/encounters/$encounterId'
   id:
@@ -137,10 +172,13 @@ export interface FileRouteTypes {
     | '/_authenticated/catalog'
     | '/_authenticated/collection'
     | '/_authenticated/onboarding'
+    | '/_authenticated/profile'
     | '/_authenticated/team'
     | '/auth/callback'
     | '/_authenticated/'
+    | '/_authenticated/history/$encounterId'
     | '/_authenticated/encounters/'
+    | '/_authenticated/history/'
     | '/_authenticated/encounters/$encounterId/result'
     | '/_authenticated/encounters/$encounterId/'
   fileRoutesById: FileRoutesById
@@ -187,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOnboardingRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/profile': {
+      id: '/_authenticated/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AuthenticatedProfileRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/team': {
       id: '/_authenticated/team'
       path: '/team'
@@ -206,6 +251,20 @@ declare module '@tanstack/react-router' {
       path: '/encounters'
       fullPath: '/encounters/'
       preLoaderRoute: typeof AuthenticatedEncountersIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/history/': {
+      id: '/_authenticated/history/'
+      path: '/history'
+      fullPath: '/history/'
+      preLoaderRoute: typeof AuthenticatedHistoryIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/history/$encounterId': {
+      id: '/_authenticated/history/$encounterId'
+      path: '/history/$encounterId'
+      fullPath: '/history/$encounterId'
+      preLoaderRoute: typeof AuthenticatedHistoryEncounterIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/encounters/$encounterId/': {
@@ -229,9 +288,12 @@ interface AuthenticatedRouteChildren {
   AuthenticatedCatalogRoute: typeof AuthenticatedCatalogRoute
   AuthenticatedCollectionRoute: typeof AuthenticatedCollectionRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
+  AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedHistoryEncounterIdRoute: typeof AuthenticatedHistoryEncounterIdRoute
   AuthenticatedEncountersIndexRoute: typeof AuthenticatedEncountersIndexRoute
+  AuthenticatedHistoryIndexRoute: typeof AuthenticatedHistoryIndexRoute
   AuthenticatedEncountersEncounterIdResultRoute: typeof AuthenticatedEncountersEncounterIdResultRoute
   AuthenticatedEncountersEncounterIdIndexRoute: typeof AuthenticatedEncountersEncounterIdIndexRoute
 }
@@ -240,9 +302,12 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCatalogRoute: AuthenticatedCatalogRoute,
   AuthenticatedCollectionRoute: AuthenticatedCollectionRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
+  AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedHistoryEncounterIdRoute: AuthenticatedHistoryEncounterIdRoute,
   AuthenticatedEncountersIndexRoute: AuthenticatedEncountersIndexRoute,
+  AuthenticatedHistoryIndexRoute: AuthenticatedHistoryIndexRoute,
   AuthenticatedEncountersEncounterIdResultRoute:
     AuthenticatedEncountersEncounterIdResultRoute,
   AuthenticatedEncountersEncounterIdIndexRoute:

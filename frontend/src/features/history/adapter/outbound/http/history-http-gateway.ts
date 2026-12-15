@@ -1,12 +1,18 @@
 import type {
 	EncounterHistoryDetail,
+	EncounterHistoryList,
+	EncounterHistoryQuery,
 	LostMonster,
+	MonsterHeadline,
 	SettledMonster,
 } from "@/features/history/domain/model/encounter-history";
 import { resolveCatalogAssetUrl } from "@/lib/http/catalog-assets";
 import type { Fetcher } from "@/lib/http/game-request";
 import { gameRequest } from "@/lib/http/game-request";
-import { encounterHistoryDetailResponseSchema } from "./dto/history-dto";
+import {
+	encounterHistoryDetailResponseSchema,
+	encounterHistoryListResponseSchema,
+} from "./dto/history-dto";
 
 interface HistoryHttpGatewayConfig {
 	baseUrl?: string;
@@ -31,6 +37,55 @@ export function createHistoryHttpGateway({
 	});
 
 	return {
+		async getEncounterList(
+			accessToken: string,
+			query: EncounterHistoryQuery,
+		): Promise<EncounterHistoryList> {
+			const parameters = new URLSearchParams({
+				limit: String(query.limit),
+				offset: String(query.offset),
+			});
+			if (query.outcome) {
+				parameters.set("outcome", query.outcome);
+			}
+			const history = await gameRequest({
+				accessToken,
+				baseUrl,
+				fetcher,
+				path: `/api/v1/history/encounters?${parameters}`,
+				schema: encounterHistoryListResponseSchema,
+			});
+			const mapHeadline = (monster: MonsterHeadline): MonsterHeadline => ({
+				...monster,
+				imageUrl: resolveImage(monster.imageUrl),
+			});
+			return {
+				...history,
+				entries: history.entries.map((entry) => ({
+					...entry,
+					opponent: {
+						...entry.opponent,
+						imageUrl: resolveImage(entry.opponent.imageUrl),
+					},
+					team: entry.team.map((monster) => ({
+						...monster,
+						imageUrl: resolveImage(monster.imageUrl),
+					})),
+					consequences: {
+						...entry.consequences,
+						acquiredMonster: entry.consequences.acquiredMonster
+							? mapHeadline(entry.consequences.acquiredMonster)
+							: null,
+						upgradedMonster: entry.consequences.upgradedMonster
+							? mapHeadline(entry.consequences.upgradedMonster)
+							: null,
+						lostMonsters: entry.consequences.lostMonsters.map(mapHeadline),
+						knockedDownMonsters:
+							entry.consequences.knockedDownMonsters.map(mapHeadline),
+					},
+				})),
+			};
+		},
 		async getEncounterDetail(
 			accessToken: string,
 			encounterId: string,

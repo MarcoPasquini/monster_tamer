@@ -8,11 +8,16 @@ import { createPlayerHttpGateway } from "./player-http-gateway";
 
 const profileResponse = {
 	playerId: "player-1",
+	username: "ada",
 	displayName: "Ada",
+	avatar: null,
 	timezone: "UTC",
 	initialized: false,
 	initializationStatus: "NOT_STARTED",
+	initializedAt: null,
 	version: 0,
+	createdAt: null,
+	updatedAt: null,
 } satisfies PlayerProfile;
 
 const initializationResponse = {
@@ -87,6 +92,35 @@ describe("HTTP player gateway", () => {
 				'{"starterSpeciesIds":["species-1"],"displayName":"Ada"}',
 			);
 		}
+	});
+
+	it("updates profile settings with the optimistic version", async () => {
+		let request: RequestInit | undefined;
+		const gateway = createPlayerHttpGateway({
+			fetcher: async (_input, init) => {
+				request = init;
+				return Response.json(profileResponse);
+			},
+		});
+		await gateway.updateMyProfile("access-token", {
+			displayName: "Ada",
+			avatarId: null,
+			timezone: "Europe/Rome",
+			expectedVersion: 4,
+		});
+		expect(request?.method).toBe("PATCH");
+		expect(request?.body).toBe(
+			'{"displayName":"Ada","avatarId":null,"timezone":"Europe/Rome","expectedVersion":4}',
+		);
+	});
+
+	it("handles empty friend mutation responses", async () => {
+		const gateway = createPlayerHttpGateway({
+			fetcher: async () => new Response(null, { status: 204 }),
+		});
+		await expect(
+			gateway.declineFriendRequest("access-token", "friendship-1"),
+		).resolves.toBeUndefined();
 	});
 
 	it("rejects an unknown initialization state", async () => {
