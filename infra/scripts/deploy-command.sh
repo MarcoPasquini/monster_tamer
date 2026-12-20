@@ -43,6 +43,8 @@ case "$action" in
         cd "$DEPLOY_ROOT"
         required_secrets=(
             postgres-admin-password
+            postgres-tls-cert.pem
+            postgres-tls-key.pem
             keycloak-db-password
             keycloak-admin-password
             keycloak-tls-cert.pem
@@ -101,21 +103,21 @@ case "$action" in
             traefik-tls-cert.pem
             traefik-tls-key.pem
         )
-        missing_secrets=0
+        docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --volume "$DEPLOY_ROOT:/workspace" \
+            --workdir /workspace \
+            --entrypoint /workspace/infra/scripts/generate-local-secrets.sh \
+            maven:3.9.11-eclipse-temurin-25
+        missing_secrets=()
         for secret in "${required_secrets[@]}"; do
             if [[ ! -f ".local/secrets/$secret" ]]; then
-                missing_secrets=1
-                break
+                missing_secrets+=("$secret")
             fi
         done
-        if [[ "$missing_secrets" -eq 1 ]]; then
-            docker run --rm \
-                --user "$(id -u):$(id -g)" \
-                --env HOME=/tmp \
-                --volume "$DEPLOY_ROOT:/workspace" \
-                --workdir /workspace \
-                --entrypoint /workspace/infra/scripts/generate-local-secrets.sh \
-                maven:3.9.11-eclipse-temurin-25
+        if (( ${#missing_secrets[@]} > 0 )); then
+            fail "missing secrets after generation: ${missing_secrets[*]}"
         fi
         if [[ -d .local/secrets ]]; then
             chmod 0444 .local/secrets/*
