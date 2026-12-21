@@ -34,7 +34,7 @@ services:
     networks: [backend]
 
   rabbitmq:
-    image: rabbitmq:4.4.0-alpine
+    image: rabbitmq:4.4.1-alpine
     restart: unless-stopped
     user: "100:101"
     read_only: true
