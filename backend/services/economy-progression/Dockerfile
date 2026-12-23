@@ -17,6 +17,7 @@ COPY backend/services/economy-progression/src backend/services/economy-progressi
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/economy-progression -am -DskipTests package
 
 FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
+ARG PACKAGE_UPDATE_CACHE_BUSTER=0
 USER root
 RUN microdnf update -y && microdnf clean all
 COPY --from=build --chown=185:root /workspace/backend/services/economy-progression/target/quarkus-app/lib/ /deployments/lib/

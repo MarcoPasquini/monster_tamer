@@ -62,6 +62,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           push: true
           pull: true
+          build-args: PACKAGE_UPDATE_CACHE_BUSTER=${{ github.run_id }}
           tags: |
             ghcr.io/${{ steps.registry.outputs.namespace }}/monster-tamer-${{ matrix.image }}:${{ github.event.workflow_run.head_sha }}
             ghcr.io/${{ steps.registry.outputs.namespace }}/monster-tamer-${{ matrix.image }}:latest

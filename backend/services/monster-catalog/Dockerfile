@@ -18,6 +18,7 @@ COPY backend/services/monster-catalog/src backend/services/monster-catalog/src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp -pl backend/services/monster-catalog -am -DskipTests package
 
 FROM registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24
+ARG PACKAGE_UPDATE_CACHE_BUSTER=0
 USER root
 RUN microdnf update -y && microdnf clean all
 COPY --from=build --chown=185:root /workspace/backend/services/monster-catalog/target/quarkus-app/lib/ /deployments/lib/

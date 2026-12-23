@@ -146,6 +146,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           load: true
           pull: true
+          build-args: PACKAGE_UPDATE_CACHE_BUSTER=${{ github.run_id }}
           tags: monster-tamer/${{ matrix.image }}:${{ github.sha }}
           cache-from: type=gha,scope=ci-${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=ci-${{ matrix.image }}

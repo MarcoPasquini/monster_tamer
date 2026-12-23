@@ -6,6 +6,7 @@ COPY frontend/ ./
 RUN bun run build
 
 FROM nginxinc/nginx-unprivileged:1.31-alpine
+ARG PACKAGE_UPDATE_CACHE_BUSTER=0
 USER root
 RUN apk upgrade --no-cache
 USER 101
