@@ -276,10 +276,10 @@ The container scans were executed on **15 December 2026** with **Trivy v0.70.0**
 | Economy & Progression         | Red Hat 9.9  |                              0 | Passed     |
 | Encounter History             | Red Hat 9.9  |                              0 | Passed     |
 | Game BFF                      | Red Hat 9.9  |                              0 | Passed     |
-| Keycloak                      | Red Hat 9.9  |                0 after 1 review | Passed     |
+| Keycloak                      | Red Hat 9.9  |                              0 | Passed     |
 | Frontend                      | Alpine 3.24.2 |                              0 | Passed     |
 
-The Keycloak review suppresses **CVE-2026-102554**, affecting the Guava 33.6.0 library bundled by Keycloak 26.8.2, because no patched Keycloak image was available. The exception expires on **15 January 2027** and must be revisited when a fixed image is released or the expiry is reached. Thus, zero findings are reported within the configured CI policy; lower-severity, unfixed and explicitly suppressed vulnerabilities are outside this table's count.
+Keycloak 26.8.4 bundles Guava 33.7.2 and current Red Hat packages, so no image vulnerability exceptions are currently required. Future image-specific exceptions must live in `config/trivy/image.ignore` with an expiration date. Thus, zero findings are reported within the configured CI policy; lower-severity and unfixed vulnerabilities are outside this table's count.
 
 # Security — Threat Model
 

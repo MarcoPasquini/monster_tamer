@@ -57,7 +57,7 @@ class KeycloakContainerResource : QuarkusTestResourceLifecycleManager {
         )
         tempRealmFile = testRealmFile
 
-        val keycloak = GenericContainer("quay.io/keycloak/keycloak:26.8.2")
+        val keycloak = GenericContainer("quay.io/keycloak/keycloak:26.8.4")
             .withExposedPorts(HTTP_PORT, MANAGEMENT_PORT)
             .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", ADMIN_USERNAME)
             .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", ADMIN_PASSWORD)
