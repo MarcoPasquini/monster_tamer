@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.5-alpine AS build
+FROM oven/bun:1.5.0-alpine AS build
 WORKDIR /app
 COPY frontend/package.json frontend/bun.lock ./
 RUN bun install --frozen-lockfile
