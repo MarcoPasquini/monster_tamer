@@ -2,7 +2,7 @@ name: monster-tamer
 
 services:
   postgres:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     restart: unless-stopped
     user: "70:70"
     environment:
